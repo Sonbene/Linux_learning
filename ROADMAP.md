@@ -1,6 +1,6 @@
 # Lộ trình Embedded Linux
 
-Bản nền có ba bài hoàn chỉnh. Tuần chưa có nội dung chi tiết mang nhãn Coming Soon. [Danh sách 48 tuần](src/content/curriculum/weeks.json) là nguồn chuẩn cho thứ tự, điều kiện đầu vào, công cụ, file mã nguồn, sáu buổi thực hành và sản phẩm từng tuần. Mỗi tuần tương ứng một module. Ước tính 12 giờ học chủ động, có thể giãn lịch khi đi làm. [Ma trận thực hành](PRACTICE_MAP.md) lưu 19 nhóm kỹ năng và 95 đề xuất bài tập để soạn các tuần tiếp theo.
+Đã hoàn thiện T01–T06. Tuần đầu tiên chờ phát triển là T07, P1 • trình thu dữ liệu. Tuần chưa có nội dung chi tiết mang nhãn Coming Soon. [Danh sách 48 tuần](src/content/curriculum/weeks.json) là nguồn chuẩn cho thứ tự, điều kiện đầu vào, công cụ, file mã nguồn, sáu buổi thực hành và sản phẩm từng tuần. Mỗi tuần tương ứng một module. Ước tính 12 giờ học chủ động, có thể giãn lịch khi đi làm. [Ma trận thực hành](PRACTICE_MAP.md) lưu 19 nhóm kỹ năng và 95 đề xuất bài tập để soạn các tuần tiếp theo.
 
 ## Nguồn và giới hạn
 
@@ -23,6 +23,13 @@ Bản nền có ba bài hoàn chỉnh. Tuần chưa có nội dung chi tiết ma
 | 31–36 | Boot, U-Boot, rootfs, cảm biến | P4 theo dõi nhiệt độ và điều khiển ngõ ra |
 | 37–40 | Oops, IRQ, race, timing | Báo cáo nguyên nhân gốc có test hồi quy |
 | 41–48 | Kiến trúc, Buildroot, bring-up, phục hồi và phát hành | Bảo vệ thiết kế P5 bằng số đo, log và giới hạn |
+
+## Cầu nối từ T04 đến dự án đầu tiên
+
+- T04 dùng B01 ở hai mốc đã lưu để đặt CPU và MMU trong ngữ cảnh. Bài bổ sung đối chiếu section với segment và mapping đang chạy, dùng RAM mô hình hóa SET, CLEAR. Bảng điện dựa trên datasheet Kingbright WP7113ID, không gán chân hay revision cho board của lớp.
+- T05 dùng phần GDB và Memcheck của B11. Gói thử riêng có một byte độ dài, payload từ 0 đến 4 byte, cho phép heartbeat. Dùng hai macro khác nhau để thay đổi đúng một lỗi ở mỗi thí nghiệm. Luôn ghép log với binary tương ứng.
+- T06 dùng phần strace của B11, mã Linux v6.12 và man-pages. Từ mô hình fd của T01 chuyển sang phân tích pipe, trạng thái chờ và EOF dở dang. Bộ nhận bốn byte dùng làm phép thử vận chuyển. Nó không định nghĩa giao thức P1.
+- T07 cần chốt đặc tả P1, tích hợp parser và ring sau review, kiểm thử nhiều cách chia mảnh, lỗi giữa frame, timeout và HUP kèm dữ liệu. Tuần bổ sung không có mốc video bắt buộc. Giữ riêng số liệu trên host, QEMU và thiết bị thật.
 
 ## Phương pháp
 

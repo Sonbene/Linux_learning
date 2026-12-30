@@ -14,7 +14,7 @@ import {
 it('guards IDs, order, links, lab volume, section depth and playlist bounds', () => {
   const ids = weeks.map((w) => w.id)
   expect(new Set(ids).size).toBe(ids.length)
-  expect(ready.length).toBeGreaterThanOrEqual(3)
+  expect(ready.length).toBeGreaterThanOrEqual(6)
   expect(videos).toHaveLength(11)
   for (const [i, w] of weeks.entries()) {
     expect(phases[w.phase]).toBeTruthy()
@@ -35,4 +35,23 @@ it('guards IDs, order, links, lab volume, section depth and playlist bounds', ()
   for (const g of glossary) expect(ids).toContain(g.lesson)
   for (const c of commands)
     for (const n of c.related.split(' ')) expect(commands.map((x) => x.name)).toContain(n)
+})
+it('keeps lessons discoverable, complete and in curriculum order', () => {
+  expect(ready.map((w) => w.id)).toEqual(weeks.slice(0, ready.length).map((w) => w.id))
+  const files = Object.keys(import.meta.glob('../src/content/lessons/*/lesson.md'))
+  expect(files.length).toBe(ready.length)
+  expect(new Set(glossary.map((g) => g.term)).size).toBe(glossary.length)
+  for (const w of ready) {
+    const m = modules[w.id]!
+    expect(files).toContain('../src/content/lessons/' + w.id + '/lesson.md')
+    expect(m.markdown.startsWith('## ')).toBe(true)
+    expect((m.markdown.match(/^\x60{3}/gm)?.length || 0) % 2).toBe(0)
+    expect(glossary.some((g) => g.lesson === w.id)).toBe(true)
+    expect(new Set(m.quiz.map((q) => q.prompt)).size).toBe(m.quiz.length)
+    expect(new Set(m.cards.map((c) => c.front)).size).toBe(m.cards.length)
+    for (const [label, url] of m.resources) {
+      expect(label.trim()).toBeTruthy()
+      expect(new URL(url).protocol).toBe('https:')
+    }
+  }
 })

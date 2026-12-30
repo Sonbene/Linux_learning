@@ -10,6 +10,7 @@
 | src/features | Dashboard, tra cứu, lộ trình, tự đánh giá, học, thực hành và sổ tay |
 | src/lib/data.ts | Kiểu dữ liệu, xác thực backup, thống kê và lịch ôn |
 | src/lib/store.tsx | React context, localStorage và đồng hồ theo tab đang hoạt động |
+| src/lib/search.ts | Chuẩn hóa dấu tiếng Việt, ưu tiên tên trùng và cụm từ liên tiếp trước các từ rời |
 | src/lib/shell.ts | Lexer nhỏ, đường dẫn và cây file mô phỏng thuần dữ liệu |
 | labs và scripts | Mã Linux thật, kiểm thử trong thư mục tạm, tạo cache production |
 | tests và e2e | Kiểm tra schema, logic, lưu dữ liệu và thao tác trình duyệt |
@@ -29,7 +30,7 @@ Khi đổi schema, giữ parser cũ, chuyển dần theo version bằng hàm thu
 - Trang học, thực hành và ghi chép đếm theo nhịp 5 giây khi cửa sổ có focus, đang hiển thị và có tương tác trong 120 giây gần nhất. Bỏ các khoảng dài bất thường do thiết bị ngủ. Đây là ước tính thời gian trên trang, không đo thời gian đọc tài liệu ngoài, thao tác trên board hay làm lab trong terminal khác.
 - Streak dùng ngày địa phương có giây học, tính ngược từ hôm nay hoặc hôm qua nếu hôm nay chưa học. Heatmap hiển thị 19 tuần, các mốc 0, trên 0, 15, 45 và 90 phút. Lượt ôn, hoàn thành bài và lab là các chỉ số riêng.
 - Bài hoàn thành do học viên xác nhận sau checklist. Lab yêu cầu kết quả thực tế, checklist và điều kiện của chế độ. Các thử thách shell có kiểm tra trạng thái riêng. Điểm quiz là tỷ lệ câu đúng, nhiều đáp án phải khớp toàn bộ. Lịch sử lưu ngưỡng khi làm. Độ chính xác tính trên mọi lần trả lời, gồm lượt thử lại. Mastery mỗi tuần dùng 70% kết quả mới nhất của từng câu và 30% tỷ lệ lab cùng thử thách hoàn tất. Chỉ hiển thị sau khi trả lời đủ bộ.
-- Thẻ mới vào hàng đợi, ưu tiên thẻ cũ đã đến hạn. Biến thể SM-2 khởi tạo ease 2,5 và số lần thành công bằng 0. Again hẹn 10 phút và đặt lại chuỗi. Hard nhân khoảng cũ với 1,2, tối thiểu 1 ngày. Good qua lần 1, 2 rồi tiếp theo lần lượt là 1 ngày, 6 ngày, khoảng cũ nhân ease. Easy nhân với ease và 1,3, ít nhất 4 ngày. Mỗi mức điều chỉnh ease lần lượt −0,20, −0,15, 0, +0,15, chặn trong 1,3–3. Làm tròn theo ngày 24 giờ, tối đa 36.500 ngày. Tỷ lệ nhớ là số lần tự đánh giá khác Again chia số lượt sau lần đầu của mỗi thẻ.
+- Thẻ mới và thẻ đến hạn được đếm riêng. Hàng đợi ưu tiên thẻ cũ đã đến hạn trước thẻ chưa học. Biến thể SM-2 khởi tạo ease 2,5 và số lần thành công bằng 0. Again hẹn 10 phút và đặt lại chuỗi. Hard nhân khoảng cũ với 1,2, tối thiểu 1 ngày. Good qua lần 1, 2 rồi tiếp theo lần lượt là 1 ngày, 6 ngày, khoảng cũ nhân ease. Easy nhân với ease và 1,3, ít nhất 4 ngày. Mỗi mức điều chỉnh ease lần lượt −0,20, −0,15, 0, +0,15, chặn trong 1,3–3. Làm tròn theo ngày 24 giờ, tối đa 36.500 ngày. Tỷ lệ nhớ là số lần tự đánh giá khác Again chia số lượt sau lần đầu của mỗi thẻ.
 
 ## Môi trường chạy
 

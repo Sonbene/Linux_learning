@@ -201,7 +201,8 @@ export function Dashboard() {
     return () => clearInterval(timer)
   }, [])
   const cards = [...bank, ...d.cards],
-    due = cards.filter((c) => (d.schedule[c.id]?.due ?? 0) <= now)
+    due = cards.filter((c) => d.schedule[c.id]?.due <= now),
+    unseen = cards.filter((c) => !d.schedule[c.id])
   const pendingLab = allLabs.find((l) => l.lesson === w.id && !d.labs[l.id]?.done)
   const from = Math.max(0, weeks.filter((x) => x.phase === w.phase).indexOf(w) - 3)
   const weak = topics.find((t) => t.weak.length),
@@ -227,7 +228,13 @@ export function Dashboard() {
       icon: ListChecks,
       to: '/quiz',
     },
-    { label: 'Thẻ cần ôn', value: due.length, unit: 'thẻ', icon: Layers3, to: '/the' },
+    {
+      label: due.length || !unseen.length ? 'Thẻ đến hạn' : 'Thẻ mới',
+      value: due.length || unseen.length,
+      unit: 'thẻ',
+      icon: Layers3,
+      to: '/the',
+    },
   ]
   return (
     <Page
@@ -367,8 +374,7 @@ export function Dashboard() {
             <CalendarCheck2 />
           </div>
           <p>
-            <Link to="/the">{due.length} thẻ đến lượt</Link>, gồm{' '}
-            {cards.filter((c) => !d.schedule[c.id]).length} thẻ mới.
+            <Link to="/the">{due.length} thẻ đến hạn</Link> · {unseen.length} thẻ mới.
           </p>
           <small>
             {next ? 'Lần ôn kế tiếp ' + dateTime(next.due) : 'Đánh giá thẻ để lên lịch lần sau.'}

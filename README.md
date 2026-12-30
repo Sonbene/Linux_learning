@@ -10,11 +10,22 @@ Không gian tự học Embedded Linux bằng tiếng Việt cho kỹ sư mới �
 4. Terminal web chỉ mô phỏng 18 lệnh, file văn bản, pipe, quyền đơn giản và chuyển hướng. Học theo năm thử thách hoặc tra mục **Lệnh Linux**. GCC, GDB, strace và phần cứng cần Linux thật.
 5. Nhấn Ctrl+K hoặc biểu tượng kính lúp để tra cứu. Lưu ghi chú Markdown, log điều tra và dấu trang. Mỗi bài có quiz ngẫu nhiên, làm lại câu sai, flashcard và checklist. Mở **Thống kê** để xem cách tính điểm.
 
-Bản nền phát hành ba bài Dấu vết đầu tiên, C nâng cao và lifetime, Hàng đợi và build. Các tuần còn lại là **Coming Soon**. Xem [lộ trình](ROADMAP.md) và [ma trận thực hành](PRACTICE_MAP.md). [Linux Embedded Level 2 – Tech HD](https://www.youtube.com/playlist?list=PLj8OZpgBcVFubDGtEh46kL4BiGh6kXcN8) là nguồn video. Bài viết, mã và quiz là học liệu bổ sung.
+Đã phát hành **6/48 tuần**, gồm 12 lab hướng dẫn, 6 thử thách độc lập, 60 câu hỏi, 60 thẻ và 30 câu phỏng vấn. 42 tuần tiếp theo có kế hoạch và đầu ra trong lộ trình, mang nhãn **Coming Soon**.
+
+| Bài | Kết quả cần chứng minh | Mã thí nghiệm |
+|---|---|---|
+| [T01 · Dấu vết đầu tiên](src/content/lessons/t01/lesson.md) | Tìm vì sao read trả 0 sau write | [offset.c và shared.c](labs/t01/) |
+| [T02 · C nâng cao và lifetime](src/content/lessons/t02/lesson.md) | So sánh view với bản sao, xử lý biên gói | [borrow.c và packet.c](labs/t02/) |
+| [T03 · Hàng đợi và build](src/content/lessons/t03/lesson.md) | Kiểm tra FIFO, dependency và rebuild | [queue và Makefile](labs/t03/) |
+| [T04 · CPU, MMU và tín hiệu](src/content/lessons/t04/lesson.md) | Xác định năm mapping, kiểm tra mask, rà sơ đồ LED trên giấy | [maps.c và bank.c](labs/t04/) |
+| [T05 · GDB và dấu vết bộ nhớ](src/content/lessons/t05/lesson.md) | Tách lỗi heartbeat khỏi leak tại nhánh thoát sớm | [decoder.c và inspect.gdb](labs/t05/) |
+| [T06 · Syscall và VFS](src/content/lessons/t06/lesson.md) | Đo offset, xử lý short read, trạng thái chờ và EOF | [offsets.c và stream.c](labs/t06/) |
+
+Markdown là phần diễn giải. Web ghép thêm module.json, video, sơ đồ, bài tập và công cụ ôn luyện. Xem [lộ trình](ROADMAP.md) và [ma trận thực hành](PRACTICE_MAP.md). [Linux Embedded Level 2 – Tech HD](https://www.youtube.com/playlist?list=PLj8OZpgBcVFubDGtEh46kL4BiGh6kXcN8) là nguồn video. Bài viết, mã và quiz là học liệu bổ sung.
 
 ## Phát triển và kiểm thử
 
-Dùng Node.js 24, npm và Git. Không cần file .env. Máy chạy lab và CI cần Linux với GCC, GNU Make và binutils.
+Dùng Node.js 24, npm và Git. Không cần file .env. Máy chạy lab và CI cần Linux với GCC, GNU Make, binutils, zip và unzip. Dùng Linux x86-64 có GDB, Valgrind và strace để chạy đầy đủ T05–T06.
 
 ```bash
 git clone https://github.com/Sonbene/Linux_learning.git
@@ -29,13 +40,17 @@ Mở địa chỉ Vite in ra. Để kiểm tra trước khi phát hành, chạy 
 npm run check
 npm run lint
 npm test
-sh scripts/labs.sh
+TRACE_LABS=1 sh scripts/labs.sh
 npm run build
 npx playwright install --with-deps chromium
 npm run e2e
 ```
 
 `npm run check` chạy TypeScript strict và kiểm tra học liệu. Playwright tự phục vụ bản build ở cổng 4173. Có thể đặt CHROMIUM_PATH tới binary Chromium sẵn có hoặc E2E_URL tới bản production dùng riêng cho test. Các test dùng browser context tách biệt. CI nằm tại [.github/workflows/ci.yml](.github/workflows/ci.yml).
+
+Script kiểm tra ZIP trùng cây labs, dịch C trong thư mục tạm và chạy cả các ca lỗi chủ động. T05 có hai bản biên dịch dùng cờ BUG_LAB hoặc LEAK_LAB để tái hiện lỗi trên dữ liệu tổng hợp. Test phụ trong tests/ kiểm tra cấp phát thất bại, cân bằng cấp phát và đường đọc bị ngắt. T06 dùng pipe thường và hàm đọc giả có chuỗi kết quả tái lập.
+
+Nếu máy không hỗ trợ ptrace, dùng Linux VM phù hợp để lấy backtrace và trace. Khi không đặt TRACE_LABS=1, script bỏ qua strace. Thiếu GDB hoặc Valgrind sẽ có dòng SKIP tương ứng. Nếu LeakSanitizer không chạy được trong container, có thể dùng `ASAN_OPTIONS=detect_leaks=0 sh scripts/labs.sh` để chạy phần còn lại. Cấu hình đó vẫn kiểm tra ASan và UBSan, chưa kiểm tra leak bằng LeakSanitizer. Không dùng kết quả stub thay bằng chứng trên board.
 
 ## Triển khai và PWA
 

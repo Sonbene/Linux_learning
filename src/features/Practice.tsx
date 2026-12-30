@@ -442,7 +442,14 @@ export function Cards({ id, q }: { id: string; q: string }) {
   return (
     <Page
       title="Flashcard"
-      info={queue.length + ' thẻ đến lượt · ' + filtered.length + ' thẻ trong bộ lọc'}
+      info={
+        queue.filter((x) => d.schedule[x.id]).length +
+        ' thẻ đến hạn · ' +
+        queue.filter((x) => !d.schedule[x.id]).length +
+        ' thẻ mới · ' +
+        filtered.length +
+        ' thẻ trong bộ lọc'
+      }
       action={
         <button className="primary" onClick={() => create(true)}>
           Tạo thẻ

@@ -6,17 +6,7 @@ import '../lib/highlighting'
 import { Highlight, themes, type Language } from 'prism-react-renderer'
 import { useStore } from '../lib/store'
 import { glossary, ready, type Week } from '../content'
-export const norm = (s: string) =>
-  s
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replaceAll('đ', 'd')
-export const contains = (v: unknown, q: string) =>
-  norm(q)
-    .trim()
-    .split(/\s+/)
-    .every((t) => norm(JSON.stringify(v)).includes(t))
+export { contains } from '../lib/search'
 export function Page({
   title,
   info,

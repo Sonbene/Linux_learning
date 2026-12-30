@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Download, Upload } from 'lucide-react'
 import { allLabs, bank, byId, commands, glossary, modules, videos, weeks } from '../content'
+import { ranked } from '../lib/search'
 import { day, fresh, restore, type Data } from '../lib/data'
 import { useStore } from '../lib/store'
 import { Code, contains, download, Empty, Filter, Modal, Mode, Page } from '../components/common'
@@ -90,27 +91,40 @@ export function Finder({ close }: { close: () => void }) {
     path,
     body,
   })
-  const results = [
-    ...weeks.flatMap((w) =>
-      (modules[w.id]?.resources ?? []).map(([label, url]) =>
-        item('Tài liệu', label, '/bai/' + w.id + '?refs=1', url),
+  const results = ranked(
+    [
+      ...weeks.flatMap((w) =>
+        (modules[w.id]?.resources ?? []).map(([label, url]) =>
+          item('Tài liệu', label, '/bai/' + w.id + '?refs=1', url),
+        ),
       ),
-    ),
-    ...commands.map((x) => item('Lệnh', x.name, '/lenh?q=' + x.name, x)),
-    ...glossary.map((x) => item('Thuật ngữ', x.term, '/tu-dien?q=' + encodeURIComponent(x.term), x)),
-    ...d.notes.map((x) => item('Sổ tay', x.title || 'Ghi chú', '/so-tay/' + x.id, x)),
-    ...d.journal.map((x) => item('Debug', x.title || 'Sự cố', '/debug/' + x.id, x)),
-    ...allLabs.map((x) => item('Lab', x.title, '/lab/' + x.id, x)),
-    ...[...d.cards, ...bank].map((x) => item('Thẻ', x.front, '/the?q=' + x.id, x)),
-    ...weeks.map((w) =>
-      item(
-        modules[w.id] ? 'Bài học' : 'Lộ trình',
-        w.title,
-        (modules[w.id] ? '/bai/' : '/lo-trinh/') + w.id,
-        [w, modules[w.id]?.markdown, w.videos.map((x) => videos[x.video])],
+      ...commands.map((x) => item('Lệnh', x.name, '/lenh?q=' + x.name, x)),
+      ...glossary.map((x) => item('Thuật ngữ', x.term, '/tu-dien?q=' + encodeURIComponent(x.term), x)),
+      ...d.notes.map((x) => item('Sổ tay', x.title || 'Ghi chú', '/so-tay/' + x.id, x)),
+      ...d.journal.map((x) => item('Debug', x.title || 'Sự cố', '/debug/' + x.id, x)),
+      ...allLabs.map((x) => item('Lab', x.title, '/lab/' + x.id, x)),
+      ...[...d.cards, ...bank].map((x) => item('Thẻ', x.front, '/the?q=' + x.id, x)),
+      ...weeks.map((w) =>
+        item(
+          modules[w.id] ? 'Bài học' : 'Lộ trình',
+          w.title,
+          (modules[w.id] ? '/bai/' : '/lo-trinh/') + w.id,
+          [
+            w,
+            modules[w.id]?.summary,
+            modules[w.id]?.objectives,
+            modules[w.id]?.markdown,
+            modules[w.id]?.diagram,
+            modules[w.id]?.interviews,
+            modules[w.id]?.ai,
+            modules[w.id]?.check,
+            w.videos.map((x) => videos[x.video]),
+          ],
+        ),
       ),
-    ),
-  ].filter((x) => q.trim() && contains(x, q))
+    ],
+    q,
+  )
   return (
     <Modal title="Tìm kiếm toàn bộ" close={close}>
       <div

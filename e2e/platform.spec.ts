@@ -1,5 +1,11 @@
 import { test, expect, type Page } from '@playwright/test'
-import lesson from '../src/content/lessons/t01/module.json' with { type: 'json' }
+import { existsSync, readFileSync } from 'node:fs'
+import weeks from '../src/content/curriculum/weeks.json' with { type: 'json' }
+import type { Module } from '../src/content'
+const published = weeks.flatMap(({ id }) => {
+  const file = 'src/content/lessons/' + id + '/module.json'
+  return existsSync(file) ? [JSON.parse(readFileSync(file, 'utf8')) as Omit<Module, 'markdown'>] : []
+})
 const errors = new WeakMap<Page, string[]>()
 test.beforeEach(({ page }) => {
   const log: string[] = []
@@ -27,9 +33,10 @@ for (const width of [360, 390, 768, 1440]) {
     await page.getByLabel('Chế độ sáng').click()
     for (const path of [
       '',
-      'bai/t01',
-      'bai/t02',
-      'bai/t03',
+      ...published.map((m) => 'bai/' + m.id),
+      'lab/t04-l3',
+      'lab/t05-l2',
+      'lab/t06-l1',
       'lab',
       'lab/t01-l1',
       'terminal',
@@ -46,8 +53,20 @@ for (const width of [360, 390, 768, 1440]) {
       await page.goto('/#/' + path)
       await expect(page.locator('main h1')).toBeVisible()
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
-      if (path.startsWith('bai/'))
+      if (path.startsWith('bai/')) {
+        const entry = weeks.find((w) => w.id === path.slice(4))!
+        await expect(page.locator('main h1')).toHaveText(entry.title)
         await expect(page.getByText(/Engineering Mindset/).first()).toBeAttached()
+        await expect(page.locator('article pre').first()).toBeAttached()
+        const step = page.locator('.diagram button').last()
+        await step.click()
+        await expect(step).toHaveAttribute('aria-pressed', 'true')
+        await expect(page.locator('.diagram p')).toHaveText(
+          published.find((m) => m.id === entry.id)!.diagram.at(-1)![1],
+        )
+        if (process.env.QA_IMAGES && entry.id === 't06')
+          await page.screenshot({ path: '/tmp/lesson' + width + '.png' })
+      }
       await expect
         .poll(() => page.evaluate(() => document.documentElement.scrollWidth), {
           message: path,
@@ -88,25 +107,28 @@ test('independent prediction, evidence and lab completion', async ({ page }) => 
   await page.reload()
   await expect(page.getByText('Mở lại lab')).toBeVisible()
 })
-test('quiz grades all randomly ordered types', async ({ page }) => {
-  await page.goto('/#/quiz/t01')
-  await page.getByText('Bắt đầu quiz').click()
-  for (let i = 0; i < 10; i++) {
-    await expect(page.getByText('Câu ' + (i + 1) + '/10', { exact: true })).toBeVisible()
-    const prompt = await page.locator('main h2').first().innerText()
-    const q = lesson.quiz.find((x) => x.prompt === prompt)!
-    if (q.type === 'Tự luận') {
-      await page.getByLabel('Câu trả lời').fill('Đo offset và độ dài.')
-      await page.getByText('Xem tiêu chí tự chấm').click()
-      await page.getByText('Đạt', { exact: true }).click()
-    } else {
-      for (const j of q.correct) await page.locator('.option').nth(j).click()
-      await page.getByText('Kiểm tra', { exact: true }).click()
-      await page.getByText('Tiếp tục', { exact: true }).click()
+for (const lesson of published)
+  test(lesson.id + ' grades all randomly ordered quiz types', async ({ page }) => {
+    await page.goto('/#/quiz/' + lesson.id)
+    await page.getByText('Bắt đầu quiz').click()
+    for (let i = 0; i < lesson.quiz.length; i++) {
+      await expect(
+        page.getByText('Câu ' + (i + 1) + '/' + lesson.quiz.length, { exact: true }),
+      ).toBeVisible()
+      const prompt = await page.locator('main h2').first().innerText()
+      const q = lesson.quiz.find((x) => x.prompt === prompt)!
+      if (q.type === 'Tự luận') {
+        await page.getByLabel('Câu trả lời').fill('Đo offset và độ dài.')
+        await page.getByText('Xem tiêu chí tự chấm').click()
+        await page.getByText('Đạt', { exact: true }).click()
+      } else {
+        for (const j of q.correct) await page.locator('.option').nth(j).click()
+        await page.getByText('Kiểm tra', { exact: true }).click()
+        await page.getByText('Tiếp tục', { exact: true }).click()
+      }
     }
-  }
-  await expect(page.getByText('Lần gần nhất · 100% · Đạt')).toBeVisible()
-})
+    await expect(page.getByText('Lần gần nhất · 100% · Đạt')).toBeVisible()
+  })
 test('terminal, flashcard, backup, validation and reset', async ({ page }) => {
   await page.goto('/#/terminal')
   const input = page.getByLabel('Nhập lệnh')
@@ -150,6 +172,16 @@ test('production cache survives offline reload', async ({ page, context }) => {
   await expect(page.locator('main h1')).toContainText('C nâng cao')
   await page.goto('/#/bai/t03')
   await expect(page.locator('main h1')).toContainText('Hàng đợi')
+  for (const lesson of published.slice(3)) {
+    await page.goto('/#/bai/' + lesson.id)
+    await page.reload()
+    await expect(page.locator('main h1')).toHaveText(weeks.find((w) => w.id === lesson.id)!.title)
+    await expect(page.locator('article pre').first()).toBeAttached()
+  }
+  const archive = await page.evaluate(
+    async () => (await (await fetch('labs.zip')).arrayBuffer()).byteLength,
+  )
+  expect(archive).toBe(readFileSync('public/labs.zip').length)
   await context.setOffline(false)
 })
 test('direct roadmap links and baseline scores survive reload', async ({ page }) => {
@@ -212,4 +244,134 @@ test('focus, reading position, goal, hints and saved data', async ({ page }) => 
   await page.goto('/#/bai/t01')
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(y - 80)
   expect((await data(page)).goal).toBe(45)
+})
+
+test('a three-lesson v1 export survives new content and a subsequent save', async ({ page }) => {
+  const sample = {
+    version: 1,
+    theme: 'dark',
+    mode: 'Hướng dẫn',
+    font: 17,
+    goal: 120,
+    pass: 80,
+    last: 't01',
+    progress: { t01: { y: 560, percent: 99, checks: [0, 1, 2, 3], done: true, saved: true } },
+    labs: {},
+    attempts: [],
+    schedule: { 't01-c1': { days: 1, reps: 1, ease: 2.5, due: 86400100 } },
+    reviews: [{ at: 100, card: 't01-c1', rate: 'Good' }],
+    cards: [],
+    notes: [
+      {
+        id: 'example',
+        title: 'Fixture v1',
+        body: 'Đã so sánh read và pread.',
+        tags: '',
+        lesson: '',
+        pinned: false,
+        updated: 120,
+      },
+    ],
+    journal: [],
+    activity: {},
+  }
+  const source = process.env.LEGACY_TEST_FIXTURE
+    ? readFileSync(process.env.LEGACY_TEST_FIXTURE)
+    : Buffer.from(JSON.stringify(sample))
+  const old = JSON.parse(source.toString())
+  await page.goto('/#/cai-dat')
+  await page
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'sample.json', mimeType: 'application/json', buffer: source })
+  await page.getByText('Xác nhận khôi phục').click()
+  await page.goto('/#/bai/t06')
+  await page.getByLabel('Đánh dấu', { exact: true }).click()
+  await page.reload()
+  await expect(page.getByLabel('Bỏ đánh dấu', { exact: true })).toBeVisible()
+  const saved = await data(page)
+  expect(saved.progress.t01).toEqual(old.progress.t01)
+  expect(saved.schedule).toEqual(old.schedule)
+  expect(saved.reviews).toEqual(old.reviews)
+  expect(saved.notes).toEqual(old.notes)
+  expect(saved.progress.t06.saved).toBe(true)
+})
+test('new practical modules, manual disclosure and next roadmap node', async ({ page }) => {
+  for (const m of published.slice(3)) {
+    await page.goto('/#/bai/' + m.id)
+    const links = page.locator('article a[href^="#/lab/"]')
+    await expect(links).toHaveCount(m.labs.length + 1)
+    for (const l of [...m.labs, m.challenge]) {
+      await page.locator('article a[href="#/lab/' + l.id + '"]').click()
+      await expect(page.locator('main h1')).toHaveText(l.title)
+      await expect(page.getByText(l.solution, { exact: true })).not.toBeAttached()
+      for (let i = 0; i < l.hints.length; i++)
+        await page.getByRole('button', { name: 'Gợi ý ' + (i + 1) + '/' }).click()
+      await page.getByText('Xem lời giải').click()
+      await expect(page.getByText(l.solution, { exact: true })).toBeVisible()
+      await page.getByText('Về bài học').click()
+    }
+  }
+  const next = weeks[published.length]
+  if (next) {
+    await page.getByRole('link', { name: /Tiếp theo.*Coming Soon/ }).click()
+    await expect(page.locator('#' + next.id + ' button[aria-expanded]')).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
+  }
+})
+
+test('new cards are distinct from scheduled reviews and can be found by topic', async ({ page }) => {
+  await page.goto('/')
+  const total = published.reduce((n, m) => n + m.cards.length, 0)
+  await expect(page.locator('.metrics')).toContainText('Thẻ mới')
+  await expect(page.getByText('0 thẻ đến hạn', { exact: true })).toBeVisible()
+  await page.goto('/#/the/t04')
+  await page.getByLabel('Chủ đề', { exact: true }).selectOption('MMU')
+  await page.getByText('Hiện đáp án').click()
+  await page.getByRole('button', { name: /Again/ }).click()
+  await page.goto('/')
+  await expect(page.getByText('0 thẻ đến hạn', { exact: true })).toBeVisible()
+  await expect(page.locator('main')).toContainText(total - 1 + ' thẻ mới')
+  await page.keyboard.press('Control+k')
+  await page.getByRole('searchbox').fill('Khi nao doc thanh ghi co the thay doi trang thai')
+  await page.getByRole('searchbox').press('Enter')
+  await expect(page.locator('main h1')).toHaveText('CPU, MMU và tín hiệu')
+})
+test('failed question persists across reload, can be retried without losing the first result', async ({
+  page,
+}) => {
+  await page.goto('/#/quiz/t06')
+  const lesson = published.find((m) => m.id === 't06')!
+  const missed = lesson.quiz.find((q) => q.type === 'Đúng / Sai')!
+  await page.getByText('Bắt đầu quiz').click()
+  for (let i = 0; i < lesson.quiz.length; i++) {
+    const prompt = await page.locator('main h2').first().innerText()
+    const current = lesson.quiz.find((x) => x.prompt === prompt)!
+    if (current.type === 'Tự luận') {
+      await page.getByLabel('Câu trả lời').fill('Theo dõi fd qua mỗi lần open và close.')
+      await page.getByText('Xem tiêu chí tự chấm').click()
+      await page.getByText('Đạt', { exact: true }).click()
+    } else {
+      for (const index of current.correct)
+        await page
+          .locator('.option')
+          .nth(current === missed ? 1 - index : index)
+          .click()
+      await page.getByText('Kiểm tra', { exact: true }).click()
+      if (current === missed) await expect(page.getByText('Cần xem lại', { exact: true })).toBeVisible()
+      await page.getByText('Tiếp tục', { exact: true }).click()
+    }
+  }
+  await page.reload()
+  await page.getByText('Làm lại 1 câu sai').click()
+  await expect(page.locator('main h2').first()).toHaveText(missed.prompt)
+  await page.locator('.option').nth(missed.correct[0]).click()
+  await page.getByText('Kiểm tra', { exact: true }).click()
+  await page.getByText('Tiếp tục', { exact: true }).click()
+  await expect(page.getByText('Lần gần nhất · 100% · Đạt')).toBeVisible()
+  const d = await data(page)
+  expect(d.attempts).toHaveLength(2)
+  expect(d.attempts[0].answers[missed.id]).toBe(false)
+  expect(d.attempts[1].answers).toEqual({ [missed.id]: true })
 })
