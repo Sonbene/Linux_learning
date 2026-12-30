@@ -1,0 +1,364 @@
+{
+  "id": "t01",
+  "summary": "Điều tra vì sao read() trả về 0 byte ngay sau khi ghi dữ liệu vào file.",
+  "objectives": [
+    "Phân biệt đường dẫn, fd và trạng thái mở",
+    "Dự đoán offset qua write, read và dup",
+    "Dùng log để loại trừ giả thuyết mất dữ liệu"
+  ],
+  "diagram": [
+    [
+      "Ứng dụng C",
+      "Gọi read(fd, buf, 4). Kiểm tra kết quả có dấu trước khi dùng dữ liệu."
+    ],
+    [
+      "Bảng fd",
+      "Mỗi số fd chọn một mục đang mở trong tiến trình. dup tạo thêm mục."
+    ],
+    [
+      "struct file",
+      "Hai mục có thể dùng chung f_pos. open riêng có vị trí riêng."
+    ],
+    [
+      "Filesystem",
+      "Dữ liệu có thể ở page cache. Cần phép đo khác để kết luận về I/O vật lý."
+    ]
+  ],
+  "interviews": [
+    "Tại sao fd có thể được tái sử dụng sau close?",
+    "Hai tiến trình sau fork có thể thay đổi vị trí đọc của nhau thế nào?",
+    "Vì sao fsync không giải quyết EOF?",
+    "Khi nào pread có lợi hơn cặp lseek và read?",
+    "Bạn sẽ chứng minh log rỗng do định dạng bằng cách nào?"
+  ],
+  "check": [
+    "Vẽ được quan hệ fd, trạng thái mở và inode",
+    "Giải thích ba offset từ thí nghiệm",
+    "Phân biệt EOF, lỗi và đọc ngắn",
+    "So byte nhị phân mà không dùng strlen"
+  ],
+  "ai": "AI đề nghị thêm fsync(fd) rồi sleep(1) để sửa read bằng 0. Phân tích giả định về cache. Viết phép thử tách thay đổi offset khỏi thay đổi thời gian chờ.",
+  "resources": [
+    [
+      "Linux · open(2)",
+      "https://man7.org/linux/man-pages/man2/open.2.html"
+    ],
+    [
+      "Linux · read(2)",
+      "https://man7.org/linux/man-pages/man2/read.2.html"
+    ],
+    [
+      "Linux · lseek(2)",
+      "https://man7.org/linux/man-pages/man2/lseek.2.html"
+    ],
+    [
+      "Linux · dup(2)",
+      "https://man7.org/linux/man-pages/man2/dup.2.html"
+    ],
+    [
+      "Linux · pread(2)",
+      "https://man7.org/linux/man-pages/man2/pread.2.html"
+    ],
+    [
+      "Linux 6.12 · fs/read_write.c",
+      "https://github.com/torvalds/linux/blob/v6.12/fs/read_write.c"
+    ]
+  ],
+  "challenge": {
+    "id": "t01-l3",
+    "title": "Bản ghi có byte 0",
+    "goal": "Thiết kế phép thử độc lập cho dữ liệu nhị phân.",
+    "minutes": 40,
+    "tools": "cc, Make, od hoặc printf hex",
+    "env": "Ubuntu, WSL2 hoặc Linux VM · thư mục labs/t01",
+    "steps": [
+      "Sao chép offset.c sang binary.c và giữ cơ chế tạo file an toàn.",
+      "Dùng bốn byte 41 00 42 43 ở dạng hex. Giải thích vì sao không thể kiểm tra bằng %s.",
+      "Đọc thành hai đoạn, kiểm tra cả số lượng và nội dung, xử lý lỗi và đóng fd."
+    ],
+    "commands": "cc -Wall -Wextra -std=c11 binary.c -o binary\n./binary",
+    "expected": "Hai đoạn 2 byte trong điều kiện bình thường. Ghép lại đúng 41 00 42 43.",
+    "why": "NUL chỉ kết thúc biểu diễn chuỗi. Số byte đọc cần theo return thực tế.",
+    "pitfall": "Vẫn trừ 1 khỏi sizeof của mảng khởi tạo bằng bốn số.",
+    "debug": "In từng byte với chỉ số nhỏ hơn số đã đọc, kiểm tra n trước khi cộng.",
+    "criteria": [
+      "So đủ bốn byte",
+      "Có ca file rỗng",
+      "Không rò descriptor ở nhánh lỗi"
+    ],
+    "extra": "Đổi sang pread và đo vị trí trước sau.",
+    "hints": [
+      "Tách chiều dài packet khỏi độ dài chuỗi.",
+      "Dùng đúng tổng số byte để tính chỗ ghi tiếp."
+    ],
+    "solution": "Dùng mảng unsigned char bốn phần tử, ghi đúng sizeof mảng, kiểm tra số ghi. Đặt lại offset, lặp read tối đa hai byte, tăng tổng khi n dương, xử lý EINTR, EOF và lỗi khác. Chỉ memcmp khi đã đủ bốn byte."
+  },
+  "labs": [
+    {
+      "id": "t01-l1",
+      "title": "Lần đọc 0 byte",
+      "goal": "Tái hiện test đỏ và xác định biến cần đo.",
+      "minutes": 45,
+      "tools": "cc, GNU Make, strace tùy chọn",
+      "env": "Ubuntu, WSL2 hoặc Linux VM · thư mục labs/t01",
+      "steps": [
+        "Đọc offset.c. Ghi w, n, data dự đoán và hai giả thuyết.",
+        "Chạy từng dòng. make check dự kiến thất bại, vẫn tiếp tục với observe.",
+        "Nếu có strace, chạy make trace, xem trace.txt và đối chiếu số fd với lệnh tạo file."
+      ],
+      "commands": "make\n./offset\nmake check\nmake observe",
+      "expected": "w=4 n=0 data=[] · offset 0, 4, 4. Test check ban đầu báo lỗi.",
+      "why": "Test yêu cầu đọc đủ ABCD. Vị trí hiện tại trùng kích thước file nên không còn byte tiếp theo.",
+      "pitfall": "Nhầm read của loader với read từ file tạm.",
+      "debug": "Theo fd từ lúc tạo đến close. Nếu trace bị cấm, dùng observe và ghi rõ giới hạn.",
+      "criteria": [
+        "Có kết quả trước sửa",
+        "Ghi được ba vị trí",
+        "Bác bỏ một giả thuyết bằng phép đo"
+      ],
+      "extra": "Đo read có count 0 tại offset 0.",
+      "hints": [
+        "Xem return của write trước khi nghi phần cứng.",
+        "So vị trí trước read với số byte đã ghi.",
+        "Tra SEEK_CUR và SEEK_SET trong lseek(2)."
+      ],
+      "solution": "Với regular file này, trước read thêm if (lseek(fd, 0, SEEK_SET) < 0) { perror(\"lseek\"); close(fd); return 1; }. Chạy lại make check, đối chiếu n=4 và dữ liệu."
+    },
+    {
+      "id": "t01-l2",
+      "title": "Hai vị trí, ba descriptor",
+      "goal": "So sánh open độc lập và dup trên cùng file.",
+      "minutes": 35,
+      "tools": "cc, trình soạn thảo, man-pages",
+      "env": "Ubuntu, WSL2 hoặc Linux VM · thư mục labs/t01",
+      "steps": [
+        "Vẽ a, b, c từ shared.c trước khi chạy.",
+        "Dự đoán ba ký tự rồi biên dịch.",
+        "Đổi thứ tự hai lần đọc a và b. Đừng đổi thứ tự in. Ghi kết quả."
+      ],
+      "commands": "cc -Wall -Wextra -std=c11 shared.c -o shared\n./shared",
+      "expected": "Bản gốc in A B A. Sau khi đọc b trước a, bản in theo x y z là B A A.",
+      "why": "a và b dùng chung một vị trí. c được open trước unlink, giữ một vị trí độc lập.",
+      "pitfall": "Gọi open theo tên sau khi đã unlink.",
+      "debug": "Kiểm tra thứ tự open và unlink. Xem các giá trị trả về và dùng lseek SEEK_CUR trên từng fd.",
+      "criteria": [
+        "Có sơ đồ hai trạng thái mở",
+        "Giải thích sự thay đổi khi đảo thứ tự"
+      ],
+      "extra": "Thay read đầu bằng pread tại offset 2.",
+      "hints": [
+        "Đếm số lần mở thực sự.",
+        "Đặt b vào cùng ô trạng thái với a."
+      ],
+      "solution": "Sau khi a đọc A, b bắt đầu ở byte số 1. c vẫn bắt đầu từ byte 0. pread không dịch offset của a."
+    }
+  ],
+  "quiz": [
+    {
+      "id": "t01-q1",
+      "type": "Dự đoán",
+      "topic": "Offset",
+      "prompt": "File mới, write trả 4, read(fd,b,2) ngay sau đó. Kết quả nào đúng với regular file không đổi?",
+      "options": [
+        "2 byte AB",
+        "0 byte",
+        "Lỗi vì chưa gọi fsync"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Vị trí đã là 4, bằng kích thước file. AB cần bắt đầu ở 0. fsync không phải điều kiện đọc từ file vừa ghi."
+    },
+    {
+      "id": "t01-q2",
+      "type": "Chọn nhiều",
+      "topic": "Descriptor",
+      "prompt": "Chọn mọi thao tác tạo descriptor cùng trạng thái mở với a khi thành công.",
+      "options": [
+        "dup(a)",
+        "open cùng tên lần nữa",
+        "dup2(a, b) với b khác a"
+      ],
+      "correct": [
+        0,
+        2
+      ],
+      "explanation": "Hai biến thể dup nhân bản tham chiếu. open tạo trạng thái mới dù inode có thể trùng."
+    },
+    {
+      "id": "t01-q3",
+      "type": "Đúng / Sai",
+      "topic": "EOF",
+      "prompt": "read(fd,b,0) trả 0 đủ chứng minh regular file trống.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Yêu cầu 0 byte có thể trả 0 ở mọi vị trí hợp lệ. So kích thước hoặc đọc count dương trong điều kiện kiểm soát."
+    },
+    {
+      "id": "t01-q4",
+      "type": "Đọc code",
+      "topic": "Kiểu dữ liệu",
+      "prompt": "size_t n = read(fd,b,4); if (n < 0) ... sai ở đâu?",
+      "options": [
+        "size_t không giữ dấu lỗi",
+        "Kernel luôn trả 4",
+        "b phải là chuỗi"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "size_t không dấu, -1 chuyển thành giá trị lớn. ssize_t giữ được lỗi, còn read có thể ngắn và chấp nhận byte nhị phân."
+    },
+    {
+      "id": "t01-q5",
+      "type": "Debug",
+      "topic": "Dữ liệu nhị phân",
+      "prompt": "n bằng 3, log %.*s chỉ có A. Phép đo tiếp theo?",
+      "options": [
+        "Tăng timeout",
+        "Đếm bằng strlen",
+        "In ba byte hợp lệ dạng hex"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "NUL trong dữ liệu làm định dạng dừng. strlen cũng dừng ở NUL và timeout không kiểm tra nội dung."
+    },
+    {
+      "id": "t01-q6",
+      "type": "Tình huống",
+      "topic": "Offset",
+      "prompt": "Một thread khác đang dùng chung offset. Cần đọc riêng byte thứ 5 trên file seek được.",
+      "options": [
+        "lseek rồi read không khóa",
+        "pread với offset 4",
+        "dup rồi read"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "pread không dịch vị trí chung. dup chia sẻ offset, còn cặp lseek và read có thể bị chen giữa."
+    },
+    {
+      "id": "t01-q7",
+      "type": "Chọn một",
+      "topic": "EOF",
+      "prompt": "Với count dương, dữ liệu không đổi, regular file trả 0 tại cuối file. Nên làm gì trong vòng đọc đến hết?",
+      "options": [
+        "Dừng và xử lý phần đã có",
+        "Lặp vô hạn",
+        "Báo lỗi bằng errno"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Đã hết dữ liệu ở vị trí hiện tại. Lặp không tạo thêm byte. errno chỉ có nghĩa khi lời gọi báo lỗi."
+    },
+    {
+      "id": "t01-q8",
+      "type": "Dự đoán",
+      "topic": "Descriptor",
+      "prompt": "a và b=dup(a), cùng ở 0. Đọc một byte qua b rồi lseek(a,0,SEEK_CUR) trên file ABCD trả gì?",
+      "options": [
+        "0",
+        "4",
+        "1"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "b đã đẩy vị trí chung một byte. Kích thước file không quyết định số byte đã đọc."
+    },
+    {
+      "id": "t01-q9",
+      "type": "Debug",
+      "topic": "VFS",
+      "prompt": "unlink thành công nhưng read qua fd đã mở vẫn được. Giải thích nào hợp lý?",
+      "options": [
+        "unlink chạy bất đồng bộ nên chắc chưa xong",
+        "Tên đã gỡ, đối tượng còn được tham chiếu",
+        "Kernel bỏ qua quyền vì cache"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Tên và tham chiếu mở có vòng đời khác nhau. Không cần giả định trì hoãn hay bỏ qua quyền."
+    },
+    {
+      "id": "t01-q10",
+      "type": "Tự luận",
+      "topic": "Debug",
+      "prompt": "Mô tả một phép thử để phân biệt EOF do offset với mất dữ liệu sau ghi.",
+      "options": [],
+      "correct": [],
+      "explanation": "Đạt nếu nêu được kích thước, vị trí trước read, thay đổi chỉ vị trí rồi so số byte và nội dung. Chỉ thêm thời gian chờ không cô lập được biến."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t01-c1",
+      "topic": "Descriptor",
+      "front": "Số fd có định danh duy nhất trên cả hệ thống không?",
+      "back": "Không. Nó là chỉ số trong bảng fd, có thể được dùng lại sau close."
+    },
+    {
+      "id": "t01-c2",
+      "topic": "Offset",
+      "front": "Hai lần open cùng đường dẫn có mặc nhiên chung vị trí?",
+      "back": "Mỗi open thành công tạo một trạng thái mở riêng."
+    },
+    {
+      "id": "t01-c3",
+      "topic": "Offset",
+      "front": "dup chia sẻ điều gì?",
+      "back": "Trạng thái mở gồm offset và file status flags."
+    },
+    {
+      "id": "t01-c4",
+      "topic": "EOF",
+      "front": "Khi nào read trả 0 chưa nói được gì về kích thước?",
+      "back": "Ví dụ khi yêu cầu count bằng 0."
+    },
+    {
+      "id": "t01-c5",
+      "topic": "Debug",
+      "front": "Lấy vị trí hiện tại mà không dịch bằng cách nào?",
+      "back": "lseek(fd, 0, SEEK_CUR) trên file seek được, kiểm tra lỗi."
+    },
+    {
+      "id": "t01-c6",
+      "topic": "Dữ liệu nhị phân",
+      "front": "Vì sao dùng ssize_t cho read?",
+      "back": "Cần biểu diễn được cả số byte và -1."
+    },
+    {
+      "id": "t01-c7",
+      "topic": "VFS",
+      "front": "Gỡ tên cuối cùng có làm fd mất hiệu lực ngay?",
+      "back": "Không, tham chiếu mở vẫn còn."
+    },
+    {
+      "id": "t01-c8",
+      "topic": "Offset",
+      "front": "Đọc theo vị trí riêng bằng API nào?",
+      "back": "pread nếu loại file hỗ trợ."
+    },
+    {
+      "id": "t01-c9",
+      "topic": "VFS",
+      "front": "write thành công chứng minh dữ liệu bền qua mất điện chưa?",
+      "back": "Chưa. Có thể dữ liệu mới ở cache và thiết bị còn bộ đệm."
+    },
+    {
+      "id": "t01-c10",
+      "topic": "Debug",
+      "front": "Làm sao kiểm tra buffer chứa NUL?",
+      "back": "Kiểm tra số byte thực tế và so byte trong phạm vi đó."
+    }
+  ]
+}

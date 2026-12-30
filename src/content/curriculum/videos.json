@@ -1,0 +1,413 @@
+[
+  {
+    "id": "9T_CP643_6Y",
+    "title": "Starting with Kernel",
+    "duration": "2:08:58",
+    "markers": [
+      [
+        "2:33",
+        "Linux headers và môi trường build."
+      ],
+      [
+        "7:33",
+        "Điểm vào module so với main trong ứng dụng."
+      ],
+      [
+        "11:22",
+        "make với thư mục kernel, sau đó xem log và danh sách module."
+      ],
+      [
+        "24:15",
+        "Compiler và toolchain, so sánh chương trình x86 với bản cho board ở 28:04."
+      ],
+      [
+        "1:15:25",
+        "Bài toán bật LED, tính bank và bit của GPIO."
+      ],
+      [
+        "1:29:48",
+        "Tra memory map. Đến 1:39:53 bàn ánh xạ địa chỉ."
+      ],
+      [
+        "1:53:33",
+        "Nạp LED module và hỏi lớp về ánh sáng."
+      ]
+    ],
+    "overview": "Có thao tác với board và nhắc tài liệu chip. LED sáng là lời tường thuật trong lớp, chưa có phép đo độc lập.",
+    "extension": "Phân biệt đường build với đường thực thi. Lúc tiếp quản BSP, cần chứng minh đang chạy đúng binary trước khi sửa register. Lấy ý tưởng MMIO để đọc datasheet, dùng driver sở hữu tài nguyên khi điều khiển."
+  },
+  {
+    "id": "RBq8ynqlb64",
+    "title": "Character Device File",
+    "duration": "2:09:33",
+    "markers": [
+      [
+        "8:18",
+        "Tập viết và nạp module cơ bản."
+      ],
+      [
+        "12:31",
+        "Major và minor, cấp dải số ở 22:39."
+      ],
+      [
+        "38:13",
+        "class_create và quan hệ class với device."
+      ],
+      [
+        "1:01:59",
+        "open, read và ioctl, liên hệ với file operations."
+      ],
+      [
+        "1:13:33",
+        "Ghi từ shell, sau đó trao đổi về quyền truy cập."
+      ],
+      [
+        "1:36:52",
+        "User buffer và copy, theo dõi buffer ở 1:39:23."
+      ],
+      [
+        "1:47:09",
+        "Dispatch bằng command, chạy user app và module từ 1:55:43."
+      ]
+    ],
+    "overview": "Bài đi xa hơn tiêu đề, có cả kênh điều khiển ioctl. Phụ đề không đủ để xác nhận từng macro hay chữ ký trên slide.",
+    "extension": "Thiết kế hợp đồng ABI và vòng đời. Phân biệt device number, cdev, device object và node /dev. Đừng cấp quyền toàn cục để chữa lỗi quyền."
+  },
+  {
+    "id": "vs2IutG-vYM",
+    "title": "SIntegerbased gpio N sysfs",
+    "duration": "1:34:00",
+    "markers": [
+      [
+        "3:13",
+        "Phân biệt integer và descriptor."
+      ],
+      [
+        "7:58",
+        "Yêu cầu GPIO, sau đó chọn output cho LED hoặc input cho nút."
+      ],
+      [
+        "11:02",
+        "Thảo luận dội phím và phương án xử lý."
+      ],
+      [
+        "15:44",
+        "Phiên bản source và board. 27:38 có nhắc nhánh 5.4."
+      ],
+      [
+        "43:09",
+        "Polling theo khoảng thời gian."
+      ],
+      [
+        "53:03",
+        "Xem GPIO qua class trong sysfs, export ở 56:20."
+      ],
+      [
+        "1:02:42",
+        "Tóm tắt trình tự, đến 1:19:12 thiết kế hàm direction."
+      ]
+    ],
+    "overview": "Phân biệt hai lớp kỹ thuật cũ trong cùng bài. Tên integer mô tả cách gọi trong kernel. Export qua sysfs là ABI phía user.",
+    "extension": "Đọc được BSP cũ và lập kế hoạch chuyển đổi. Phải biết chủ sở hữu line, polarity và điều gì xảy ra khi tiến trình dừng."
+  },
+  {
+    "id": "aCqc3tYUIQY",
+    "title": "Practice and Create Sysfs",
+    "duration": "2:02:09",
+    "markers": [
+      [
+        "4:16",
+        "Xem giao diện GPIO class hiện có."
+      ],
+      [
+        "13:51",
+        "kobject, vị trí thư mục và đối tượng cha."
+      ],
+      [
+        "18:47",
+        "Callback show khi đọc. 21:43 đăng ký attribute."
+      ],
+      [
+        "27:57",
+        "Gỡ file và đối tượng, sau đó thử đọc ở 30:54."
+      ],
+      [
+        "38:19",
+        "Phân biệt tái sử dụng và tự tạo giao diện."
+      ],
+      [
+        "52:00",
+        "value, show/store và nhóm attribute ở 53:48."
+      ],
+      [
+        "1:25:08",
+        "Thực hành direction/value. 1:58:08 phát hiện newline từ echo."
+      ]
+    ],
+    "overview": "Trường hợp newline cuối chuỗi có thể tái hiện bằng hai cách ghi khác nhau. Không cần hardware để kiểm tra parser.",
+    "extension": "Làm thuộc tính trạng thái có tài liệu. Với thiết bị đã có struct device, ưu tiên nhóm thuộc tính gắn vào thiết bị. Dùng LED class cho LED chuẩn."
+  },
+  {
+    "id": "COfr3z7K0p0",
+    "title": "Device Tree",
+    "duration": "2:07:15",
+    "markers": [
+      [
+        "0:54",
+        "Vai trò file mô tả phần cứng."
+      ],
+      [
+        "9:31",
+        "MCU, MPU và SoC. 18:24 tìm DTS/DTSI."
+      ],
+      [
+        "33:21",
+        "Ghép phần chung SoC và board, truy nguồn LED ở 39:12."
+      ],
+      [
+        "52:44",
+        "probe và remove. 56:17 platform_driver."
+      ],
+      [
+        "58:29",
+        "compatible và chọn driver."
+      ],
+      [
+        "1:03:36",
+        "Quay lại GPIO descriptor, liên hệ platform_device ở 1:08:00."
+      ],
+      [
+        "1:16:00",
+        "obj-m, sau đó Kconfig và menuconfig ở 1:25:33."
+      ]
+    ],
+    "overview": "Đây là bài nối Device Tree, driver model và hệ build. Lớp nhắc tài liệu Git ở 45:32, chưa xác minh đúng repository.",
+    "extension": "Giải thích vì sao một node hợp lệ có thể chưa sinh thiết bị hoặc chưa probe. Viết binding theo hardware, kiểm tra bằng dtbs_check và kiểm tra cây đang chạy."
+  },
+  {
+    "id": "ZVqJExVY8yk",
+    "title": "Practice Device Tree",
+    "duration": "2:45:17",
+    "markers": [
+      [
+        "0:11",
+        "Build bằng make. 4:49 nhắc lệnh gửi trong nhóm riêng."
+      ],
+      [
+        "38:01",
+        "Chọn version qua Git, thêm node từ 42:49."
+      ],
+      [
+        "52:19",
+        "Khai báo chân, 1:01:56 thêm Kconfig và Makefile."
+      ],
+      [
+        "1:11:20",
+        "y/m, 1:20:53 image và module."
+      ],
+      [
+        "1:42:40",
+        "Rà LOCALVERSION, 1:48:43 chạy lại menuconfig."
+      ],
+      [
+        "2:08:18",
+        "Kiểm tra version, 2:13:00 nhận diện ổ, 2:17:49 nói về ghi hết dữ liệu."
+      ],
+      [
+        "2:26:47",
+        "Kiểm tra LED lúc boot, 2:32:21 xem lại vị trí file boot."
+      ]
+    ],
+    "overview": "Phần cuối chứa nhiều trao đổi về build và triển khai. Giữ lại làm ca điều tra khi máy boot đúng nhưng thiếu tính năng.",
+    "extension": "Tái lập đúng bộ kernel, DTB và modules. Đưa marker khác nhau vào artifacts để phân biệt lỗi deploy và lỗi code. Chỉ thử trên ảnh đĩa hoặc thẻ phụ."
+  },
+  {
+    "id": "CBZNDKXRZFw",
+    "title": "Pincontrol Subsystem And Device Tree",
+    "duration": "1:53:52",
+    "markers": [
+      [
+        "1:04",
+        "Chế độ mặc định của chân. 5:30 mục tiêu chọn PWM."
+      ],
+      [
+        "10:25",
+        "Địa chỉ và offset, 19:00 tra memory map."
+      ],
+      [
+        "23:46",
+        "Ví dụ đổi chức năng SPI. 28:32 so sánh với i.MX."
+      ],
+      [
+        "33:21",
+        "Vai trò hai bên cung cấp và dùng cấu hình."
+      ],
+      [
+        "36:25",
+        "Pin state. 40:55 default và UART."
+      ],
+      [
+        "56:12",
+        "Mux mode và macro. 1:11:12 pwmchip, period, duty."
+      ],
+      [
+        "1:20:52",
+        "Lỗi khác phiên bản. 1:47:11 kiểm tra node sau khi build."
+      ]
+    ],
+    "overview": "Các macro theo vendor và chuỗi âm đọc địa chỉ rất dễ sai trên phụ đề. Tra lại header của đúng tree.",
+    "extension": "Từ sơ đồ connector suy ra pad, function, pull và chủ sở hữu. Chứng minh mux thực tế trước khi sửa driver giao thức."
+  },
+  {
+    "id": "FEDetjLGE1k",
+    "title": "Practice Pincontrol, Device Tree and PWM",
+    "duration": "52:15",
+    "markers": [
+      [
+        "8:19",
+        "Ôn các phần đã học. 11:18 khác biệt giữa các chip."
+      ],
+      [
+        "19:06",
+        "Trở lại pin control và DTS."
+      ],
+      [
+        "24:17",
+        "Bàn việc dùng cùng tài nguyên."
+      ],
+      [
+        "28:30",
+        "Môi trường boot và thẻ nhớ, 31:38 thấy pwmchip."
+      ],
+      [
+        "33:16",
+        "Chọn default. 38:08 đối chiếu địa chỉ device."
+      ],
+      [
+        "39:55",
+        "Xác nhận controller mong muốn, 40:46 duty và period."
+      ],
+      [
+        "41:38",
+        "Enable. 42:47 bàn độ sáng theo duty, 43:38 tổng kết."
+      ]
+    ],
+    "overview": "Không tính lời nói về độ sáng là phép đo PWM. Không thể khôi phục tỷ lệ chính xác của demo từ cách đọc số trong transcript.",
+    "extension": "Phân biệt trạng thái yêu cầu với waveform đã tạo. Đo sai số do chia clock, làm rõ mức khi disable và lúc restart."
+  },
+  {
+    "id": "EiNM0XGCCiM",
+    "title": "U- Boot",
+    "duration": "1:59:48",
+    "markers": [
+      [
+        "1:27",
+        "Các thành phần BSP. 8:54 giới thiệu U-Boot."
+      ],
+      [
+        "12:55",
+        "Reset vector và Boot ROM. 16:42 tầng nạp tiếp theo."
+      ],
+      [
+        "17:44",
+        "RAM trong và ngoài SoC. 20:37 MLO và SPL."
+      ],
+      [
+        "38:18",
+        "Relocation và vùng RAM."
+      ],
+      [
+        "1:01:27",
+        "Các định dạng image, 1:06:16 bootz."
+      ],
+      [
+        "1:10:47",
+        "Nạp qua MMC, 1:15:13 vị trí trên RAM."
+      ],
+      [
+        "1:19:32",
+        "Filesystem và console. 1:23:39 xem thông tin MMC."
+      ]
+    ],
+    "overview": "MLO là ví dụ theo nền tảng TI. Không suy ra mọi SoC có cùng chuỗi nạp hoặc cùng địa chỉ.",
+    "extension": "Đọc log theo điểm chuyển quyền. Phân biệt không thấy console với chưa chạy kernel. Dựng bản đồ RAM để tránh chồng lấn."
+  },
+  {
+    "id": "M5YxQYrNO1E",
+    "title": "Practice Uboot",
+    "duration": "1:52:42",
+    "markers": [
+      [
+        "0:03",
+        "Bài tập LED trong bootloader."
+      ],
+      [
+        "3:01",
+        "Tạo command, 9:04 tham số repeatable."
+      ],
+      [
+        "13:00",
+        "Tạo file, 17:39 đọc argv và 22:04 tích hợp build."
+      ],
+      [
+        "26:20",
+        "Trao đổi cập nhật bootloader, 32:29 gọi lệnh mới."
+      ],
+      [
+        "35:09",
+        "Đơn vị block trên thẻ nhớ."
+      ],
+      [
+        "1:12:31",
+        "Lệnh memory write, 1:15:22 memory display và độ rộng."
+      ],
+      [
+        "1:36:34",
+        "Rà địa chỉ khi LED không đúng. 1:42:34 nhắc bootcmd."
+      ]
+    ],
+    "overview": "Phần sau minh họa đọc/ghi thanh ghi. Chương trình này tái tạo bằng mô hình register RAM. Không chép địa chỉ hoặc lệnh ghi từ video sang board.",
+    "extension": "Viết command có contract, test parser và kiểm soát thay đổi của boot environment. Dùng môi trường tạm cho ca phục hồi."
+  },
+  {
+    "id": "PoqW_IcwZxM",
+    "title": "Debug Code Using Gdb, Valgrind, Strace",
+    "duration": "1:00:00",
+    "markers": [
+      [
+        "0:02",
+        "Phạm vi user space. 2:54 GDB, 5:09 build với debug info."
+      ],
+      [
+        "8:30",
+        "next và bước vào hàm, 11:17 in con trỏ."
+      ],
+      [
+        "13:08",
+        "Layout tiến trình và truy cập ngoài mảng."
+      ],
+      [
+        "19:21",
+        "core_pattern và 22:26 lần lỗi segfault."
+      ],
+      [
+        "28:03",
+        "Cấp phát không trả, 31:48 leak summary, 34:06 nơi cấp phát."
+      ],
+      [
+        "36:58",
+        "Bài lỗi I/O. 44:46 lời giải thích của học viên về cuối file."
+      ],
+      [
+        "45:57",
+        "strace, 50:29 đọc trace, 51:38 độ dài và ký tự kết thúc."
+      ],
+      [
+        "54:19",
+        "Tổng hợp công cụ."
+      ]
+    ],
+    "overview": "Đây là debug chương trình user space. Bài D01 trong gói lab là tình huống tự thiết kế theo lỗi offset. Không có cơ sở gọi đây là hướng dẫn debug kernel đầy đủ.",
+    "extension": "Chọn phép đo ít xâm lấn nhất đủ tách hai giả thuyết. Biên dịch có -g cũng giúp Memcheck báo dòng. Crash dump phụ thuộc cấu hình hệ thống."
+  }
+]

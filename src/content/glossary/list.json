@@ -1,0 +1,164 @@
+[
+  {
+    "term": "File descriptor",
+    "vi": "Số mô tả tệp",
+    "definition": "Số nguyên không âm chỉ một mục trong bảng descriptor của tiến trình.",
+    "plain": "Một số hiệu để yêu cầu kernel thao tác trên đối tượng đã mở.",
+    "example": "read(fd, buf, 4)",
+    "related": "Open file description, System call",
+    "lesson": "t01"
+  },
+  {
+    "term": "Open file description",
+    "vi": "Trạng thái mở tệp",
+    "definition": "Đối tượng mở giữ file offset và file status flags. dup có thể dùng chung đối tượng.",
+    "plain": "Hai số hiệu có thể cùng dịch một con trỏ đọc.",
+    "example": "dup(fd)",
+    "related": "File descriptor, File offset",
+    "lesson": "t01"
+  },
+  {
+    "term": "File offset",
+    "vi": "Vị trí trong tệp",
+    "definition": "Vị trí byte dùng cho I/O tuần tự trên đối tượng hỗ trợ seek.",
+    "plain": "Điểm bắt đầu của lần đọc kế tiếp.",
+    "example": "lseek(fd, 0, SEEK_CUR)",
+    "related": "EOF, VFS",
+    "lesson": "t01"
+  },
+  {
+    "term": "EOF",
+    "vi": "Cuối dữ liệu",
+    "definition": "Trên regular file với count dương, read trả 0 khi vị trí ở hoặc sau cuối tệp.",
+    "plain": "Không còn byte tại vị trí đang đọc.",
+    "example": "read trả 0 ở offset 4 của file 4 byte.",
+    "related": "File offset, System call",
+    "lesson": "t01"
+  },
+  {
+    "term": "System call",
+    "vi": "Lời gọi hệ thống",
+    "definition": "Giao diện để chương trình yêu cầu dịch vụ kernel qua ABI.",
+    "plain": "Điểm chuyển có kiểm soát sang kernel.",
+    "example": "strace quan sát read.",
+    "related": "VFS, ABI",
+    "lesson": "t01"
+  },
+  {
+    "term": "VFS",
+    "vi": "Lớp hệ thống tệp ảo",
+    "definition": "Lớp trừu tượng hóa filesystem trong Linux kernel.",
+    "plain": "Cung cấp cách thao tác chung trên nhiều loại file.",
+    "example": "Tra fs/read_write.c",
+    "related": "System call, File descriptor",
+    "lesson": "t01"
+  },
+  {
+    "term": "Lifetime",
+    "vi": "Thời gian sống",
+    "definition": "Khoảng thực thi mà một object C tồn tại và có vùng lưu trữ hợp lệ.",
+    "plain": "Biết khi nào con trỏ hết dùng được.",
+    "example": "Biến local tự động hết lifetime khi ra khỏi khối.",
+    "related": "Ownership, Buffer",
+    "lesson": "t02"
+  },
+  {
+    "term": "Ownership",
+    "vi": "Trách nhiệm quản lý",
+    "definition": "Quy ước xác định bên chịu trách nhiệm giải phóng hoặc duy trì tài nguyên.",
+    "plain": "Ai phải giữ bộ nhớ còn sống và ai dọn nó.",
+    "example": "Hàm parse trả view mượn từ caller.",
+    "related": "Lifetime, Buffer",
+    "lesson": "t02"
+  },
+  {
+    "term": "Buffer",
+    "vi": "Vùng đệm",
+    "definition": "Vùng nhớ chứa tạm dữ liệu với giới hạn dung lượng.",
+    "plain": "Tách số byte có thật khỏi số byte có thể chứa.",
+    "example": "uint8_t buf[16]",
+    "related": "Lifetime, Endianness",
+    "lesson": "t02"
+  },
+  {
+    "term": "Endianness",
+    "vi": "Thứ tự byte",
+    "definition": "Quy tắc bố trí byte của số nhiều byte theo địa chỉ.",
+    "plain": "Little-endian đặt byte thấp ở địa chỉ thấp.",
+    "example": "02 00 biểu diễn 2 ở LE16.",
+    "related": "Buffer, ABI",
+    "lesson": "t02"
+  },
+  {
+    "term": "Ring buffer",
+    "vi": "Hàng đợi vòng",
+    "definition": "Mảng hữu hạn tái sử dụng ô bằng cách quay chỉ số về đầu.",
+    "plain": "Ghi nối đuôi rồi đọc theo thứ tự đến.",
+    "example": "head = (head + 1) % N",
+    "related": "FIFO, Invariant",
+    "lesson": "t03"
+  },
+  {
+    "term": "FIFO",
+    "vi": "Vào trước ra trước",
+    "definition": "Quy tắc lấy phần tử cũ nhất trước.",
+    "plain": "Mẫu đầu tiên được đọc đầu tiên.",
+    "example": "push A, B rồi pop được A.",
+    "related": "Ring buffer, Invariant",
+    "lesson": "t03"
+  },
+  {
+    "term": "Invariant",
+    "vi": "Bất biến",
+    "definition": "Mệnh đề cần đúng ở mỗi biên thao tác hợp lệ.",
+    "plain": "Điều kiện kiểm tra trước và sau khi đổi trạng thái.",
+    "example": "0 ≤ count ≤ N",
+    "related": "FIFO, Ring buffer",
+    "lesson": "t03"
+  },
+  {
+    "term": "Dependency",
+    "vi": "Phụ thuộc build",
+    "definition": "Quan hệ target cần prerequisite để được tạo hoặc cập nhật.",
+    "plain": "Đổi header thì object liên quan phải được biên dịch lại.",
+    "example": "main.o phụ thuộc queue.h",
+    "related": "ABI, Makefile",
+    "lesson": "t03"
+  },
+  {
+    "term": "ABI",
+    "vi": "Giao diện nhị phân",
+    "definition": "Quy ước ở mức binary giữa các thành phần biên dịch hoặc miền thực thi.",
+    "plain": "Hai bên phải hiểu cùng layout và cách truyền dữ liệu.",
+    "example": "Đổi kích thước struct dùng chung cần build đồng bộ.",
+    "related": "System call, Dependency",
+    "lesson": "t03"
+  },
+  {
+    "term": "Interrupt",
+    "vi": "Ngắt",
+    "definition": "Sự kiện khiến CPU chuyển sang cơ chế xử lý ngắt theo kiến trúc.",
+    "plain": "Thiết bị báo có dữ liệu thay vì CPU liên tục hỏi.",
+    "example": "UART báo nhận byte.",
+    "related": "FIFO, GPIO",
+    "lesson": "t38"
+  },
+  {
+    "term": "GPIO",
+    "vi": "Chân vào ra đa dụng",
+    "definition": "Đường tín hiệu số cấu hình được qua controller.",
+    "plain": "Đọc trạng thái nút hoặc điều khiển tín hiệu số.",
+    "example": "Đọc line event qua libgpiod.",
+    "related": "Interrupt, Device Tree",
+    "lesson": "t17"
+  },
+  {
+    "term": "Device Tree",
+    "vi": "Cây mô tả phần cứng",
+    "definition": "Cấu trúc mô tả phần cứng qua các node và thuộc tính theo binding.",
+    "plain": "Kernel dùng thông tin này để nhận biết và cấu hình thiết bị.",
+    "example": "compatible giúp ghép driver.",
+    "related": "GPIO, ABI",
+    "lesson": "t21"
+  }
+]

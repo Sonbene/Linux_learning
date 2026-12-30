@@ -1,0 +1,358 @@
+{
+  "id": "t03",
+  "summary": "Thiết kế ring buffer hữu hạn và kiểm tra Make có tạo đúng binary sau khi sửa header.",
+  "objectives": [
+    "Chứng minh bất biến FIFO qua wrap-around",
+    "Đối chiếu 1.000 thao tác với mô hình tham chiếu",
+    "Phát hiện object cũ khi header thay đổi"
+  ],
+  "diagram": [
+    [
+      "Producer",
+      "Gọi push với một bản sao giá trị. Khi đầy phải xử lý trạng thái từ chối."
+    ],
+    [
+      "Head",
+      "Ghi ở chỉ số trống kế tiếp rồi mới tiến theo modulo CAP."
+    ],
+    [
+      "Ring buffer",
+      "count phân biệt đầy với rỗng khi hai chỉ số trùng nhau."
+    ],
+    [
+      "Tail",
+      "Lấy giá trị cũ nhất, dịch tail và giảm count khi thành công."
+    ],
+    [
+      "Consumer",
+      "Kiểm tra trạng thái trả về trước khi sử dụng mẫu."
+    ]
+  ],
+  "interviews": [
+    "Vì sao hai chỉ số trùng nhau chưa đủ biết queue rỗng?",
+    "Nếu chỉ dùng hai chỉ số thì dung lượng thực nên tính thế nào?",
+    "Chọn drop-oldest hay reject-new cho telemetry dựa trên yếu tố nào?",
+    "Cờ volatile thiếu bảo đảm nào khi ISR ghi queue?",
+    "Vì sao thay header mà linker vẫn chạy thành công?"
+  ],
+  "check": [
+    "Vẽ được hai vòng wrap",
+    "Xác nhận FIFO bằng mô hình độc lập",
+    "Đọc được hai file .d",
+    "Giải thích giới hạn khi chuyển sang ISR"
+  ],
+  "ai": "AI thay modulo bằng mask cho mọi CAP và gợi ý volatile count để dùng chung với IRQ. Đưa phản ví dụ CAP=3 và chỉ ra cập nhật nào cần đồng bộ.",
+  "resources": [
+    [
+      "GNU Make · Automatic prerequisites",
+      "https://www.gnu.org/software/make/manual/html_node/Automatic-Prerequisites.html"
+    ],
+    [
+      "GCC · Preprocessor options",
+      "https://gcc.gnu.org/onlinedocs/gcc/Preprocessor-Options.html"
+    ],
+    [
+      "Linux · Circular buffers",
+      "https://docs.kernel.org/core-api/circular-buffers.html"
+    ],
+    [
+      "Linux 6.12 · kfifo.h",
+      "https://github.com/torvalds/linux/blob/v6.12/include/linux/kfifo.h"
+    ]
+  ],
+  "challenge": {
+    "id": "t03-l3",
+    "title": "Phản biện tối ưu wrap",
+    "goal": "Chứng minh giới hạn của phép mask bằng test và sửa lỗi.",
+    "minutes": 50,
+    "tools": "cc, Make, Git tùy chọn",
+    "env": "Ubuntu, WSL2 hoặc Linux VM · thư mục labs/t03",
+    "steps": [
+      "Sao chép t03 sang thư mục riêng. Thay biểu thức tiến head bằng (q->head + 1) & (CAP - 1).",
+      "Ghi dự đoán CAP=4 và CAP=3. Chạy riêng hai lần clean check sau khi đổi header.",
+      "Sửa để hỗ trợ mọi CAP dương trong phạm vi test và lưu diff."
+    ],
+    "commands": "make clean check\nmake -n check",
+    "expected": "CAP=4 qua, CAP=3 làm invariant sai. Bản sửa qua với cả hai.",
+    "why": "Mask chỉ giữ các bit tương ứng. Với CAP=3, 1 & 2 bằng 0 thay vì 1.",
+    "pitfall": "Dùng chung công thức sai trong cả queue và mô hình đối chiếu.",
+    "debug": "Giảm về một push trên queue rỗng CAP=3, kiểm tra head ngay sau đó.",
+    "criteria": [
+      "Có phản ví dụ một bước",
+      "Giữ test tái hiện",
+      "Giải thích phạm vi áp dụng"
+    ],
+    "extra": "Viết phiên bản so sánh rồi reset về 0, đối chiếu ba capacity.",
+    "hints": [
+      "Đổi 2 và 3 sang nhị phân.",
+      "So 1 % 3 với 1 & 2."
+    ],
+    "solution": "Giữ modulo cho CAP bất kỳ dương, hoặc tăng rồi đặt về 0 nếu bằng CAP. Nếu API chỉ chấp nhận lũy thừa hai, thêm static assertion và ghi rõ ràng buộc."
+  },
+  "labs": [
+    {
+      "id": "t03-l1",
+      "title": "Theo dấu head và tail",
+      "goal": "Kiểm chứng thứ tự FIFO và chính sách đầy.",
+      "minutes": 40,
+      "tools": "GNU Make, cc, assert.h",
+      "env": "Ubuntu, WSL2 hoặc Linux VM · thư mục labs/t03",
+      "steps": [
+        "Vẽ push 0 đến 4 rồi pop hai lần với CAP=4. Ghi trạng thái khi bị từ chối.",
+        "Đọc main.c để hiểu seed và mảng tham chiếu. Chạy bộ test.",
+        "Đổi CAP thành 3 rồi build sạch. So số lần wrap với bản đầu. Khôi phục CAP=4."
+      ],
+      "commands": "make clean check\n./run",
+      "expected": "Với CAP=4, 1000 OK, wraps=103, capacity=4. Hai lần chạy khớp.",
+      "why": "Seed cố định cho chuỗi thao tác tái hiện được. Mảng tham chiếu không dùng cùng công thức wrap.",
+      "pitfall": "Quên kiểm tra giá trị pop khi thao tác thành công hoặc vô tình tắt assert.",
+      "debug": "Đặt breakpoint ở assertion đầu tiên sai, ghi i, head, tail, count và n.",
+      "criteria": [
+        "Giải thích lần push thứ năm",
+        "Qua 1.000 thao tác ở cả hai capacity"
+      ],
+      "extra": "Thử CAP=1 và giải thích vì sao count vẫn cần thiết.",
+      "hints": [
+        "Viết riêng trạng thái rỗng và đầy.",
+        "Xác nhận count chỉ thay đổi khi thành công."
+      ],
+      "solution": "Push 0 đến 3 làm count=4, head=tail=0. Push 4 trả 0 và không đổi gì. Hai lần pop thành công trả dữ liệu 0 và 1, tail=2, count=2."
+    },
+    {
+      "id": "t03-l2",
+      "title": "Object cũ sau khi sửa header",
+      "goal": "Tái hiện dependency bị thiếu mà không thực thi binary sai layout.",
+      "minutes": 35,
+      "tools": "GNU Make, cc, cat, touch",
+      "env": "Ubuntu, WSL2 hoặc Linux VM · thư mục labs/t03",
+      "steps": [
+        "Build sạch và kiểm tra hai file .d.",
+        "Chạy touch rồi dry run. So với dry run khi tạm bỏ dòng -include trong bản sao Makefile.",
+        "Khôi phục -include, chạy make check và so với build sạch."
+      ],
+      "commands": "make clean check\ncat main.d queue.d\nsleep 1\ntouch queue.h\nmake -n check\nmake check",
+      "expected": "Cả hai .d nhắc queue.h. Khi có include, dry run hiển thị hai bước compile rồi link và chạy. Khi bỏ include có thể chỉ còn ./run.",
+      "why": "Make cần thấy cạnh từ từng object đến header. Compiler tạo .d nhưng Make phải đọc nó.",
+      "pitfall": "Dùng space ở đầu recipe hoặc sửa nhầm Makefile chính.",
+      "debug": "Đối chiếu timestamp bằng stat và xem make --trace check nếu GNU Make hỗ trợ.",
+      "criteria": [
+        "Lưu dry run có và thiếu include",
+        "Clean và incremental khớp"
+      ],
+      "extra": "Thử chỉ chạm queue.c và kiểm tra main.o được giữ lại.",
+      "hints": [
+        "Tìm chữ queue.h trong .d.",
+        "Kiểm tra GNU Make đã nạp .d hay chưa."
+      ],
+      "solution": "Đặt -MMD -MP trong CFLAGS và -include $(obj:.o=.d) sau target mặc định. Sau khi chạm header, hai object phụ thuộc nó phải được cập nhật."
+    }
+  ],
+  "quiz": [
+    {
+      "id": "t03-q1",
+      "type": "Dự đoán",
+      "topic": "FIFO",
+      "prompt": "CAP=4, push A B C D, pop hai lần, push E F. Thứ tự pop hết?",
+      "options": [
+        "E F C D",
+        "C D E F",
+        "A B E F"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "tail đang ở C. E F C D là thứ tự vật lý, còn A và B đã lấy ra."
+    },
+    {
+      "id": "t03-q2",
+      "type": "Chọn nhiều",
+      "topic": "Invariant",
+      "prompt": "Với queue có count, khi head bằng tail, những trạng thái nào hợp lệ?",
+      "options": [
+        "count=0",
+        "count=CAP",
+        "count=1 với CAP=4"
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Cùng chỉ số khi chênh 0 hoặc đúng một vòng. Một phần tử trong bốn làm head khác tail."
+    },
+    {
+      "id": "t03-q3",
+      "type": "Đúng / Sai",
+      "topic": "Đồng bộ",
+      "prompt": "volatile count bảo đảm count++ và count-- không mất cập nhật giữa thread và ISR.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "volatile không biến chuỗi đọc sửa ghi thành thao tác nguyên tử và không cung cấp giao thức đồng bộ."
+    },
+    {
+      "id": "t03-q4",
+      "type": "Đọc code",
+      "topic": "Wrap",
+      "prompt": "CAP=3, head=0. (head+1) & (CAP-1) bằng gì?",
+      "options": [
+        "0",
+        "1",
+        "2"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "1 AND 2 bằng 0. Giá trị đúng theo modulo là 1, còn 2 là mask."
+    },
+    {
+      "id": "t03-q5",
+      "type": "Debug",
+      "topic": "Build",
+      "prompt": "Có main.d chứa queue.h nhưng touch header không build lại. Cần kiểm tra gì trước?",
+      "options": [
+        "Tốc độ CPU",
+        "Make có include .d và header có mới hơn .o không",
+        "Chỉ chỉnh LDFLAGS"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Dependency và thời gian quyết định cập nhật. Link flags không bổ sung cạnh object tới header."
+    },
+    {
+      "id": "t03-q6",
+      "type": "Tình huống",
+      "topic": "Thiết kế",
+      "prompt": "Bộ ghi cần giữ mẫu cũ khi đầy và báo quá tải. Chọn chính sách nào?",
+      "options": [
+        "Ghi đè im lặng",
+        "Tăng head dù từ chối",
+        "Trả lỗi push và đếm mẫu bị từ chối ngoài queue"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Báo từ chối giữ FIFO cũ và cho phép đo mất mẫu. Ghi đè hoặc dịch head phá hợp đồng."
+    },
+    {
+      "id": "t03-q7",
+      "type": "Chọn một",
+      "topic": "Build",
+      "prompt": "Vì sao chỉ đổi header có thể dẫn đến binary link được nhưng sai?",
+      "options": [
+        "Hai object dùng layout struct khác nhau",
+        "Linker luôn so mọi định nghĩa struct",
+        "Header không ảnh hưởng object"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Layout do mỗi translation unit biên dịch. Linker thường ghép theo symbol mà không đối chiếu toàn bộ kiểu."
+    },
+    {
+      "id": "t03-q8",
+      "type": "Dự đoán",
+      "topic": "FIFO",
+      "prompt": "Producer đều 2.000 mẫu/giây, consumer dừng 5 ms, queue ban đầu rỗng. Xấp xỉ bao nhiêu mẫu đến?",
+      "options": [
+        "1",
+        "10",
+        "100"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "2000 nhân 0,005 bằng 10. Đây là tải lý tưởng, cần dự phòng burst và jitter."
+    },
+    {
+      "id": "t03-q9",
+      "type": "Debug",
+      "topic": "Kiểm thử",
+      "prompt": "Cả code và test cùng dùng một hàm wrap lỗi. Làm sao tăng độ tin cậy?",
+      "options": [
+        "Chạy lại cùng seed nhiều lần",
+        "Tắt assert",
+        "Dùng mảng tham chiếu dịch trái và so từng thao tác"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Mô hình khác giảm nguy cơ lỗi chung. Chạy lại không thay oracle và bỏ assert mất khả năng phát hiện."
+    },
+    {
+      "id": "t03-q10",
+      "type": "Tự luận",
+      "topic": "Build",
+      "prompt": "Thiết kế phép kiểm tra CI cho thay đổi queue.h.",
+      "options": [],
+      "correct": [],
+      "explanation": "Đạt nếu giữ build cũ, sửa hoặc chạm header, xác minh hai object được dựng lại, chạy cùng fixture rồi đối chiếu clean build. Chỉ build sạch chưa kiểm tra dependency."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t03-c1",
+      "topic": "FIFO",
+      "front": "Sức chứa khi dành một ô trống trong N ô?",
+      "back": "N trừ 1."
+    },
+    {
+      "id": "t03-c2",
+      "topic": "Invariant",
+      "front": "head chỉ vào đâu theo quy ước của lab?",
+      "back": "Vị trí ghi tiếp theo khi chưa đầy."
+    },
+    {
+      "id": "t03-c3",
+      "topic": "Invariant",
+      "front": "Điều kiện để pop được?",
+      "back": "count dương và out hợp lệ."
+    },
+    {
+      "id": "t03-c4",
+      "topic": "Wrap",
+      "front": "Khi nào mask bằng modulo với chỉ số không âm?",
+      "back": "CAP dương là lũy thừa của hai."
+    },
+    {
+      "id": "t03-c5",
+      "topic": "FIFO",
+      "front": "Push khi đầy phải thay đổi gì trong queue bài này?",
+      "back": "Không thay đổi trạng thái. Trả 0 để caller xử lý."
+    },
+    {
+      "id": "t03-c6",
+      "topic": "Build",
+      "front": "-MMD dùng để làm gì?",
+      "back": "Sinh dependency cho các header ngoài hệ thống khi biên dịch."
+    },
+    {
+      "id": "t03-c7",
+      "topic": "Build",
+      "front": "Tại sao dùng -include cho .d?",
+      "back": "Cho phép lần build đầu khi .d chưa tồn tại."
+    },
+    {
+      "id": "t03-c8",
+      "topic": "Build",
+      "front": "make -n giúp kiểm tra gì?",
+      "back": "Xem recipe dự định chạy. Với Makefile lab đây là dry run."
+    },
+    {
+      "id": "t03-c9",
+      "topic": "Đồng bộ",
+      "front": "count++ có tự an toàn giữa hai thread không?",
+      "back": "Không. Cần đồng bộ cho cập nhật và cả công bố dữ liệu."
+    },
+    {
+      "id": "t03-c10",
+      "topic": "Kiểm thử",
+      "front": "Tại sao giữ seed cố định trong test hồi quy?",
+      "back": "Để tái hiện cùng chuỗi thao tác, ghi lại bước sai đầu tiên."
+    }
+  ]
+}

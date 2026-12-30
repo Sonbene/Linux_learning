@@ -1,0 +1,359 @@
+{
+  "id": "t02",
+  "summary": "Giải mã một packet có byte 0 và xác định ai giữ bộ nhớ sau khi hàm trả về.",
+  "objectives": [
+    "Giải mã LE16 không phụ thuộc alignment",
+    "Kiểm tra biên trước mọi truy cập",
+    "Phân biệt view đi mượn và bản sao sở hữu riêng"
+  ],
+  "diagram": [
+    [
+      "RX buffer",
+      "Caller bảo đảm n byte đọc được và còn sống trong suốt lúc sử dụng."
+    ],
+    [
+      "Header",
+      "Đọc hai byte sau khi kiểm tra chiều dài tối thiểu."
+    ],
+    [
+      "Decoder",
+      "So độ dài khai báo với giới hạn và n trừ 2."
+    ],
+    [
+      "Consumer",
+      "Chọn copy hoặc giữ quyền dùng buffer tới khi xử lý xong."
+    ]
+  ],
+  "interviews": [
+    "Vì sao const không đồng nghĩa với immutable?",
+    "Khi nào trả view vào mảng của caller là hợp lệ?",
+    "Cách tránh tràn khi kiểm tra offset và length?",
+    "Vì sao kết quả host và ARM có thể khác khi ép kiểu con trỏ?",
+    "Bạn chuyển ownership qua callback bất đồng bộ như thế nào?"
+  ],
+  "check": [
+    "Chỉ đọc header khi đủ byte",
+    "Giải thích LE16 và định dạng payload",
+    "Đặt hợp đồng lifetime cho view",
+    "Tự tạo ca kiểm tra biên và so byte"
+  ],
+  "ai": "AI trả về const uint8_t * trỏ đến mảng local và bảo rằng const kéo dài lifetime. Hãy sửa chữ ký API để caller sở hữu đích và viết điều kiện dung lượng.",
+  "resources": [
+    [
+      "WG14 · C11 draft N1570, 6.2.4 và 6.7.6.3",
+      "https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf"
+    ],
+    [
+      "Linux · memcpy(3)",
+      "https://man7.org/linux/man-pages/man3/memcpy.3.html"
+    ],
+    [
+      "Clang · AddressSanitizer",
+      "https://clang.llvm.org/docs/AddressSanitizer.html"
+    ],
+    [
+      "GCC · Instrumentation options",
+      "https://gcc.gnu.org/onlinedocs/gcc/Instrumentation-Options.html"
+    ],
+    [
+      "Linux 6.12 · overflow.h",
+      "https://github.com/torvalds/linux/blob/v6.12/include/linux/overflow.h"
+    ]
+  ],
+  "challenge": {
+    "id": "t02-l3",
+    "title": "Decoder có đích do caller cấp",
+    "goal": "Tạo API copy không để caller nhận view hết hạn.",
+    "minutes": 55,
+    "tools": "cc, trình soạn thảo, sanitizer nếu có",
+    "env": "Ubuntu, WSL2 hoặc Linux VM · thư mục labs/t02",
+    "steps": [
+      "Tạo owned.c dựa trên fixture packet.c, tự viết API nhận dst, capacity và out_len, yêu cầu các vùng tách biệt.",
+      "Thử đúng dung lượng, thiếu một byte, header thiếu, NUL và frame rỗng. Khi lỗi giữ nguyên đích.",
+      "Ghi đè nguồn sau khi thành công và kiểm tra bản sao. Chạy lại với sanitizer nếu hỗ trợ."
+    ],
+    "commands": "cc -std=c11 -Wall -Wextra -g owned.c -o owned\n./owned\ncc -g -fsanitize=address,undefined owned.c -o checked\n./checked",
+    "expected": "Ca hợp lệ giữ nguyên payload dù nguồn đổi. Khi capacity thiếu, trả lỗi và đích không thay đổi.",
+    "why": "Kiểm tra toàn bộ điều kiện rồi mới ghi cho phép caller xử lý lỗi nhất quán.",
+    "pitfall": "So strlen thay vì số byte trong payload hoặc chỉ kiểm tra header.",
+    "debug": "Điền đích bằng mẫu 0xA5 trước từng ca. So toàn bộ đích sau lỗi.",
+    "criteria": [
+      "Có test đích thiếu một byte",
+      "Có test thay đổi nguồn",
+      "Nêu giới hạn của sanitizer"
+    ],
+    "extra": "Tạo callback nhận context và ghi rõ ai giữ vùng nhớ sau khi trả về.",
+    "hints": [
+      "Liệt kê mọi điều kiện làm hàm thất bại.",
+      "Tách bước xác thực khỏi bước copy."
+    ],
+    "solution": "Dùng view tạm đã qua decode. Kiểm tra con trỏ và capacity trước memcpy, chỉ copy khi len dương. Gán out_len sau cùng. Caller chịu trách nhiệm về lifetime và các vùng không chồng lấn."
+  },
+  "labs": [
+    {
+      "id": "t02-l1",
+      "title": "Sáu packet biên",
+      "goal": "Đối chiếu độ dài khai báo với kích thước thật.",
+      "minutes": 40,
+      "tools": "GCC hoặc Clang, terminal Linux",
+      "env": "Ubuntu, WSL2 hoặc Linux VM · thư mục labs/t02",
+      "steps": [
+        "Che hàm decode và đọc cases trong packet.c. Ghi sáu kết quả dự kiến.",
+        "Biên dịch rồi so từng dòng với dự đoán.",
+        "Thay riêng case cuối bằng 01 00 5A, size 3 và expected 1. Chạy lại."
+      ],
+      "commands": "cc -std=c11 -Wall -Wextra -g packet.c -o packet\n./packet",
+      "expected": "Trước đổi, các case trả 0, -1, 4, -1, 3, -1 rồi 6/6.",
+      "why": "Chiều dài tính bằng byte. Header 00 01 khai báo 256, vượt cả giới hạn lẫn dữ liệu thật.",
+      "pitfall": "Đổi bytes nhưng quên sửa size hoặc expected.",
+      "debug": "Dừng ở nhánh sau kiểm tra n, in n và len bằng %zu. Kiểm tra fixture trước logic.",
+      "criteria": [
+        "Có bảng sáu dự đoán",
+        "Xác nhận ca NUL vẫn dài 3",
+        "Có phép thử đảo endian"
+      ],
+      "extra": "Thêm kiểm thử dữ liệu dư sau frame hợp lệ.",
+      "hints": [
+        "Đánh số byte từ 0.",
+        "Viết giá trị len dưới dạng low + 256 nhân high."
+      ],
+      "solution": "Từ chối n nhỏ hơn 2 trước, sau đó từ chối len lớn hơn 4 hoặc khác n-2. Với 01 00 5A, view phải chỉ đúng byte 5A."
+    },
+    {
+      "id": "t02-l2",
+      "title": "Một địa chỉ, hai thời điểm",
+      "goal": "Chứng minh dữ liệu có thể thay đổi dù view là const.",
+      "minutes": 35,
+      "tools": "cc, GDB tùy chọn",
+      "env": "Ubuntu, WSL2 hoặc Linux VM · thư mục labs/t02",
+      "steps": [
+        "Đọc borrow.c và vẽ địa chỉ mà view và copy sử dụng.",
+        "Ghi dự đoán hai giá trị hex rồi chạy.",
+        "Đổi vị trí memcpy xuống sau thao tác ghi. So kết quả và chi phí RAM."
+      ],
+      "commands": "cc -std=c11 -Wall -Wextra -g borrow.c -o borrow\n./borrow",
+      "expected": "Bản gốc in view=58 copy=41 bytes=3. Khi copy muộn, cả hai là 58.",
+      "why": "View vẫn trỏ rx còn copy giữ snapshot ở thời điểm memcpy.",
+      "pitfall": "Kết luận đây là dangling pointer dù rx vẫn còn sống.",
+      "debug": "Dừng trước và sau phép gán rx[0]. So địa chỉ và xem ba byte bằng x/3bx rx trong GDB.",
+      "criteria": [
+        "Có log trước và sau thay đổi",
+        "Mô tả ai được quyền tái sử dụng rx"
+      ],
+      "extra": "Tính bộ nhớ cho 16 snapshot, mỗi payload 256 byte, chưa kể metadata.",
+      "hints": [
+        "const áp dụng qua đường truy cập nào?",
+        "Đặt mốc thời gian tạo view và tạo snapshot lên giấy."
+      ],
+      "solution": "Giữ một bản sao trước khi tái sử dụng rx hoặc hoãn tái sử dụng tới khi consumer trả quyền. Mười sáu payload cần 4096 byte."
+    }
+  ],
+  "quiz": [
+    {
+      "id": "t02-q1",
+      "type": "Dự đoán",
+      "topic": "Endianness",
+      "prompt": "Header 01 00, n=3 và còn một byte payload 00. Decoder bài học nhận bao nhiêu byte payload?",
+      "options": [
+        "0",
+        "1",
+        "256"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "LE16 đặt byte thấp trước. 00 là dữ liệu, không làm độ dài bằng 0. 256 là kết quả đọc ngược thứ tự."
+    },
+    {
+      "id": "t02-q2",
+      "type": "Chọn nhiều",
+      "topic": "Lifetime",
+      "prompt": "Những thiết kế nào có thể giữ snapshot sau khi hàm trả về?",
+      "options": [
+        "Copy vào vùng hợp lệ của caller còn sống",
+        "Trả địa chỉ local tự động",
+        "Cấp phát vùng mới rồi chuyển ownership có quy ước"
+      ],
+      "correct": [
+        0,
+        2
+      ],
+      "explanation": "Vùng caller và vùng cấp phát còn sống theo hợp đồng. Mảng local tự động hết lifetime khi rời khối."
+    },
+    {
+      "id": "t02-q3",
+      "type": "Đúng / Sai",
+      "topic": "Ownership",
+      "prompt": "View const bảo đảm DMA không thay đổi dữ liệu khi CPU đang đọc.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "const chỉ hạn chế ghi qua biểu thức đó. Phải có giao thức chuyển quyền với DMA."
+    },
+    {
+      "id": "t02-q4",
+      "type": "Đọc code",
+      "topic": "Giới hạn",
+      "prompt": "Trong void f(uint8_t a[32]), sizeof a cho thông tin gì?",
+      "options": [
+        "Kích thước con trỏ",
+        "Luôn 32",
+        "Số byte đã nhận"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Tham số mảng điều chỉnh thành con trỏ. Nó không mang chiều dài khai báo hay chiều dài runtime."
+    },
+    {
+      "id": "t02-q5",
+      "type": "Debug",
+      "topic": "Giới hạn",
+      "prompt": "Parser chấp nhận frame thiếu khi n=1. Đoạn nào cần xem trước?",
+      "options": [
+        "Định dạng printf",
+        "Điều kiện n < 2 trước đọc và trước n-2",
+        "Tốc độ UART"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Số không dấu có thể quay vòng. Kiểm tra kích thước trước cả giải mã. Định dạng và tốc độ không sửa hợp đồng bộ nhớ."
+    },
+    {
+      "id": "t02-q6",
+      "type": "Tình huống",
+      "topic": "Ownership",
+      "prompt": "Consumer chạy sau khi RX slot đã được dùng lại. Phương án nào giữ đúng mẫu cũ?",
+      "options": [
+        "Chỉ đổi tên biến",
+        "Thêm const vào view",
+        "Copy trước khi trả slot hoặc giữ slot đến khi xong"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Phải bảo vệ dữ liệu trong khoảng consumer cần. Đổi tên và const không ngăn owner tái ghi."
+    },
+    {
+      "id": "t02-q7",
+      "type": "Chọn một",
+      "topic": "Endianness",
+      "prompt": "Cách đọc LE16 ở địa chỉ có thể lệch alignment sau khi kiểm tra biên?",
+      "options": [
+        "Ghép hai byte với shift kiểu không dấu đủ rộng",
+        "Ép uint16_t* rồi dereference",
+        "Lấy src[0] cho mọi độ dài"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Ghép byte chỉ yêu cầu alignment của byte. Ép kiểu phụ thuộc alignment, kiểu truy cập và endian. Lấy một byte làm mất phần cao."
+    },
+    {
+      "id": "t02-q8",
+      "type": "Dự đoán",
+      "topic": "Giới hạn",
+      "prompt": "Header 02 00, n=5. Với đúng một frame không padding, kết quả là gì?",
+      "options": [
+        "Nhận 3",
+        "Nhận 2 và bỏ dư",
+        "Từ chối"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Sau header còn 3 byte khác 2. Bỏ dư chỉ hợp lệ cho một giao thức khác."
+    },
+    {
+      "id": "t02-q9",
+      "type": "Debug",
+      "topic": "Lifetime",
+      "prompt": "Sanitizer sạch nhưng view in dữ liệu frame sau. Cần kiểm tra gì?",
+      "options": [
+        "Thời điểm tái sử dụng slot",
+        "Thêm sleep rồi coi là xong",
+        "Đổi mọi biến thành static"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Đọc đúng vùng còn sống nhưng sai phiên dữ liệu là lỗi logic. Static vẫn có thể bị ghi đè, sleep không bảo đảm thứ tự."
+    },
+    {
+      "id": "t02-q10",
+      "type": "Tự luận",
+      "topic": "Ownership",
+      "prompt": "Giải thích bằng lời cách review một API trả con trỏ kèm len.",
+      "options": [],
+      "correct": [],
+      "explanation": "Đạt khi mô tả ai cấp phát, điều kiện len hợp lệ, hạn dùng, lúc trả quyền và hành vi khi lỗi. Chỉ kiểm tra NULL chưa đủ."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t02-c1",
+      "topic": "Lifetime",
+      "front": "Lifetime của local tự động kết thúc khi nào?",
+      "back": "Khi rời khối tương ứng. Không trả con trỏ để sử dụng sau đó."
+    },
+    {
+      "id": "t02-c2",
+      "topic": "Ownership",
+      "front": "View cần lưu hai thông tin nào?",
+      "back": "Địa chỉ và độ dài. Ngoài ra phải ghi rõ thời hạn mượn."
+    },
+    {
+      "id": "t02-c3",
+      "topic": "Giới hạn",
+      "front": "Vì sao kiểm tra n trước n - 2?",
+      "back": "Phép trừ trên kiểu không dấu có thể quay vòng."
+    },
+    {
+      "id": "t02-c4",
+      "topic": "Endianness",
+      "front": "LE16 của 34 12 ở dạng hex là gì?",
+      "back": "0x1234."
+    },
+    {
+      "id": "t02-c5",
+      "topic": "Giới hạn",
+      "front": "strlen có dùng để tìm độ dài packet nhị phân không?",
+      "back": "Không. Có thể dừng sớm ở NUL hoặc tìm vượt vùng hợp lệ."
+    },
+    {
+      "id": "t02-c6",
+      "topic": "Ownership",
+      "front": "memcpy đòi hỏi gì về hai vùng nhớ?",
+      "back": "Đủ byte, nguồn đọc được, đích ghi được và không chồng lấn. Xem memmove nếu chồng."
+    },
+    {
+      "id": "t02-c7",
+      "topic": "Lifetime",
+      "front": "Vì sao static vẫn có thể sai?",
+      "back": "Vùng nhớ sống lâu nhưng có thể bị dùng lại giữa hai lần gọi."
+    },
+    {
+      "id": "t02-c8",
+      "topic": "Giới hạn",
+      "front": "sizeof tham số khai báo như mảng cho gì?",
+      "back": "Kích thước kiểu con trỏ đã điều chỉnh."
+    },
+    {
+      "id": "t02-c9",
+      "topic": "Ownership",
+      "front": "Zero-copy có chi phí gì?",
+      "back": "Phải quản lý vòng đời slot và có thể phải giữ nhiều buffer."
+    },
+    {
+      "id": "t02-c10",
+      "topic": "Lifetime",
+      "front": "Một lần sanitizer sạch còn bỏ sót gì?",
+      "back": "Đường code chưa chạy, lỗi logic, hoặc đọc dữ liệu cũ trong vùng vẫn hợp lệ."
+    }
+  ]
+}
