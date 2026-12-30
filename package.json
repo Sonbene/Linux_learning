@@ -1,16 +1,45 @@
 {
-  "name":"embedded-linux-mastery","private":true,"version":"1.0.0","type":"module","engines":{"node":">=22.13"},
-  "scripts":{
-    "dev":"vite","build":"npm run check && vite build && node scripts/offline.mjs","preview":"vite preview",
-    "check":"tsc --noEmit && vitest run tests/content.test.ts","lint":"eslint src tests e2e scripts","test":"vitest run tests","e2e":"playwright test"
+  "name": "embedded-linux-mastery",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
   },
-  "dependencies":{
-    "react":"^19.2.0","react-dom":"^19.2.0","react-router-dom":"^7.9.5","lucide-react":"^0.554.0","zod":"^4.1.12",
-    "react-markdown":"^10.1.0","prism-react-renderer":"^2.4.1","@fontsource-variable/inter":"^5.2.6","@fontsource/jetbrains-mono":"^5.2.6"
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run check && vite build && node scripts/offline.mjs",
+    "preview": "vite preview",
+    "check": "tsc --noEmit && vitest run tests/content.test.ts",
+    "lint": "eslint src tests e2e scripts",
+    "test": "vitest run tests",
+    "e2e": "playwright test"
   },
-  "devDependencies":{
-    "vite":"^7.2.2","@vitejs/plugin-react":"^5.1.0","vitest":"^4.0.9","@playwright/test":"^1.56.1","@types/node":"^24.10.0",
-    "@types/react":"^19.2.2","@types/react-dom":"^19.2.2","typescript":"~5.9.3","eslint":"^9.39.1","typescript-eslint":"^8.46.0",
-    "eslint-plugin-react-hooks":"^5.2.0","prettier":"^3.6.2","globals":"^16.5.0","@eslint/js":"^9.39.1"
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-router-dom": "^7.9.5",
+    "lucide-react": "^0.554.0",
+    "zod": "^4.1.12",
+    "react-markdown": "^10.1.0",
+    "prism-react-renderer": "^2.4.1",
+    "@fontsource-variable/inter": "^5.2.6",
+    "@fontsource/jetbrains-mono": "^5.2.6"
+  },
+  "devDependencies": {
+    "vite": "^7.2.2",
+    "@vitejs/plugin-react": "^5.1.0",
+    "vitest": "^4.0.9",
+    "@playwright/test": "^1.56.1",
+    "@types/node": "^24.10.0",
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.2.2",
+    "typescript": "~5.9.3",
+    "eslint": "^9.39.1",
+    "typescript-eslint": "^8.46.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "prettier": "^3.6.2",
+    "globals": "^16.5.0",
+    "@eslint/js": "^9.39.1"
   }
 }
