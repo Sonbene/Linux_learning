@@ -28,8 +28,10 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+      - name: Install Linux debugging tools
+        run: sudo apt-get update && sudo apt-get install -y gdb valgrind strace
       - name: Compile and exercise the C labs on Linux
-        run: sh scripts/labs.sh
+        run: TRACE_LABS=1 sh scripts/labs.sh
       - name: Check TypeScript and lesson metadata, build PWA
         run: npm run build
       - run: npx playwright install --with-deps chromium

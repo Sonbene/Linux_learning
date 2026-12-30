@@ -1,7 +1,11 @@
 #!/bin/sh
 set -eu
+export LC_ALL=C
+root=$(pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+unzip -q public/labs.zip -d "$tmp/package"
+diff -r labs "$tmp/package/labs"
 cp -R labs/* "$tmp/"
 cd "$tmp/t01"
 make
@@ -21,3 +25,57 @@ touch queue.h
 make -n check | grep queue.c
 make check
 make clean check
+cd ../t04
+CFLAGS="-std=c11 -Wall -Wextra -Wpedantic -Werror -g"
+cc $CFLAGS -fPIE -pie maps.c -o maps
+./maps > maps.out
+./maps > second.out
+readelf -SW maps | grep -q '.bss'
+test "$(wc -l <maps.out)" -eq 5
+readelf -lW maps | grep -q LOAD
+cc $CFLAGS bank.c -o bank
+./bank
+cd ../t05
+cc $CFLAGS -DLEAK_LAB "$root/tests/decoder.c" -o probe_leak
+./probe_leak
+cc $CFLAGS "$root/tests/decoder.c" -o probe_clean
+./probe_clean
+cc $CFLAGS -Og -fno-inline -DBUG_LAB decoder.c -o broken
+if ./broken >failure.log; then echo "Bug fixture should fail"; exit 1; fi
+grep -Fx 'heartbeat=-1 normal=2 short=-1' failure.log
+cc $CFLAGS -Og -fno-inline decoder.c -o fixed
+./fixed
+cc $CFLAGS -O2 decoder.c -o fast
+./fast
+cc $CFLAGS -O0 -DLEAK_LAB decoder.c -o leaky
+./leaky
+cc $CFLAGS -O0 decoder.c -o clean
+./clean
+cc $CFLAGS -O1 -fno-omit-frame-pointer -fsanitize=address,undefined decoder.c -o sanitized
+./sanitized
+if command -v gdb >/dev/null 2>&1; then
+    gdb -q -nx -batch -x inspect.gdb ./broken > debug.log
+    grep -q '#0 .*decode' debug.log
+    grep -q '#1 .*main' debug.log
+else echo 'SKIP gdb (not installed)'; fi
+if command -v valgrind >/dev/null 2>&1; then
+    rc=0
+    valgrind --leak-check=full --show-leak-kinds=definite --errors-for-leak-kinds=definite --error-exitcode=77 ./leaky 2>leaks.log || rc=$?
+    test "$rc" -eq 77
+    grep -q 'definitely lost: 4 bytes' leaks.log
+    valgrind --leak-check=full --show-leak-kinds=definite --errors-for-leak-kinds=definite --error-exitcode=77 ./clean
+else echo 'SKIP valgrind (not installed)'; fi
+cd ../t06
+cc $CFLAGS offsets.c -o offsets
+./offsets
+cc $CFLAGS stream.c -o stream
+./stream
+cc $CFLAGS "$root/tests/interrupted.c" -o interrupted
+./interrupted
+if [ "${TRACE_LABS:-0}" = 1 ]; then
+    strace -f -yy -o offsets.log -e trace=openat,dup,read,pread64,lseek,write,close ./offsets
+    grep -q 'pread64(.*"D", 1, 3)' offsets.log
+    strace -f -yy -o stream.log -e trace=read,write,close,lseek ./stream
+    grep -q ESPIPE stream.log
+    grep -q EAGAIN stream.log
+else echo 'SKIP strace (set TRACE_LABS=1 on a Linux host with ptrace)'; fi
