@@ -1,0 +1,37 @@
+name: Embedded Linux Mastery CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: elm-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - name: Compile and exercise the C labs on Linux
+        run: sh scripts/labs.sh
+      - name: Check TypeScript and lesson metadata, build PWA
+        run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Verify production app in Chromium
+        run: npm run e2e
