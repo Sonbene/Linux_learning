@@ -1,0 +1,376 @@
+{
+  "id": "t05",
+  "summary": "Một decoder bỏ mất heartbeat. Một bản khác trả đúng nhưng rò bốn byte. Tách lỗi giao thức khỏi lỗi lifetime bằng hai thí nghiệm có đối chứng.",
+  "objectives": [
+    "Gắn trace với đúng input, binary và cờ build.",
+    "Đọc backtrace và kiểm tra một byte ở frame hợp lệ.",
+    "Tìm đường mất quyền sở hữu từ stack cấp phát.",
+    "Viết test hồi quy ép lỗi tài nguyên có kiểm soát."
+  ],
+  "diagram": [
+    [
+      "Input",
+      "Gói heartbeat có n bằng 1 và độ dài payload bằng 0. Gói thiếu chỉ bị phát hiện sau khi kiểm tra header."
+    ],
+    [
+      "Caller",
+      "main giữ mảng trong thời gian gọi và so mã trả về theo đặc tả."
+    ],
+    [
+      "decode",
+      "Kiểm tra tiền điều kiện trước khi đọc byte đầu tiên. Quan sát frame và tham số."
+    ],
+    [
+      "Heap",
+      "malloc thành công chuyển trách nhiệm free cho decode. Nếu thất bại, trả -2 mà không dùng con trỏ."
+    ],
+    [
+      "Đường ra",
+      "Đối chiếu cả mã trả về lẫn số block còn mất. Hai phép kiểm bắt hai họ lỗi khác nhau."
+    ]
+  ],
+  "interviews": [
+    "Vì sao -g hữu ích ngay khi chạy Memcheck?",
+    "Khi nào frame 0 chỉ là nơi phát hiện lỗi?",
+    "Bạn phân biệt optimized out và giá trị chưa khởi tạo thế nào?",
+    "So sánh definitely lost với still reachable qua một buffer.",
+    "Khi target có watchdog, bạn sẽ chọn dấu vết nào trước khi dừng CPU?"
+  ],
+  "check": [
+    "Tôi giải thích được lỗi heartbeat bằng giá trị ở caller và callee.",
+    "Tôi gắn được log với binary và cờ build.",
+    "Tôi chỉ ra đường return làm mất block và kiểm tra bản sửa.",
+    "Tôi thử lỗi cấp phát mà không làm cạn bộ nhớ thật."
+  ],
+  "ai": "AI sửa decoder bằng if (n == 1) return 0 rồi kết luận không rò vì cả ba số in ra đều đúng. Hãy thiết kế một frame phản ví dụ và một phép đo bộ nhớ độc lập.",
+  "resources": [
+    [
+      "GDB · Backtraces",
+      "https://sourceware.org/gdb/current/onlinedocs/gdb.html/Backtrace.html"
+    ],
+    [
+      "Valgrind · Memcheck, mục 4.2.10",
+      "https://valgrind.org/docs/manual/mc-manual.html"
+    ],
+    [
+      "GCC · Debugging options",
+      "https://gcc.gnu.org/onlinedocs/gcc/Debugging-Options.html"
+    ],
+    [
+      "LLVM · AddressSanitizer",
+      "https://clang.llvm.org/docs/AddressSanitizer.html"
+    ],
+    [
+      "Linux 6.12 · fs/coredump.c",
+      "https://github.com/torvalds/linux/blob/v6.12/fs/coredump.c"
+    ]
+  ],
+  "challenge": {
+    "id": "t05-l3",
+    "title": "Ép cấp phát thất bại một lần",
+    "goal": "Chứng minh hợp đồng trả -2 và tính độc lập của lần gọi kế tiếp.",
+    "minutes": 60,
+    "tools": "GCC, bản sao decoder.c, test C tự viết và Valgrind",
+    "env": "Linux, Ubuntu VM hoặc WSL2 · thư mục labs/t05",
+    "steps": [
+      "Tạo pressure.c riêng. Viết wrapper trong file này thay cho lệnh malloc của decode, có cờ cho lần thất bại kế tiếp. Không gây cạn RAM thật.",
+      "Dự đoán bốn ca gồm frame hợp lệ khi hết bộ nhớ, thử lại cùng frame, vượt bốn byte và thiếu header.",
+      "Viết assertion cho mã trả về và đếm số allocation thành công so với số lần giải phóng tương ứng.",
+      "Chạy lại dưới Memcheck, ghi cách phân biệt lỗi tài nguyên với lỗi giao thức."
+    ],
+    "commands": "cp decoder.c pressure.c\n# Sửa pressure.c và thêm test trước khi biên dịch\ncc -std=c11 -g -O0 -Wall -Wextra pressure.c -o pressure\n./pressure\necho $?\nvalgrind --leak-check=full --error-exitcode=77 ./pressure",
+    "expected": "Với frame {2,65,66}, lần bị ép lỗi trả -2 và lần tiếp trả 2. Frame dài 5 và thiếu header bị từ chối. Test thành công trả 0.",
+    "why": "Một lỗi cấp phát độc lập không được giữ lại dữ liệu cũ hay ảnh hưởng lần decode sau.",
+    "pitfall": "Dùng wrapper gọi lại chính nó, tăng bộ đếm cả khi malloc trả NULL hoặc quên xóa cờ.",
+    "debug": "Đặt breakpoint trong wrapper và kiểm tra số lần vào. So ca n=0 với ca n=1.",
+    "criteria": [
+      "Hỏng đúng một lần.",
+      "Gói sau vẫn thành công.",
+      "Số lần giải phóng khớp số cấp phát thành công và không còn definite leak."
+    ],
+    "extra": "Đổi thứ tự validation và allocation. Với gói sai đồng thời hết bộ nhớ, mã nào ưu tiên?",
+    "hints": [
+      "Chỉ thay lời gọi trong decode.",
+      "Dùng một cờ do test đặt trước lời gọi.",
+      "Đặt lại cờ trước khi trả NULL."
+    ],
+    "solution": "Wrapper xóa cờ và trả NULL ở lần được chọn, còn lại gọi malloc thật. decode kiểm tra NULL trước khi dùng. Ca n bằng 0 ra trước cấp phát. Đếm theo từng lần thành công và kiểm tra ca gói dài sai vẫn free."
+  },
+  "labs": [
+    {
+      "id": "t05-l1",
+      "title": "Đặt breakpoint vào heartbeat",
+      "goal": "Xác định đầu vào đúng nhưng logic trả sai, lưu backtrace gắn đúng binary.",
+      "minutes": 55,
+      "tools": "GCC, GDB trên Linux cho phép debug chương trình mẫu, inspect.gdb",
+      "env": "Linux, Ubuntu VM hoặc WSL2 · thư mục labs/t05",
+      "steps": [
+        "Lập bảng kỳ vọng cho ba mảng trong main. Dịch broken rồi ghi output và exit status.",
+        "Đọc script GDB trước khi chạy. Đối chiếu frame 0 và caller, n và byte tại src.",
+        "Mở phiên tương tác bằng gdb -q -nx ./broken, dùng break decode, run, next, info locals, finish. Ghi thời điểm len có giá trị.",
+        "Bỏ riêng macro BUG_LAB, chạy cùng dữ liệu. So thêm bản tối ưu."
+      ],
+      "commands": "cc -Og -g -fno-inline -DBUG_LAB decoder.c -o broken\n./broken\necho $?\ngdb -q -nx -batch -x inspect.gdb ./broken > debug.log\ncat debug.log\ncc -Og -g -fno-inline decoder.c -o fixed\n./fixed\ncc -O2 -g decoder.c -o fast\n./fast",
+      "expected": "Lần dừng đầu có decode được gọi từ main, n=1, byte 0. Từ broken sang fixed, heartbeat đổi từ -1 sang 0. normal=2 và short=-1 không đổi.",
+      "why": "Số byte toàn frame và độ dài payload có hai miền giá trị khác nhau. Thay đổi kết quả phải khớp đặc tả cả ba ca.",
+      "pitfall": "Xem biến chưa gán, suy luận từ địa chỉ trên máy khác hoặc chạy nhầm file fast.",
+      "debug": "So cờ build. Nếu thấy optimized out hãy kiểm tra tham số đầu hàm rồi đối chiếu bản -Og. Khi thiếu quyền debug dùng VM cá nhân, không sửa quyền host.",
+      "criteria": [
+        "Ghi đúng exit status của chương trình, tách khỏi exit của GDB.",
+        "Giải thích n và src[0] bằng log thật.",
+        "Chứng minh hai ca còn lại vẫn đúng sau sửa."
+      ],
+      "extra": "Thêm ca chỉ có byte 1 và giải thích vì sao không phải heartbeat.",
+      "hints": [
+        "Phân biệt n với len.",
+        "Đọc byte sau khi xác minh n lớn hơn 0.",
+        "Tìm kiểm tra len sau free ở cuối hàm."
+      ],
+      "solution": "Heartbeat có đúng một byte header bằng 0. Độ dài khớp nhưng BUG_LAB loại len bằng 0. Bỏ nhánh ấy, giữ kiểm tra n bằng 0 và độ dài không khớp. Lưu log trước và sau."
+    },
+    {
+      "id": "t05-l2",
+      "title": "Theo dấu bốn byte thất lạc",
+      "goal": "Đo lỗi quản lý bộ nhớ ngay khi test giá trị trả về vẫn đạt.",
+      "minutes": 65,
+      "tools": "Linux x86-64, GCC với ASan và UBSan, Valgrind Memcheck",
+      "env": "Linux, Ubuntu VM hoặc WSL2 · thư mục labs/t05",
+      "steps": [
+        "Dịch hai bản -O0 có và không có LEAK_LAB. Ghi ba giá trị in ra.",
+        "Dùng Memcheck so loss record và mã thoát hai bản. Tìm call site cấp phát trong decode và caller ứng với gói ngắn.",
+        "Vẽ các đường return từ sau malloc. Sửa bản sao để giải phóng ở nhánh sai và chạy lại.",
+        "Dịch bản riêng có sanitizer. Ghi công cụ, cờ, input, giới hạn và log thật."
+      ],
+      "commands": "cc -g -O0 -DLEAK_LAB decoder.c -o leaky\ncc -g -O0 decoder.c -o clean\nvalgrind --leak-check=full --show-leak-kinds=definite --errors-for-leak-kinds=definite --error-exitcode=77 ./leaky\necho $?\nvalgrind --leak-check=full --errors-for-leak-kinds=definite --error-exitcode=77 ./clean\necho $?\ncc -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined decoder.c -o sanitized\n./sanitized",
+      "expected": "Cùng kết quả chức năng. Memcheck dự kiến báo 4 byte definitely lost ở leaky và mã 77, bản clean không còn mất block đó và trả 0. Bản sanitized sạch dự kiến chạy hết ba ca.",
+      "why": "Chỉ một gói có độ dài sai sau cấp phát. Leak không đổi kết quả số học. Mã 77 được cấu hình cho công cụ.",
+      "pitfall": "Chạy bản tối ưu đã loại allocation không quan sát được hoặc coi mọi still reachable là leak.",
+      "debug": "So file nguồn và cờ. Kiểm tra leak record thay vì chỉ xem RSS. Nếu LeakSanitizer không hỗ trợ môi trường hãy đánh dấu chưa đo phần này.",
+      "criteria": [
+        "Ghi đường cấp phát và đường mất quyền sở hữu.",
+        "Có đối chứng cùng input trước và sau.",
+        "Phân biệt phạm vi của Memcheck và sanitizer."
+      ],
+      "extra": "Lặp 25 gói ngắn trong bản sao và dự đoán số byte bị mất khi mọi cấp phát thành công.",
+      "hints": [
+        "Bắt đầu từ gói thiếu.",
+        "Liệt kê mọi return sau malloc.",
+        "Đọc code sau tiền xử lý với cc -E -DLEAK_LAB decoder.c."
+      ],
+      "solution": "Nhánh kiểm tra src[0] khác n−1 trả -1, thiếu free khi bật macro. Giải phóng scratch đúng một lần trước khi trả hoặc dời allocation sau validation nếu cho phép. Giữ test chức năng và test tài nguyên."
+    }
+  ],
+  "quiz": [
+    {
+      "id": "t05-q1",
+      "type": "Chọn một",
+      "topic": "GDB",
+      "prompt": "Cần tái hiện lỗi chỉ có ở -O2. Nên giữ bằng chứng nào đầu tiên?",
+      "options": [
+        "Chỉ source mới nhất",
+        "Binary gây lỗi, symbol tương ứng, cờ và input",
+        "Chỉ bản -O0 mới dịch"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Đổi phiên bản hay cờ có thể làm biến mất triệu chứng. Bản dễ debug dùng để đối chiếu sau khi đã giữ bản gây lỗi."
+    },
+    {
+      "id": "t05-q2",
+      "type": "Chọn nhiều",
+      "topic": "GDB",
+      "prompt": "Tại breakpoint đầu decode, thao tác nào kiểm tra được giả thuyết caller truyền sai chiều dài?",
+      "options": [
+        "info args ở frame 0",
+        "bt rồi xem caller",
+        "Tin mọi local trước dòng gán",
+        "Sau khi xác nhận src hợp lệ, so byte đầu với n−1"
+      ],
+      "correct": [
+        0,
+        1,
+        3
+      ],
+      "explanation": "Đối chiếu cả nơi tạo đối số và nơi nhận. Local trước khi gán không phải bằng chứng về giá trị sau phép gán."
+    },
+    {
+      "id": "t05-q3",
+      "type": "Đúng / Sai",
+      "topic": "Memcheck",
+      "prompt": "Chỉ cần thấy still reachable là có thể kết luận hàm vừa làm mất con trỏ cuối cùng.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Công cụ còn thấy đường tham chiếu. Phải kiểm tra ownership và chính sách giải phóng, khác với definitely lost."
+    },
+    {
+      "id": "t05-q4",
+      "type": "Đọc code",
+      "topic": "Giao thức",
+      "prompt": "Nếu thêm if (n == 1) return 0 sau kiểm tra src, ca nào bắt lỗi mới?",
+      "options": [
+        "{0}",
+        "{2,65,66}",
+        "{1}"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Header 1 đòi một byte payload bị thiếu. Heartbeat vẫn đúng và gói đủ dài không đi qua nhánh mới."
+    },
+    {
+      "id": "t05-q5",
+      "type": "Dự đoán",
+      "topic": "Lifetime",
+      "prompt": "Bản LEAK_LAB -O0 nhận 25 gói thiếu độ dài 2 byte, header 3. Mỗi malloc(4) thành công. Tổng payload cấp phát bị mất?",
+      "options": [
+        "50 byte",
+        "100 byte",
+        "0 byte"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Mỗi ca đi qua nhánh mất 4 byte, không phụ thuộc 2 byte đầu vào. Con số này không gồm metadata allocator."
+    },
+    {
+      "id": "t05-q6",
+      "type": "Debug",
+      "topic": "GDB",
+      "prompt": "GDB hiện optimized out khi xem len ở bản fast. Bước nào hợp lý?",
+      "options": [
+        "Gán len bằng 0 trong source ngay",
+        "Kết luận RAM lỗi",
+        "So dữ liệu đầu hàm với bản -Og -g và quan sát kết quả ra"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Tối ưu có thể loại vị trí lưu. Chưa có bằng chứng về RAM hay giá trị 0 và sửa ngay làm mất đối chứng."
+    },
+    {
+      "id": "t05-q7",
+      "type": "Tự luận",
+      "topic": "Debug",
+      "prompt": "Lập nhật ký phân biệt bug giao thức với leak trong decoder.",
+      "options": [],
+      "correct": [],
+      "explanation": "Đạt nếu nêu hai bản build thay macro riêng, ba frame, output trước và sau, loss record, đường cấp phát và return, cùng một ca hồi quy mới. Không dùng exit 0 thay cho kiểm tra leak."
+    },
+    {
+      "id": "t05-q8",
+      "type": "Tình huống",
+      "topic": "Embedded",
+      "prompt": "Đặt breakpoint thì UART bắt đầu mất byte. Thử nghiệm nào tách parser khỏi timing?",
+      "options": [
+        "Phát lại input tổng hợp tương đương trên host và đo tràn FIFO riêng trên target",
+        "Tăng timeout rồi kết luận parser đúng",
+        "Dùng thời gian khi đang dừng làm độ trễ thực"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Dừng target làm thay đổi timing. Timeout che triệu chứng và khoảng dừng không đo độ trễ vận hành."
+    },
+    {
+      "id": "t05-q9",
+      "type": "Chọn nhiều",
+      "topic": "Lifetime",
+      "prompt": "Với LEAK_LAB và không bật BUG_LAB, ca nào không để lại block cần giải phóng khi hàm trả về?",
+      "options": [
+        "n bằng 0",
+        "malloc trả NULL",
+        "Gói thiếu payload sau khi malloc thành công",
+        "Gói đúng sau free"
+      ],
+      "correct": [
+        0,
+        1,
+        3
+      ],
+      "explanation": "Hai ca đầu không sở hữu block. Gói đúng đã được free. Gói thiếu đi qua đường return sớm mà LEAK_LAB loại bỏ lệnh free nên làm mất block."
+    },
+    {
+      "id": "t05-q10",
+      "type": "Dự đoán",
+      "topic": "Giao thức",
+      "prompt": "Trong bản sạch, gói có header 5 và đủ 5 byte, nhưng malloc thất bại. Kết quả hiện tại?",
+      "options": [
+        "5",
+        "-1",
+        "-2"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Sau kiểm tra n khác 0, allocation diễn ra trước kiểm tra trần 4. Thất bại trả -2. Nếu đủ bộ nhớ mới đi tới -1, không bao giờ chấp nhận 5."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t05-c1",
+      "topic": "GDB",
+      "front": "Frame 0 cho biết gì?",
+      "back": "Ngữ cảnh thực thi hiện tại của luồng được chọn, có thể chỉ là nơi phát hiện triệu chứng."
+    },
+    {
+      "id": "t05-c2",
+      "topic": "GDB",
+      "front": "Vì sao giữ đúng binary và symbol?",
+      "back": "Địa chỉ, bố trí lệnh và ánh xạ dòng có thể đổi qua mỗi bản dịch."
+    },
+    {
+      "id": "t05-c3",
+      "topic": "GDB",
+      "front": "Lệnh x/1ub src đọc gì?",
+      "back": "Một đơn vị byte hiển thị thập phân không dấu tại src, chỉ dùng khi được phép đọc."
+    },
+    {
+      "id": "t05-c4",
+      "topic": "GDB",
+      "front": "Vì sao biến có thể optimized out dù có -g?",
+      "back": "Compiler có thể bỏ vị trí lưu hoặc debugger không thể dựng lại giá trị tại lệnh đó."
+    },
+    {
+      "id": "t05-c5",
+      "topic": "Giao thức",
+      "front": "n=0 khác {0} ra sao?",
+      "back": "Ca đầu thiếu header. Ca sau có header mô tả payload rỗng hợp lệ."
+    },
+    {
+      "id": "t05-c6",
+      "topic": "Lifetime",
+      "front": "Dòng malloc trong loss record cho biết gì?",
+      "back": "Nơi tạo block. Cần tìm đường mất con trỏ hoặc quên cleanup riêng."
+    },
+    {
+      "id": "t05-c7",
+      "topic": "Memcheck",
+      "front": "Definitely lost nghĩa là gì?",
+      "back": "Khi kiểm tra, Memcheck không tìm thấy con trỏ tới block theo mô hình của nó."
+    },
+    {
+      "id": "t05-c8",
+      "topic": "Memcheck",
+      "front": "Still reachable có chứng minh thiết kế đúng?",
+      "back": "Không. Còn đường tham chiếu nhưng phải kiểm tra chính sách giải phóng."
+    },
+    {
+      "id": "t05-c9",
+      "topic": "Debug",
+      "front": "Vì sao test giá trị trả về không đủ?",
+      "back": "Nhánh lỗi có thể trả đúng số nhưng bỏ sót tài nguyên."
+    },
+    {
+      "id": "t05-c10",
+      "topic": "Embedded",
+      "front": "Vì sao không dùng độ trễ dưới debugger làm số liệu release?",
+      "back": "Dừng luồng, overhead và thiết bị tiếp tục chạy làm thay đổi timing."
+    }
+  ]
+}

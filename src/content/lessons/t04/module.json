@@ -1,0 +1,380 @@
+{
+  "id": "t04",
+  "summary": "Từ địa chỉ in bằng %p tới mức điện ở chân chip, mỗi bước cần một loại bằng chứng riêng. Đọc ELF, kiểm tra bản đồ bộ nhớ và thử thanh ghi trong RAM.",
+  "objectives": [
+    "Phân biệt địa chỉ ảo, vật lý và DMA.",
+    "Đối chiếu ba góc nhìn của một binary PIE với năm đối tượng C.",
+    "Kiểm tra bit biên, offset, SET và CLEAR.",
+    "Đọc datasheet LED và chỉ ra dữ liệu còn thiếu trước khi cấp điện."
+  ],
+  "diagram": [
+    [
+      "CPU",
+      "Lệnh load hoặc store sử dụng địa chỉ ảo trong ngữ cảnh hiện hành."
+    ],
+    [
+      "MMU",
+      "Dịch địa chỉ và kiểm tra quyền. Có thể gặp page fault trước khi phát giao dịch."
+    ],
+    [
+      "Đích truy cập",
+      "Vùng RAM chứa biến mô hình. MMIO của thiết bị thật đòi hỏi ánh xạ và kiểu truy cập phù hợp."
+    ],
+    [
+      "Controller",
+      "Ý nghĩa thao tác do TRM quy định. Có thanh ghi chỉ được ghi."
+    ],
+    [
+      "Pad và mạch",
+      "Pinmux, hướng, nguồn, tải và cực tính quyết định tín hiệu đo được. Mô hình dừng ở RAM."
+    ]
+  ],
+  "interviews": [
+    "Tại sao hai process có thể in cùng địa chỉ mà không đụng dữ liệu?",
+    "So sánh section, PT_LOAD và VMA qua biến tĩnh.",
+    "Khi nào đọc thanh ghi có thể thay đổi trạng thái thiết bị?",
+    "Vì sao địa chỉ từ malloc không dùng trực tiếp để lập trình DMA?",
+    "Nếu bit logic đúng mà LED tối, bạn cần tài liệu và phép đo nào?"
+  ],
+  "check": [
+    "Tôi vẽ được ba miền địa chỉ.",
+    "Tôi kiểm tra được năm địa chỉ trong maps.",
+    "Tôi viết được ba test bit và ca sai offset.",
+    "Tôi lập bảng LED có điều kiện đo và giới hạn chưa biết."
+  ],
+  "ai": "AI đề nghị dùng volatile uint32_t *p rồi viết p[0x10] |= 1 << 31 cho thanh ghi SET chỉ ghi ở byte offset 0x10. Tính offset thực trong mảng RAM, rà kiểu dịch, quyền đọc, ánh xạ và sự khác biệt với thanh ghi thật.",
+  "resources": [
+    [
+      "Linux · Bus-independent device accesses",
+      "https://docs.kernel.org/driver-api/device-io.html"
+    ],
+    [
+      "Linux · DMA API HOWTO",
+      "https://docs.kernel.org/core-api/dma-api-howto.html"
+    ],
+    [
+      "man-pages · proc_pid_maps(5)",
+      "https://man7.org/linux/man-pages/man5/proc_pid_maps.5.html"
+    ],
+    [
+      "man-pages · elf(5)",
+      "https://man7.org/linux/man-pages/man5/elf.5.html"
+    ],
+    [
+      "Linux 6.12 · ARM ioremap",
+      "https://github.com/torvalds/linux/blob/v6.12/arch/arm/mm/ioremap.c"
+    ],
+    [
+      "Kingbright WP7113ID · DSAF0012, trang 2",
+      "https://www.kingbrightusa.com/images/catalog/SPEC/WP7113ID.pdf"
+    ]
+  ],
+  "challenge": {
+    "id": "t04-l3",
+    "title": "Duyệt sơ đồ LED trên giấy",
+    "goal": "Phát hiện ba giả định có thể làm hỏng phép thử trước khi có board.",
+    "minutes": 60,
+    "tools": "Datasheet Kingbright WP7113ID trang 2, giấy và printf. Không nối phần cứng.",
+    "env": "Linux, Ubuntu VM hoặc WSL2 · thư mục labs/t04",
+    "steps": [
+      "Vẽ mạch giả định VDD qua R rồi LED về pad kéo thấp. Đánh dấu nguồn, GND, tín hiệu và chiều dòng.",
+      "Đọc bảng ở 25 °C, ghi mã, revision, VF điển hình, tối đa, dòng thử và giới hạn DC.",
+      "Rà đề xuất thay GND bằng một GPIO, bỏ điện trở và dùng mọi chân P9 như nguồn 3,3 V. Nêu tài liệu cần có để bác bỏ từng ý.",
+      "Kiểm tra chỉ số word của SET và lập bảng logic bật, tắt cho active-low."
+    ],
+    "commands": "printf 'SET index=%d\\n' $((0x10 / 4))\nprintf 'CLEAR index=%d\\n' $((0x14 / 4))",
+    "expected": "Hai chỉ số 4 và 5. Bảng điện tách thông số LED và giới hạn pad chưa biết.",
+    "why": "Offset tính bằng byte còn phần tử dài 4 byte. Datasheet LED không xác định khả năng sink dòng của SoC.",
+    "pitfall": "Dùng absolute maximum làm điểm làm việc hoặc coi VF điển hình là hằng số.",
+    "debug": "So cột Typ, Max và điều kiện IF. Tìm thêm VOL theo dòng sink, tổng dòng bank, dung sai nguồn và trạng thái reset.",
+    "criteria": [
+      "Ghi nguồn, điều kiện và đơn vị.",
+      "Giải thích cực tính, ba lỗi và các giới hạn chưa biết.",
+      "Chưa cấp nguồn khi thiếu dữ liệu."
+    ],
+    "extra": "So sánh ảnh hưởng của một tầng transistor đảo mức.",
+    "hints": [
+      "Bắt đầu từ anode.",
+      "Tìm IF thử trong bảng đặc tính rồi chuyển sang bảng cực đại.",
+      "Chỉ kết luận theo revision đang đọc."
+    ],
+    "solution": "Với DSAF0012 V.14A ở 25 °C, VF điển hình 1,9 V và tối đa 2,3 V tại 10 mA. Giới hạn tuyệt đối DC 30 mA của LED không xác định dòng GPIO. Kéo thấp để bật trong sơ đồ giả định. Giữ điện trở hạn dòng, GND đúng net và tra pinout chính xác."
+  },
+  "labs": [
+    {
+      "id": "t04-l1",
+      "title": "Định vị năm đối tượng C",
+      "goal": "Tìm mapping chứa từng địa chỉ và giải thích vì sao số dòng maps không bằng số section.",
+      "minutes": 50,
+      "tools": "GCC, binutils, procfs của chính tiến trình",
+      "env": "Linux, Ubuntu VM hoặc WSL2 · thư mục labs/t04",
+      "steps": [
+        "Lập bảng init, zero, ro, local, alloc với dự đoán quyền đọc và ghi.",
+        "Biên dịch PIE, tìm .data, .bss, .rodata trong section và bảng Section to Segment mapping.",
+        "Chạy hai lần rồi ghi khoảng chứa từng địa chỉ, quyền và tên file nếu có.",
+        "Chọn một LOAD, đối chiếu FileSiz và MemSiz."
+      ],
+      "commands": "cc -std=c11 -Wall -Wextra -g -fPIE -pie maps.c -o maps\nreadelf -SW maps\nreadelf -lW maps\n./maps\n./maps",
+      "expected": "Mỗi lượt có năm dòng từ init tới alloc. Mỗi con trỏ nằm trong khoảng nửa mở đã in. Địa chỉ và nhãn vùng cấp phát có thể đổi.",
+      "why": "Loader tổ chức theo segment và căn trang. Một mapping có thể bao nhiều đối tượng với lifetime khác nhau.",
+      "pitfall": "So địa chỉ runtime PIE trực tiếp với giá trị trong ELF hoặc xem maps của cat.",
+      "debug": "Đọc hàm locate, kiểm tra fopen, quyền procfs và cặp lo, hi. Khi đối chiếu ELF hãy tính cả load bias và căn trang.",
+      "criteria": [
+        "Chỉ được năm khoảng chứa con trỏ.",
+        "Phân biệt section và mapping.",
+        "So hai lượt mà không phụ thuộc địa chỉ cố định."
+      ],
+      "extra": "Đổi kích thước malloc thành 1 MiB rồi kiểm tra allocator chọn vùng nào.",
+      "hints": [
+        "Đọc cột perms.",
+        "Tìm .bss trong bảng section rồi xem segment LOAD.",
+        "So sánh init với zero trước khi suy luận về heap."
+      ],
+      "solution": "So từng con trỏ với hai biên hex ở chính dòng đó. Hai biến tĩnh có thể nằm cùng mapping ghi được dù thuộc hai section. local thường ở stack, alloc phụ thuộc allocator."
+    },
+    {
+      "id": "t04-l2",
+      "title": "Mô hình SET và CLEAR",
+      "goal": "Chứng minh thao tác trên một bit giữ nguyên các bit khác, kể cả khi từ chối yêu cầu.",
+      "minutes": 45,
+      "tools": "C11, GCC, bank.c",
+      "env": "Linux, Ubuntu VM hoặc WSL2 · thư mục labs/t04",
+      "steps": [
+        "Viết tay ba mask riêng rồi tính trạng thái tích lũy.",
+        "Đọc apply và dự đoán kết quả xóa bit 15, đặt lại bit 31.",
+        "Chạy test rồi xem ba yêu cầu bị từ chối.",
+        "Trong bản sao, thêm test CLEAR bit 0 hai lần. Kiểm tra cả mã trả về lẫn state."
+      ],
+      "commands": "cc -std=c11 -Wall -Wextra -Werror bank.c -o bank\n./bank\necho $?",
+      "expected": "Ba trạng thái 00000001, 00008001 và 80008001. Cuối cùng final=80000001 invalid=3. Exit 0.",
+      "why": "SET hợp các bit qua OR, CLEAR giữ các bit ngoài mask. Điều kiện lỗi chạy trước phép dịch.",
+      "pitfall": "Nhầm bit 15 với byte offset 15 hoặc dịch trước khi kiểm tra biên.",
+      "debug": "Tìm bước đầu khác dự đoán. So state trước và sau. Rà kiểu hằng 1 và đơn vị offset.",
+      "criteria": [
+        "Đối chiếu đúng ba mask.",
+        "Bit 32, offset 0x11 và 0x18 đều bị từ chối mà không sửa state.",
+        "Chứng minh SET lặp lại không đổi kết quả."
+      ],
+      "extra": "Kiểm tra bit 31 khi xóa bit 0.",
+      "hints": [
+        "Tách mask mới khỏi state cũ.",
+        "Chỉ các bit 1 của mask được phép đổi.",
+        "Kiểm tra (trước XOR sau) AND phần bù mask."
+      ],
+      "solution": "Mask riêng là 1, 0x8000 và 0x80000000. CLEAR 15 giữ hai đầu. Xóa bit 0 hai lần còn 0x80000000 cả hai lần."
+    }
+  ],
+  "quiz": [
+    {
+      "id": "t04-q1",
+      "type": "Chọn một",
+      "topic": "MMU",
+      "prompt": "Hai tiến trình đều in 0x400000. Kết luận nào có căn cứ?",
+      "options": [
+        "Chắc chắn dùng chung RAM",
+        "Phải kiểm tra mapping từng tiến trình",
+        "Chắc chắn dùng hai chip RAM"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Con số nằm trong từng không gian ảo. Có thể ánh xạ riêng hoặc chung. Nó cũng không xác định chip nhớ."
+    },
+    {
+      "id": "t04-q2",
+      "type": "Chọn nhiều",
+      "topic": "ELF",
+      "prompt": "Chọn những điều có thể xảy ra khi chạy PIE.",
+      "options": [
+        "Nhiều section cùng nằm trong một segment",
+        "Địa chỉ biến đổi giữa hai lần chạy",
+        "Mỗi malloc luôn sinh một PT_LOAD mới",
+        ".bss cần chỗ lúc chạy"
+      ],
+      "correct": [
+        0,
+        1,
+        3
+      ],
+      "explanation": "Segment có thể gom section. ASLR có thể dịch base. BSS cần bộ nhớ cho dữ liệu zero. malloc không tạo program header trong file."
+    },
+    {
+      "id": "t04-q3",
+      "type": "Đúng / Sai",
+      "topic": "MMU",
+      "prompt": "Mỗi TLB miss đều buộc kernel gửi SIGSEGV.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Bảng trang có thể đã chứa bản dịch hợp lệ. Ngay cả nhiều page fault cũng có thể xử lý bình thường."
+    },
+    {
+      "id": "t04-q4",
+      "type": "Đọc code",
+      "topic": "Mask",
+      "prompt": "Với uint32_t a[32] và byte 8 bit, a[0x10] bắt đầu cách a bao nhiêu byte?",
+      "options": [
+        "4",
+        "16",
+        "64"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Chỉ số 0x10 là 16 phần tử, mỗi phần tử 4 byte. 4 là chỉ số nếu muốn offset 16 byte."
+    },
+    {
+      "id": "t04-q5",
+      "type": "Dự đoán",
+      "topic": "Mask",
+      "prompt": "State 0x80008001. CLEAR 15 rồi SET 0 cho giá trị nào?",
+      "options": [
+        "0x80000001",
+        "0x80008000",
+        "0x00000001"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "CLEAR chỉ xóa bit 15. SET 0 không đảo bit và không ảnh hưởng bit 31."
+    },
+    {
+      "id": "t04-q6",
+      "type": "Debug",
+      "topic": "MMIO",
+      "prompt": "Mock cho SET chỉ ghi báo một lượt đọc ngoài dự kiến. Dòng nào cần kiểm tra trước?",
+      "options": [
+        "Ghi mask trực tiếp",
+        "Phép |= trên đích",
+        "In biến cục bộ mask"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Phép gán kết hợp cần giá trị cũ của đích. Hai thao tác còn lại không yêu cầu đọc thanh ghi SET."
+    },
+    {
+      "id": "t04-q7",
+      "type": "Tự luận",
+      "topic": "GPIO",
+      "prompt": "Model SET đúng, LED vẫn tối. Viết kế hoạch phân biệt đảo mức với pinmux sai.",
+      "options": [],
+      "correct": [],
+      "explanation": "Đạt nếu nêu schematic, dự đoán mức ở pad theo hai giả thuyết, kiểm tra mux và owner, sau đó đề xuất đo an toàn khi đã biết giới hạn. Không coi log ghi bit là số đo."
+    },
+    {
+      "id": "t04-q8",
+      "type": "Tình huống",
+      "topic": "DMA",
+      "prompt": "Driver cần địa chỉ cho thiết bị DMA có IOMMU. Chọn cách review.",
+      "options": [
+        "Ép con trỏ thành số",
+        "Luôn cộng một offset cố định",
+        "Dùng DMA API đúng thiết bị và kiểm tra thất bại"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Thiết bị có miền dịch riêng. Ép kiểu và cộng hằng không tạo ánh xạ hay xử lý lỗi."
+    },
+    {
+      "id": "t04-q9",
+      "type": "Chọn nhiều",
+      "topic": "GPIO",
+      "prompt": "Thông tin nào còn thiếu nếu chỉ biết VF của LED?",
+      "options": [
+        "Dòng sink cho phép tại VOL yêu cầu",
+        "Pinout theo revision",
+        "Số section ELF",
+        "Miền nguồn I/O"
+      ],
+      "correct": [
+        0,
+        1,
+        3
+      ],
+      "explanation": "Cần cả đặc tính pad, đường mạch và nguồn. Cấu trúc ELF không mô tả giới hạn điện."
+    },
+    {
+      "id": "t04-q10",
+      "type": "Đọc code",
+      "topic": "Mask",
+      "prompt": "Trước UINT32_C(1) << bit với bit kiểu unsigned, điều kiện nào loại đủ đầu vào sai cho mask 32 bit?",
+      "options": [
+        "bit > 32",
+        "bit >= 32",
+        "bit == 31"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Chỉ nhận 0 đến 31. Lựa chọn đầu bỏ sót 32, lựa chọn cuối chặn một bit đúng mà vẫn cho qua bit ngoài miền."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t04-c1",
+      "topic": "MMU",
+      "front": "Địa chỉ %p cho biết điều gì trên Linux có MMU?",
+      "back": "Giá trị con trỏ trong không gian ảo tiến trình, chưa cho biết địa chỉ DMA hay địa chỉ vật lý."
+    },
+    {
+      "id": "t04-c2",
+      "topic": "MMU",
+      "front": "TLB miss khác page fault thế nào?",
+      "back": "Miss thiếu bản dịch trong cache. Tra bảng trang có thể thành công mà không phát sinh fault."
+    },
+    {
+      "id": "t04-c3",
+      "topic": "ELF",
+      "front": "PT_LOAD dùng làm gì?",
+      "back": "Mô tả segment cần nạp, vùng trong file, kích thước trong bộ nhớ và quyền."
+    },
+    {
+      "id": "t04-c4",
+      "topic": "ELF",
+      "front": "Vì sao .bss có thể lớn mà file nhỏ?",
+      "back": "NOBITS không cần chứa toàn bộ các byte zero trong file."
+    },
+    {
+      "id": "t04-c5",
+      "topic": "MMU",
+      "front": "Kiểm tra địa chỉ a thuộc khoảng maps bằng gì?",
+      "back": "lo ≤ a và a < hi trong cùng không gian địa chỉ."
+    },
+    {
+      "id": "t04-c6",
+      "topic": "Mask",
+      "front": "SET ở byte 0x10 ứng với chỉ số uint32_t nào trên Linux?",
+      "back": "4, vì mỗi phần tử dài 4 byte."
+    },
+    {
+      "id": "t04-c7",
+      "topic": "Mask",
+      "front": "Mask riêng của bit 31 là gì?",
+      "back": "0x80000000, kiểm tra biên trước khi dịch hằng không dấu."
+    },
+    {
+      "id": "t04-c8",
+      "topic": "MMIO",
+      "front": "Rủi ro của |= trên thanh ghi lệnh chỉ ghi?",
+      "back": "Phải đọc giá trị cũ mà thiết bị có thể không hỗ trợ hoặc đọc có tác dụng phụ."
+    },
+    {
+      "id": "t04-c9",
+      "topic": "GPIO",
+      "front": "Bật đường active-low nghĩa là gì?",
+      "back": "Mức vật lý thấp biểu diễn trạng thái tác động. Kiểm tra lớp API đã đảo mức chưa."
+    },
+    {
+      "id": "t04-c10",
+      "topic": "DMA",
+      "front": "Vì sao phải truyền đúng thiết bị cho DMA API?",
+      "back": "Địa chỉ và giới hạn DMA có thể phụ thuộc đường bus, miền IOMMU và khả năng thiết bị."
+    }
+  ]
+}

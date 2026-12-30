@@ -160,5 +160,158 @@
     "example": "compatible giúp ghép driver.",
     "related": "GPIO, ABI",
     "lesson": "t21"
+  },
+  {
+    "term": "MMU",
+    "vi": "Khối quản lý bộ nhớ",
+    "definition": "Phần cứng dịch địa chỉ ảo và kiểm soát truy cập.",
+    "plain": "Hai chương trình có thể dùng cùng con số địa chỉ.",
+    "example": "So hai lần chạy maps.",
+    "related": "TLB, Page fault",
+    "lesson": "t04"
+  },
+  {
+    "term": "TLB",
+    "vi": "Bộ đệm bản dịch",
+    "definition": "Lưu các bản dịch địa chỉ và thuộc tính để giảm số lần tra bảng trang.",
+    "plain": "Giữ sẵn kết quả dịch gần đây.",
+    "example": "Một miss có thể dẫn tới page table walk.",
+    "related": "MMU",
+    "lesson": "t04"
+  },
+  {
+    "term": "ELF",
+    "vi": "Định dạng file thực thi và liên kết",
+    "definition": "Định dạng binary mô tả section, segment và metadata liên kết.",
+    "plain": "Có nhiều góc nhìn trên cùng file.",
+    "example": "readelf -lW maps liệt kê program header.",
+    "related": "ABI",
+    "lesson": "t04"
+  },
+  {
+    "term": "MMIO",
+    "vi": "Vào ra ánh xạ bộ nhớ",
+    "definition": "Đặt tài nguyên thiết bị trong không gian địa chỉ mà CPU truy cập bằng thao tác bộ nhớ phù hợp.",
+    "plain": "Có địa chỉ nhưng hành vi phụ thuộc thiết bị.",
+    "example": "Driver dùng writel khi tài nguyên và giao thức cho phép.",
+    "related": "GPIO, MMU",
+    "lesson": "t04"
+  },
+  {
+    "term": "DMA",
+    "vi": "Truy cập bộ nhớ trực tiếp",
+    "definition": "Thiết bị truyền dữ liệu tới hoặc từ bộ nhớ theo cơ chế ánh xạ của nền tảng.",
+    "plain": "CPU không phải copy từng byte của giao dịch.",
+    "example": "Driver dùng DMA API chuẩn bị buffer.",
+    "related": "MMU, Buffer",
+    "lesson": "t04"
+  },
+  {
+    "term": "Active-low",
+    "vi": "Tác động mức thấp",
+    "definition": "Trạng thái asserted ứng với mức điện logic thấp.",
+    "plain": "Mức thấp có thể là bật.",
+    "example": "LED sáng khi pad sink dòng trong sơ đồ bài.",
+    "related": "GPIO",
+    "lesson": "t04"
+  },
+  {
+    "term": "Backtrace",
+    "vi": "Vết ngăn xếp lời gọi",
+    "definition": "Các frame có thể dựng lại của một luồng ở thời điểm quan sát.",
+    "plain": "Cho biết chuỗi gọi dẫn tới chỗ dừng.",
+    "example": "bt full trong GDB.",
+    "related": "Stack frame, Debug symbols",
+    "lesson": "t05"
+  },
+  {
+    "term": "Stack frame",
+    "vi": "Ngữ cảnh lần gọi",
+    "definition": "Trạng thái gắn với một lần gọi hàm mà debugger biểu diễn.",
+    "plain": "Chọn đúng lần gọi trước khi xem biến.",
+    "example": "frame 0 rồi info args.",
+    "related": "Backtrace",
+    "lesson": "t05"
+  },
+  {
+    "term": "Debug symbols",
+    "vi": "Thông tin gỡ lỗi",
+    "definition": "Metadata liên hệ mã máy với source, kiểu và vị trí dữ liệu.",
+    "plain": "Giúp tra tên và dòng theo địa chỉ.",
+    "example": "cc -Og -g decoder.c.",
+    "related": "ELF, Backtrace",
+    "lesson": "t05"
+  },
+  {
+    "term": "Memory leak",
+    "vi": "Rò bộ nhớ",
+    "definition": "Bộ nhớ đã cấp phát không được thu hồi khi hết nhu cầu theo hợp đồng.",
+    "plain": "Hàm kết thúc nhưng vẫn nợ tài nguyên.",
+    "example": "Bỏ free ở đường gói thiếu.",
+    "related": "Ownership, Lifetime",
+    "lesson": "t05"
+  },
+  {
+    "term": "Breakpoint",
+    "vi": "Điểm dừng",
+    "definition": "Điều kiện hoặc vị trí yêu cầu debugger dừng chương trình để quan sát.",
+    "plain": "Tạm dừng trước khi kiểm chứng giả thuyết.",
+    "example": "break decode.",
+    "related": "Backtrace",
+    "lesson": "t05"
+  },
+  {
+    "term": "Dentry",
+    "vi": "Mục tên trong thư mục",
+    "definition": "Đối tượng VFS biểu diễn thành phần tên trong ngữ cảnh thư mục cha.",
+    "plain": "Nối tên với đối tượng khi tra cứu thành công.",
+    "example": "Hai hard link có thể có hai dentry.",
+    "related": "Inode, VFS",
+    "lesson": "t06"
+  },
+  {
+    "term": "Inode",
+    "vi": "Đối tượng filesystem",
+    "definition": "Biểu diễn một đối tượng và thông tin liên quan trong filesystem.",
+    "plain": "Nhiều tên có thể chỉ cùng đối tượng.",
+    "example": "Hai lần open có thể cùng inode.",
+    "related": "Dentry, VFS",
+    "lesson": "t06"
+  },
+  {
+    "term": "Short read",
+    "vi": "Đọc được ít hơn yêu cầu",
+    "definition": "read thành công với số byte dương nhỏ hơn count.",
+    "plain": "Một lần gọi chưa chắc đủ một frame.",
+    "example": "Xin 4 byte chỉ nhận A.",
+    "related": "Buffer, Pipe",
+    "lesson": "t06"
+  },
+  {
+    "term": "Pipe",
+    "vi": "Ống truyền dữ liệu",
+    "definition": "Kênh IPC dạng dòng byte trong chế độ thông thường của Linux.",
+    "plain": "Đầu ghi đưa byte vào, đầu đọc lấy ra.",
+    "example": "Producer phát A rồi BCD.",
+    "related": "EOF, Short read",
+    "lesson": "t06"
+  },
+  {
+    "term": "EAGAIN",
+    "vi": "Tạm thời chưa sẵn sàng",
+    "definition": "Mã lỗi có thể xuất hiện khi thao tác nonblocking cần chờ.",
+    "plain": "Giữ phần đã có rồi chờ sự kiện.",
+    "example": "Pipe rỗng vẫn có writer.",
+    "related": "Pipe, EOF",
+    "lesson": "t06"
+  },
+  {
+    "term": "EINTR",
+    "vi": "Lời gọi bị ngắt",
+    "definition": "Lỗi có thể trả về khi tín hiệu ngắt read trước lúc nhận dữ liệu.",
+    "plain": "Quyết định thử lại theo chính sách của ứng dụng.",
+    "example": "Stub trả -1 và đặt errno thành EINTR.",
+    "related": "System call, Short read",
+    "lesson": "t06"
   }
 ]

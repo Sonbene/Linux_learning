@@ -1,0 +1,400 @@
+{
+  "id": "t06",
+  "summary": "Hai số fd khác nhau vẫn có thể dùng chung vị trí. Theo một lần đọc qua VFS, đo offset rồi viết vòng nhận frame chịu được dữ liệu tới từng phần.",
+  "objectives": [
+    "Phân biệt fd, struct file, dentry và inode.",
+    "Dự đoán rồi đo ảnh hưởng của dup, open và pread.",
+    "Lần theo đường đọc đồng bộ trên Linux v6.12.",
+    "Tự kiểm thử short read, EINTR, EAGAIN và EOF giữa frame."
+  ],
+  "diagram": [
+    [
+      "Ứng dụng",
+      "Đưa fd, buffer và số byte tối đa cho read. Kiểm tra giá trị trả về kiểu ssize_t."
+    ],
+    [
+      "Bảng fd",
+      "Tra cứu descriptor trong ngữ cảnh tiến trình. Hai ô có thể cùng tham chiếu một struct file."
+    ],
+    [
+      "VFS",
+      "ksys_read và vfs_read kiểm tra đối tượng, quyền và vị trí theo loại file."
+    ],
+    [
+      "file_operations",
+      "Đi tới read hoặc qua new_sync_read tới read_iter trên đường đồng bộ ở v6.12 nếu được hỗ trợ."
+    ],
+    [
+      "Dữ liệu",
+      "Page cache, pipe hoặc driver quyết định số byte hiện có. Ứng dụng ghép frame theo giao thức."
+    ]
+  ],
+  "interviews": [
+    "Khi nào hai fd chia sẻ file offset và file status flags?",
+    "Sau unlink, vì sao đọc qua fd cũ vẫn được?",
+    "So pread với cặp lseek và read khi có hai luồng.",
+    "Trên pipe rỗng, số writer ảnh hưởng read nonblocking ra sao?",
+    "Vì sao một dòng read trong strace không xác nhận một lần đọc từ phần cứng?"
+  ],
+  "check": [
+    "Tôi vẽ được ba fd, hai struct file và một inode.",
+    "Tôi đo đúng bốn lần lấy byte và giải thích trace.",
+    "Tôi phân biệt EAGAIN, EINTR, ESPIPE và EOF.",
+    "Tôi có test giữ dữ liệu qua lần chờ và báo frame dở."
+  ],
+  "ai": "AI viết if (read(fd, frame, 4) != 4) return END và đề xuất lseek để đọc lại trên pipe. Hãy dùng hai lịch ghi khác nhau, theo dõi used, errno và thời điểm đóng đầu ghi để review.",
+  "resources": [
+    [
+      "Linux · VFS",
+      "https://docs.kernel.org/filesystems/vfs.html"
+    ],
+    [
+      "pipe(7)",
+      "https://man7.org/linux/man-pages/man7/pipe.7.html"
+    ],
+    [
+      "pread(2)",
+      "https://man7.org/linux/man-pages/man2/pread.2.html"
+    ],
+    [
+      "strace(1)",
+      "https://man7.org/linux/man-pages/man1/strace.1.html"
+    ],
+    [
+      "read(2)",
+      "https://man7.org/linux/man-pages/man2/read.2.html"
+    ],
+    [
+      "open(2)",
+      "https://man7.org/linux/man-pages/man2/open.2.html"
+    ],
+    [
+      "dup(2)",
+      "https://man7.org/linux/man-pages/man2/dup.2.html"
+    ],
+    [
+      "lseek(2)",
+      "https://man7.org/linux/man-pages/man2/lseek.2.html"
+    ],
+    [
+      "Linux 6.12 · fs/read_write.c",
+      "https://github.com/torvalds/linux/blob/v6.12/fs/read_write.c"
+    ],
+    [
+      "Linux 6.12 · fs/open.c",
+      "https://github.com/torvalds/linux/blob/v6.12/fs/open.c"
+    ],
+    [
+      "Linux 6.12 · fs/file.c",
+      "https://github.com/torvalds/linux/blob/v6.12/fs/file.c"
+    ]
+  ],
+  "challenge": {
+    "id": "t06-l3",
+    "title": "Dựng lại lần đọc bị ngắt",
+    "goal": "Tự kiểm thử vòng tích lũy với chuỗi kết quả xác định, không cần tạo tín hiệu thật.",
+    "minutes": 75,
+    "tools": "C11, GCC, bản sao stream.c, hàm đọc giả trong test",
+    "env": "Linux, Ubuntu VM hoặc WSL2 · thư mục labs/t06",
+    "steps": [
+      "Chép file rồi viết lại receive theo hợp đồng trả trạng thái. Tách hàm đọc thành callback để thay thế trong test.",
+      "Tạo chuỗi trả A, lỗi EINTR, lỗi EAGAIN, rồi BCD. Với lỗi, callback đặt errno và trả -1. Ghi cả count mà caller yêu cầu.",
+      "Sau lần WAIT, gọi lại bằng chính buffer và used. So từng byte bằng memcmp.",
+      "Thêm ca EIO khi đã giữ 1 byte. Không retry vô hạn. Chạy lại bộ pipe gốc để đối chiếu."
+    ],
+    "commands": "cp stream.c scripted.c\n# Thêm callback, bộ test và hàm receive của bạn trước khi dịch\ncc -std=c11 -Wall -Wextra -g scripted.c -o scripted\n./scripted\necho $?",
+    "expected": "Lần gọi đầu WAIT giữ A. Lần hai COMPLETE và ABCD. Count lần lượt 4, 3, 3, 3. EIO cho IO_ERROR. Mọi test đúng thì exit 0.",
+    "why": "EINTR trước khi đọc byte không thêm dữ liệu. EAGAIN kết thúc lượt xử lý, phần đã có vẫn thuộc caller.",
+    "pitfall": "Dùng size_t cho giá trị read có thể trả -1 hoặc quên dịch đích theo used.",
+    "debug": "Kiểm tra địa chỉ đích so với đầu mảng, giới hạn count và số lần gọi stub để phát hiện vòng lặp.",
+    "criteria": [
+      "Bao phủ EINTR, EAGAIN, EIO.",
+      "Giữ prefix và không ghi vượt 4 byte.",
+      "Ghi rõ đâu là kết quả stub, đâu là phép thử pipe thật."
+    ],
+    "extra": "Đề xuất điều kiện dừng khi ứng dụng có yêu cầu hủy hoặc deadline.",
+    "hints": [
+      "Callback có cùng dạng tham số với read.",
+      "Mỗi nhánh lỗi phải trả -1 kèm errno đúng.",
+      "Chỉ tăng used khi kết quả dương."
+    ],
+    "solution": "Gọi callback tại buf cộng used với 4 trừ used. Dùng ssize_t. Cộng khi có dữ liệu, thử lại EINTR theo chính sách, trả WAIT khi EAGAIN, truyền lỗi khác. Callback lần bốn ghi BCD từ vị trí 1."
+  },
+  "labs": [
+    {
+      "id": "t06-l1",
+      "title": "Đo vị trí của ba fd",
+      "goal": "Phân biệt cùng tên, cùng inode và cùng lần mở bằng bốn dự đoán độc lập.",
+      "minutes": 50,
+      "tools": "Linux x86-64, GCC, strace, thư mục có quyền tạo file tạm",
+      "env": "Linux, Ubuntu VM hoặc WSL2 · thư mục labs/t06",
+      "steps": [
+        "Đọc offsets.c. Vẽ a, b, c sau mkstemp, dup và open. Dự đoán tác động của unlink.",
+        "Lập bảng offset ngay sau seek và sau từng read hoặc pread.",
+        "Chạy rồi so từng byte, exit status và vị trí cuối.",
+        "Nếu môi trường cho phép strace, tìm lần ghi ABCD và phân biệt với lần đọc của loader. Dựa vào tên và thứ tự, không dựa vào số fd."
+      ],
+      "commands": "cc -std=c11 -g -Wall -Wextra offsets.c -o offsets\n./offsets\necho $?\nstrace -f -yy -o offsets.log -e trace=openat,dup,read,pread64,lseek,write,close ./offsets\ngrep -E 'vfs-|pread64' offsets.log",
+      "expected": "bytes=ADBA offsets=2,2,1 và exit 0. Trace dự kiến có một pread64 lấy D ở vị trí 3. Tên tạm và số fd thay đổi.",
+      "why": "a và b chung struct file, c có vị trí riêng. Unlink bỏ tên, pread không tiêu thụ offset.",
+      "pitfall": "Tính pread như read hoặc nhận nhầm lượt đọc ELF của loader.",
+      "debug": "Đặt mốc ngay sau ghi ABCD. Theo dõi từng descriptor từ lúc cấp tới close. Nếu host chặn ptrace, ghi riêng kết quả chương trình rồi đo trace trên VM cho phép.",
+      "criteria": [
+        "Đúng bốn dự đoán kèm offset.",
+        "Vẽ hai lần mở và một inode.",
+        "Chỉ được pread và lần đọc qua b trong trace thật."
+      ],
+      "extra": "Trên bản sao, thay pread bằng read. Sửa oracle sau khi đã dự đoán kết quả mới.",
+      "hints": [
+        "Đánh dấu c bằng màu riêng.",
+        "Sau seek, vị trí của cả ba bằng 0.",
+        "pread nhận offset riêng và không cập nhật vị trí dùng chung."
+      ],
+      "solution": "Sau read(a) có 1,1,0. pread lấy D vẫn 1,1,0. read(b) lấy B thành 2,2,0. read(c) lấy A thành 2,2,1. Nếu thay pread bằng read sẽ là ABCA và 3,3,1."
+    },
+    {
+      "id": "t06-l2",
+      "title": "Ghép bốn byte qua pipe",
+      "goal": "Phân biệt chờ thêm, frame đầy, EOF sạch và EOF giữa chừng.",
+      "minutes": 55,
+      "tools": "Linux, GCC, pipe thường, tùy chọn strace",
+      "env": "Linux, Ubuntu VM hoặc WSL2 · thư mục labs/t06",
+      "steps": [
+        "Đọc check trong stream.c. Dự đoán lần receive thứ nhất khi writer còn mở.",
+        "Ghi lại used cho bốn cặp first và total. Xác định thời điểm writer đóng.",
+        "Chạy chương trình, đối chiếu trạng thái cuối và lỗi seek.",
+        "Trong bản sao, thêm check(0,4) và check(1,1). So với phiên bản vứt phần đầu khi chờ."
+      ],
+      "commands": "cc -std=c11 -g -Wall -Wextra stream.c -o stream\n./stream\necho $?\nstrace -f -yy -o stream.log -e trace=read,write,close,lseek ./stream\ngrep -E 'ESPIPE|EAGAIN' stream.log",
+      "expected": "Bốn dòng ESPIPE có wait lần lượt 1, 2, 3, 0. final lần lượt complete, complete, truncated, end. bytes lần lượt 4, 4, 3, 0. Exit 0.",
+      "why": "wait in số byte giữ tại lần chờ, không phải thời gian. Khi pipe hết dữ liệu và không còn writer, đọc với count dương trả 0.",
+      "pitfall": "Xóa used sau EAGAIN, tin rằng một write khớp một read hoặc bỏ quên đầu ghi.",
+      "debug": "Theo dõi used trước và sau từng read. Kiểm tra cờ nonblocking ở đầu đọc. Rà tất cả bản sao đầu ghi nếu không thấy EOF.",
+      "criteria": [
+        "Giải thích ESPIPE và EAGAIN từ hai thao tác riêng.",
+        "So đủ byte lẫn trạng thái cả bốn ca.",
+        "Phân biệt end và truncated."
+      ],
+      "extra": "Thử giữ bản sao đầu ghi bằng dup trong ca cuối, quan sát WAIT rồi đóng bản sao.",
+      "hints": [
+        "Xem cả used lẫn số writer.",
+        "Mảnh thứ hai chỉ được ghi sau WAIT.",
+        "Chỉ reset used sau khi consumer lấy xong frame hoặc đã quyết định bỏ lỗi."
+      ],
+      "solution": "1+3 và 2+2 ghép đủ ABCD. Có ba byte khi gặp EOF thì báo truncated. EOF với used bằng 0 là end. Hai ca thêm cho complete và truncated tương ứng."
+    }
+  ],
+  "quiz": [
+    {
+      "id": "t06-q1",
+      "type": "Chọn một",
+      "topic": "VFS",
+      "prompt": "Một file có hai tên hard link. Mở riêng từng tên để đọc trên cùng filesystem. Mô hình nào phù hợp?",
+      "options": [
+        "Hai lần mở, một inode",
+        "Một lần mở do cùng inode",
+        "Mỗi tên buộc có inode riêng"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Hard link cho nhiều tên cùng inode. Mỗi open thành công tạo lần mở với vị trí riêng."
+    },
+    {
+      "id": "t06-q2",
+      "type": "Chọn nhiều",
+      "topic": "Descriptor",
+      "prompt": "Sau b=dup(a), điều gì được chia sẻ với file thường?",
+      "options": [
+        "File offset",
+        "O_NONBLOCK",
+        "FD_CLOEXEC như một cờ chung",
+        "Open file description"
+      ],
+      "correct": [
+        0,
+        1,
+        3
+      ],
+      "explanation": "Hai descriptor tham chiếu cùng lần mở nên cùng offset và file status flags. FD_CLOEXEC thuộc mỗi descriptor, dup tạo descriptor có cờ này tắt."
+    },
+    {
+      "id": "t06-q3",
+      "type": "Đúng / Sai",
+      "topic": "Pipe",
+      "prompt": "Một write 4 byte nguyên tử trên pipe thường đảm bảo consumer không bao giờ đọc chỉ 2 byte.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Tính nguyên tử liên quan xen kẽ giữa writer. Reader có thể xin 2 byte. Pipe thường không giữ ranh giới bản tin."
+    },
+    {
+      "id": "t06-q4",
+      "type": "Đọc code",
+      "topic": "VFS",
+      "prompt": "File ABCD đã seek về 0. b=dup(a). pread(b,buf,1,2) thành công rồi read(a,buf,1). Byte thứ hai được lấy là gì?",
+      "options": [
+        "C",
+        "A",
+        "D"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "pread lấy C riêng tại offset 2. Nó không tăng vị trí chung lên 3 và cũng không để lại ở 2. read bắt đầu tại 0."
+    },
+    {
+      "id": "t06-q5",
+      "type": "Dự đoán",
+      "topic": "Pipe",
+      "prompt": "Pipe nonblocking rỗng còn writer. Đọc 4 byte, sau đó đóng mọi writer mà không ghi rồi đọc tiếp. Kết quả nào đúng?",
+      "options": [
+        "0 rồi 0",
+        "-1 với EAGAIN rồi 0",
+        "-1 với ESPIPE rồi chờ mãi"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Rỗng còn writer là chưa sẵn sàng. Hết writer và dữ liệu mới thấy EOF. ESPIPE gắn với seek."
+    },
+    {
+      "id": "t06-q6",
+      "type": "Debug",
+      "topic": "Short read",
+      "prompt": "Khi nhận A rồi BCD, buffer cuối là BCD ở đầu và mất A, used lại bằng 4. Kiểm tra gì trước?",
+      "options": [
+        "Tên file tạm",
+        "Quyền thực thi binary",
+        "Đích lần read sau có cộng used không"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Số đếm tăng đúng nhưng prefix bị ghi đè gợi ý sai địa chỉ đích. Chương trình đã chạy và pipe không cần tên file."
+    },
+    {
+      "id": "t06-q7",
+      "type": "Tự luận",
+      "topic": "VFS",
+      "prompt": "Trace có hai lần read trước lần ghi ABCD. Làm sao phân biệt loader với ứng dụng?",
+      "options": [],
+      "correct": [],
+      "explanation": "Đạt khi xác định file bằng -yy hoặc lần open, theo dõi fd tới close, kiểm tra khả năng tái sử dụng và lấy lần ghi làm mốc. Không kết luận chỉ từ số fd hay thứ tự."
+    },
+    {
+      "id": "t06-q8",
+      "type": "Tình huống",
+      "topic": "Pipe",
+      "prompt": "Đã close đầu ghi gốc nhưng reader chờ mãi ở pipe rỗng. Có một bản dup. Làm gì?",
+      "options": [
+        "Đóng các đầu ghi còn giữ khi producer đã xong",
+        "Seek đầu đọc",
+        "Đổi kích thước frame"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Một bản sao vẫn giữ vai trò writer. Seek không khả dụng và đổi frame không thay số tham chiếu."
+    },
+    {
+      "id": "t06-q9",
+      "type": "Chọn nhiều",
+      "topic": "Short read",
+      "prompt": "Đang giữ 3 trong 4 byte. Chọn cách xử lý đúng ở vòng nhận pipe của bài.",
+      "options": [
+        "Xin thêm một byte",
+        "EAGAIN thì giữ phần đã nhận",
+        "Read trả 0 thì báo kết thúc sạch",
+        "EINTR trước khi có byte thì thử lại theo chính sách"
+      ],
+      "correct": [
+        0,
+        1,
+        3
+      ],
+      "explanation": "Còn một ô trống. Chờ hoặc bị ngắt không xóa prefix. Read với count 1 trả 0 khi đã có ba byte là frame dở."
+    },
+    {
+      "id": "t06-q10",
+      "type": "Đọc code",
+      "topic": "Syscall",
+      "prompt": "Đổi ssize_t n thành size_t n rồi kiểm tra n > 0 trước. Nếu read trả -1 sẽ ra sao?",
+      "options": [
+        "-1 được chuyển thành số không dấu lớn và vào nhánh dữ liệu",
+        "n tự bằng 0",
+        "errno làm điều kiện tự sai"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Chuyển sang unsigned biến -1 thành SIZE_MAX. errno không điều khiển phép so sánh. Dùng ssize_t và chỉ ép sau khi xác nhận số dương."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t06-c1",
+      "topic": "VFS",
+      "front": "Vì sao hai tên có thể mô tả cùng file?",
+      "back": "Hard link cho phép nhiều dentry tham chiếu cùng inode."
+    },
+    {
+      "id": "t06-c2",
+      "topic": "Descriptor",
+      "front": "Một fd lưu trực tiếp offset không?",
+      "back": "fd là chỉ số. Với file thường, offset gắn với open file description."
+    },
+    {
+      "id": "t06-c3",
+      "topic": "Descriptor",
+      "front": "Điều gì khác giữa open lại và dup?",
+      "back": "open lại tạo lần mở mới. dup tham chiếu lần mở đã có."
+    },
+    {
+      "id": "t06-c4",
+      "topic": "VFS",
+      "front": "pread ở offset 3 làm gì với vị trí dùng chung?",
+      "back": "Đọc từ byte có chỉ số 3 mà không dịch vị trí dùng chung."
+    },
+    {
+      "id": "t06-c5",
+      "topic": "VFS",
+      "front": "Vì sao unlink không buộc read qua fd cũ thất bại?",
+      "back": "Tên bị gỡ nhưng tham chiếu đang mở giữ đối tượng sống."
+    },
+    {
+      "id": "t06-c6",
+      "topic": "Pipe",
+      "front": "lseek trên pipe báo gì?",
+      "back": "Trả -1 và errno là ESPIPE vì pipe không hỗ trợ seek."
+    },
+    {
+      "id": "t06-c7",
+      "topic": "Pipe",
+      "front": "Khi nào pipe rỗng trả EOF với count dương?",
+      "back": "Mọi đầu ghi đã đóng và không còn dữ liệu để nhận."
+    },
+    {
+      "id": "t06-c8",
+      "topic": "Short read",
+      "front": "Nhận 1 trong 4 byte rồi EAGAIN thì giữ gì?",
+      "back": "Giữ buffer cùng used=1. Lần sau ghi từ offset 1 và xin tối đa 3."
+    },
+    {
+      "id": "t06-c9",
+      "topic": "Syscall",
+      "front": "Khi nào errno hữu ích với read?",
+      "back": "Khi read trả -1. Kết quả dương là lượng dữ liệu thực nhận."
+    },
+    {
+      "id": "t06-c10",
+      "topic": "VFS",
+      "front": "Đâu là điểm phân nhánh trong vfs_read Linux 6.12?",
+      "back": "Kiểm tra callback read hoặc read_iter qua new_sync_read trên đường hỗ trợ."
+    }
+  ]
+}
