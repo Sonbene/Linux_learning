@@ -1,0 +1,38 @@
+# Lộ trình Embedded Linux
+
+Bản nền có ba bài hoàn chỉnh. Tuần chưa có nội dung chi tiết mang nhãn Coming Soon. [Danh sách 48 tuần](src/content/curriculum/weeks.json) là nguồn chuẩn cho thứ tự, điều kiện đầu vào, công cụ, file mã nguồn, sáu buổi thực hành và sản phẩm từng tuần. Mỗi tuần tương ứng một module. Ước tính 12 giờ học chủ động, có thể giãn lịch khi đi làm. [Ma trận thực hành](PRACTICE_MAP.md) lưu 19 nhóm kỹ năng và 95 đề xuất bài tập để soạn các tuần tiếp theo.
+
+## Nguồn và giới hạn
+
+[Linux Embedded Level 2 – Tech HD](https://www.youtube.com/playlist?list=PLj8OZpgBcVFubDGtEh46kL4BiGh6kXcN8) có 11 video trong bản nghiên cứu dùng cho dự án. [Bản đồ video](src/content/curriculum/videos.json) lưu ID, thời lượng, các mốc rút từ phụ đề và ghi chú tách biệt với nội dung mở rộng. Không kết luận về hình ảnh hay thao tác bị thiếu. B01 là video thứ nhất, T01 là tuần học đầu tiên. Hai chỉ số có ý nghĩa khác nhau.
+
+- B01–02 giới thiệu kernel và character device. B03–04 gợi ý lab GPIO và sysfs. B05–06 liên quan Device Tree và tích hợp. B07–08 đặt pinctrl và PWM trong ngữ cảnh board. B09–10 nói về U-Boot. B11 tập trung debug user space bằng GDB, Valgrind và strace.
+- Dùng một số đoạn B11 ngay từ T01 để hình thành thói quen tìm bằng chứng. Dành T01–08 cho C, Linux, hệ thống build và kiểm thử. Khi chuyển sang kernel, đối chiếu nhánh Linux 6.12 theo tag và headers thật. Phân biệt API GPIO cũ với descriptor, libgpiod và GPIO character device. Tra binding, pinmux, owner và mức điện trước khi đo. Không coi hình ảnh LED là chứng cứ của đúng pin hoặc đúng timing.
+- Những khoảng trống cần chủ động bù gồm lifetime, ABI, IPC, đồng bộ, xử lý lỗi, I²C/SPI, test driver, cross-build, Buildroot, phân tích hiệu năng, quy trình release và debug đa tầng. Yocto là nhánh đối chiếu ở T42. Chưa khẳng định model hay revision chính xác của board trong lớp. Dùng host Linux cho bài đầu, guest QEMU/VM có snapshot cho kernel và chỉ xác nhận tín hiệu bằng phép đo trên phần cứng thích hợp.
+
+## Chín chặng
+
+| Tuần | Phạm vi | Điểm kiểm chứng |
+|---|---|---|
+| 01–04 | Linux, C, Make, CPU và MMU | Đo offset, test packet, bất biến FIFO và mô hình địa chỉ |
+| 05–08 | User space, VFS, cross-build | P1 thu frame có biên và đường lỗi |
+| 09–16 | Kernel, module, cdev, ABI, đồng bộ | P2 thiết bị RAM kiểm thử được |
+| 17–20 | GPIO, sự kiện, sysfs | P3 phân biệt bounce với cạnh hợp lệ |
+| 21–26 | Device Tree, binding, platform driver, BSP | Từ schematic đến probe và bản triển khai có thể tái tạo |
+| 27–30 | Pinctrl, pinconf, PWM | Kiểm tra pin và đối chiếu dạng sóng |
+| 31–36 | Boot, U-Boot, rootfs, cảm biến | P4 theo dõi nhiệt độ và điều khiển ngõ ra |
+| 37–40 | Oops, IRQ, race, timing | Báo cáo nguyên nhân gốc có test hồi quy |
+| 41–48 | Kiến trúc, Buildroot, bring-up, phục hồi và phát hành | Bảo vệ thiết kế P5 bằng số đo, log và giới hạn |
+
+## Phương pháp
+
+Chia 120 phút thành 10 phút nhớ lại, 25 phút đọc hoặc xem, 65 phút tự code và đo, 20 phút viết test và nhật ký. Mỗi buổi giữ một câu hỏi, dự đoán, hai giả thuyết, cách phân biệt, log thật và giới hạn. Buổi thứ sáu làm bài lạ, xem trace, phỏng vấn thử và chốt điều cần ôn. Tự giải thích lại sau 1, 3 và 7 ngày, song song với hàng đợi flashcard.
+
+Làm [12 phép kiểm](src/content/curriculum/readiness.json) trong tuần đầu. Chấm 0 khi chưa giải thích được, 1 khi cần gợi ý, 2 khi độc lập có phản ví dụ. Mục tiêu trước T09 là 16/18 nhóm B, không mục 0, C, pointer, memory và Linux C đạt 2. Dưới 10 điểm dành 3–6 tuần bù. Nếu 10–15 hoặc thiếu mục cốt lõi, thêm 1–3 tuần. Nhóm S kiểm chứng riêng khi cross-build và làm phần cứng. Các ngưỡng là gợi ý tự học.
+
+Tự xử lý 25–40 phút trước khi hỏi AI. Nhờ tìm phản ví dụ và nguồn thay vì đưa ngay patch. Đọc caller thực, kiểm tra context, ownership, error unwind và test độc lập. Tách bằng chứng SIM, guest và HW. Khi chưa đo, ghi rõ việc còn nợ. Không đưa dữ liệu công ty vào prompt. Một dự án portfolio cần README dựng lại được, sơ đồ, quyết định kỹ thuật, test thất bại có ích, kết quả đo và điều chưa chứng minh.
+
+## Kế hoạch phát triển ứng dụng
+
+Giữ giao diện và dữ liệu người học tương thích khi phát hành lần lượt các tuần tiếp theo. Ưu tiên bài thực hành, kiểm tra code C trong CI và hồi quy ngoại tuyến. Nếu chuyển sang IndexedDB, đăng nhập, đồng bộ hoặc AI, triển khai theo lựa chọn của người dùng và giữ khả năng xuất JSON. Không có tích hợp đám mây hay AI trả phí trong bản nền.
+

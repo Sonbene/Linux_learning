@@ -1,0 +1,98 @@
+[
+  {
+    "id": "skill-1",
+    "group": "B",
+    "name": "C nâng cao",
+    "task": "Tách hai byte little-endian sau khi kiểm tra length. Test 0, 1, 2 byte.",
+    "evidence": "Khi nào phép dịch không hợp lệ? Không cast buffer lệch alignment, trả lỗi với input thiếu.",
+    "required": true
+  },
+  {
+    "id": "skill-2",
+    "group": "B",
+    "name": "Pointer",
+    "task": "Viết dispatch bằng hai function pointer chung prototype và context.",
+    "evidence": "Ai sở hữu context? Gọi đúng cả hai callback, từ chối index sai.",
+    "required": true
+  },
+  {
+    "id": "skill-3",
+    "group": "B",
+    "name": "Memory",
+    "task": "Vẽ vòng đời 2 allocation và xử lý thất bại ở lần hai.",
+    "evidence": "Khi nào dangling? Test nhánh lỗi dọn đúng một lần.",
+    "required": true
+  },
+  {
+    "id": "skill-4",
+    "group": "B",
+    "name": "Kiến trúc",
+    "task": "Tính bit 31 và offset byte trên array u32.",
+    "evidence": "Vì sao con trỏ tăng 1 lại dời 4 byte ở đây? Vẽ VA và PA khác nhau.",
+    "required": false
+  },
+  {
+    "id": "skill-5",
+    "group": "B",
+    "name": "OS",
+    "task": "Vẽ process, thread, syscall và preemption trong ví dụ đọc chờ.",
+    "evidence": "Có nhất thiết đổi process khi syscall? Phân biệt blocked với runnable.",
+    "required": false
+  },
+  {
+    "id": "skill-6",
+    "group": "B",
+    "name": "Linux C",
+    "task": "Tái hiện lần đọc 0 byte ở bài 1 và test đọc ngắn bằng pipe.",
+    "evidence": "EOF khác EAGAIN ở đâu? Có log hai tình huống.",
+    "required": true
+  },
+  {
+    "id": "skill-7",
+    "group": "S",
+    "name": "Điện tử",
+    "task": "Vẽ LED, điện trở, nút có pull-up và mass.",
+    "evidence": "Active-low nào là asserted? Tính R theo dòng cho phép của pad và LED, nêu nguồn.",
+    "required": false
+  },
+  {
+    "id": "skill-8",
+    "group": "S",
+    "name": "MCU",
+    "task": "Tra reset state, clock gate và pin mux của một peripheral.",
+    "evidence": "Tại sao có điện mà chưa có tín hiệu? Dẫn hai mục TRM.",
+    "required": false
+  },
+  {
+    "id": "skill-9",
+    "group": "B",
+    "name": "Cấu trúc dữ liệu",
+    "task": "Vẽ buffer vòng 4 ô sau 6 push và 3 pop theo policy đã chọn.",
+    "evidence": "Cách phân biệt đầy/rỗng? Trình tự kết quả khớp invariant.",
+    "required": false
+  },
+  {
+    "id": "skill-10",
+    "group": "B",
+    "name": "Make",
+    "task": "Build hai file .c chung một header, thay header và xem make -n.",
+    "evidence": "Tại sao cần dependency? Chỉ ra object nào phải build lại.",
+    "required": false
+  },
+  {
+    "id": "skill-11",
+    "group": "B",
+    "name": "Git và debug",
+    "task": "Trên repo lab, tạo branch, diff, commit, xem lỗi với GDB hoặc telemetry.",
+    "evidence": "Nêu commit gây sai và đường trở về bằng revert hoặc branch mới.",
+    "required": false
+  },
+  {
+    "id": "skill-12",
+    "group": "S",
+    "name": "Cross-build",
+    "task": "So readelf -h và -l của ELF host/ARM hoặc phân tích mẫu có sẵn.",
+    "evidence": "Machine và interpreter khác ra sao? Đạt thực hành trước T09.",
+    "required": false
+  }
+]

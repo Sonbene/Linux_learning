@@ -1,0 +1,35 @@
+# Cách bổ sung bài học
+
+## Chọn tuần và nguồn
+
+Đọc [weeks.json](src/content/curriculum/weeks.json) theo thứ tự. Khóa id là tên thư mục vĩnh viễn, ví dụ t04. Chọn tuần chưa có module, kiểm tra requires, objective, tools, sáu tasks, pitfall, question và outcome. Đọc đúng các mục videos trong [dữ liệu playlist](src/content/curriculum/videos.json). Chỉ số video bắt đầu từ 0. Nếu không có video thì giữ mảng rỗng. Khi một mốc nằm trong mô tả chung thay vì đầu đoạn, giữ nguyên thời gian đã đối chiếu. Không suy ra hành động trên màn hình từ khoảng trống phụ đề.
+
+Đối chiếu ít nhất hai tài liệu gốc. Ưu tiên man-pages, chuẩn C/POSIX, tài liệu GNU, kernel.org và cây Linux theo tag. Chỉ dẫn board phải nêu revision, sơ đồ và điều kiện đo. Dùng mô hình hoặc fixture khi không có phần cứng.
+
+## Tạo học liệu
+
+Thêm hai file trong `src/content/lessons/<id>/`. Không sửa router để đăng ký bài. Tham khảo [mẫu](LESSON_TEMPLATE.md) và [schema](src/content/index.ts).
+
+- `lesson.md` bắt đầu với heading cấp 2. Tạo ít nhất sáu phần. Mỗi phần có tiêu đề riêng. Dùng code fence gắn ngôn ngữ c, bash hoặc makefile. Dẫn dắt bằng lỗi thực tế, mô hình trực quan, cơ chế bên trong, phần cứng và phần mềm, ví dụ C, lệnh Linux, đầu ra dự kiến, ngộ nhận, ca debug, tóm tắt và bước tiếp. Nêu phạm vi của mọi mô hình rút gọn.
+- `module.json` chứa id, summary, objectives, diagram, interviews, check, ai, resources, labs, challenge, quiz và cards. Diagram là các cặp nhãn và mô tả tương tác. Resources là các cặp nhãn và URL HTTPS. Viết ít nhất ba mục tiêu, ba nút, ba tiêu chí kiến thức, năm câu phỏng vấn. Trình đọc sinh phần điều kiện, video, thuật ngữ, Engineering Mindset, liên kết thực hành, kiểm tra và tài liệu. Đặt trong ai một nhận định sai cụ thể để học viên review bằng phép đo.
+- Mỗi bài có ít nhất hai lab hướng dẫn và một thử thách độc lập. Mỗi lab có id, title, goal, minutes, env, tools, steps, commands, expected, why, pitfall, debug, criteria, extra, hints, solution. Có ít nhất hai bước, hai gợi ý tăng dần và hai tiêu chí xác minh. Câu lệnh hiển thị và đáp án phải nhất quán với file thực. Tách số liệu thay đổi theo lần chạy khỏi bất biến cần kiểm tra.
+- Quiz có ít nhất mười câu, phủ đủ Chọn một, Chọn nhiều, Đúng / Sai, Đọc code, Dự đoán, Debug, Tự luận và Tình huống. Mỗi câu có id, type, topic, prompt, options, correct và explanation. Các chỉ số đáp án bắt đầu từ 0. Tự luận có hai mảng rỗng và rubric. Giải thích vì sao phương án nhiễu sai. Mỗi bài có ít nhất mười thẻ độc lập với id, topic, front và back.
+- Cập nhật `src/content/glossary/list.json`, các trường term, vi, definition, plain, example, related, lesson. Dùng thuật ngữ do bài mới giới thiệu. Giữ ID của câu cũ nếu chỉ sửa câu chữ. Câu đánh giá năng lực khác cần ID mới.
+
+## Lab có thể tái tạo
+
+Đặt code dưới `labs/<id>/`. Thêm lệnh chạy trong thư mục tạm vào `scripts/labs.sh`. Cố định seed khi cần, kiểm tra cả ca thành công và thất bại. Đóng tài nguyên ở mọi đường lỗi. Không gói binary, dump hay output. Cập nhật ZIP từ thư mục gốc trong checkout sạch.
+
+```bash
+sh scripts/labs.sh
+zip -X -r -FS public/labs.zip labs
+unzip -t public/labs.zip
+npm run check
+npm run lint
+npm test
+npm run build
+npm run e2e
+```
+
+Xem bài trên điện thoại và desktop, chọn các nút sơ đồ, làm quiz, mở gợi ý, thử offline và nạp backup cũ. Cập nhật README và ROADMAP. Chỉ đánh dấu đã kiểm tra các lệnh đã chạy.
+

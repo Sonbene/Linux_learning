@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
+import { Readiness } from './Readiness'
 import { Check, ChevronDown, GitBranch, List, LockKeyhole } from 'lucide-react'
 import {
   byId,
@@ -14,7 +15,7 @@ import {
   type Week,
 } from '../content'
 import { useStore } from '../lib/store'
-import { contains, Empty, Filter, Page } from '../components/common'
+import { Checks, contains, Empty, Filter, Page } from '../components/common'
 export function Video({ week: w, embed = false }: { week: Week; embed?: boolean }) {
   const [watch, setWatch] = useState(false)
   return (
@@ -67,9 +68,12 @@ export function Video({ week: w, embed = false }: { week: Week; embed?: boolean 
     </div>
   )
 }
-export function Roadmap() {
-  const { id } = useParams(),
-    { d } = useStore()
+export function Roadmap({ id }: { id?: string }) {
+  const { d, set: save } = useStore()
+  const count = weeks.reduce(
+    (n, w) => n + (d.sessions[w.id]?.filter((i) => i < w.tasks.length).length ?? 0),
+    0,
+  )
   const [list, setList] = useState(false),
     [q, search] = useState('')
   const [open, set] = useState<string[]>(id ? [id] : [])
@@ -124,6 +128,11 @@ export function Roadmap() {
           </details>
         ))}
       </details>
+      <Readiness />
+      <p className="sub">
+        {count}/{weeks.reduce((n, w) => n + w.tasks.length, 0)} buổi đã thực hiện. Mở từng tuần để ghi
+        nhận buổi tự học. Chỉ các bài đã phát hành mới có phần đọc, quiz và lab chi tiết.
+      </p>
       {!groups.length && <Empty>Không có tuần phù hợp.</Empty>}
       {groups.map(({ name, i, nodes }) => (
         <section className={'phase ' + (list ? 'list' : '')} key={name}>
@@ -187,11 +196,11 @@ export function Roadmap() {
                     <Video week={w} />
                     <div>
                       <b>Thực hành trong tuần</b>
-                      <ol>
-                        {w.tasks.map((t) => (
-                          <li key={t}>{t}</li>
-                        ))}
-                      </ol>
+                      <Checks
+                        items={w.tasks}
+                        values={d.sessions[w.id] ?? []}
+                        onChange={(values) => save({ sessions: { ...d.sessions, [w.id]: values } })}
+                      />
                     </div>
                     <div>Dễ sai · {w.pitfall}</div>
                     <div>{w.question}</div>

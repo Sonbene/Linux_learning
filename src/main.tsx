@@ -130,7 +130,7 @@ function App() {
       case '':
         return <Dashboard />
       case 'lo-trinh':
-        return <Roadmap />
+        return <Roadmap id={id} />
       case 'bai':
         if (w && modules[id])
           return <Lesson w={w} m={modules[id]!} focus={focus} toggleFocus={() => focusOn(!focus)} />

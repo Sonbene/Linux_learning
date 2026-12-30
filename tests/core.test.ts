@@ -69,3 +69,14 @@ it('integrates quiz history, recent errors, activity and lab evidence', () => {
   expect(mark(q, q.correct)).toBe(true)
   expect(mark(q, q.correct.slice(1))).toBe(false)
 })
+
+it('reads a saved v1 snapshot before the optional study sessions and diagnostic scores existed', () => {
+  const old = {
+    ...fresh(),
+    last: 't02',
+    schedule: { 't01-c1': nextReview(undefined, 'Good', 100) },
+    progress: { t01: { checks: [0, 1, 2, 3], done: true, percent: 99, y: 700, saved: true } },
+  }
+  const raw = JSON.stringify(old, (k, v) => (k === 'readiness' || k === 'sessions' ? undefined : v))
+  expect(restore(raw)).toEqual(old)
+})

@@ -1,0 +1,9 @@
+# Reusable prompt for the next lesson
+
+Read AGENTS.md, CONTENT_GUIDE.md, ROADMAP.md, PRACTICE_MAP.md, LESSON_TEMPLATE.md and ARCHITECTURE.md from the current repository. Inspect the latest published lesson, src/content/index.ts, weeks.json and videos.json in their actual locations. Find the first incomplete curriculum week by stable ID. Complete exactly the number requested in order, defaulting to one. Preserve existing lesson IDs, progress keys, local backups, offline behavior and UI features.
+
+Develop original Vietnamese teaching material for a fresher Embedded Linux engineer. Explain the intuition, precise mechanism, assumptions, hardware boundary, code paths and a realistic failure. Follow the six sessions and evidence target of the week. Use the existing Tech HD markers only where the saved research supports them. Clearly separate supplementary exercises. Never invent a transcript, timestamp, measurement, board revision or test result. Verify technical claims against primary documentation, headers and versioned upstream code.
+
+Create the full Markdown and module JSON, at least two guided labs and one independent challenge with progressive hints, a debugging scenario, all eight quiz formats across ten or more questions, ten or more flashcards, an interactive diagram, a knowledge checklist, five interview questions, and a specific incorrect AI claim to review experimentally. Include reproducible Linux C fixtures where appropriate. Label simulator limitations. Avoid destructive device operations. Add glossary terms, automated tests, refresh public/labs.zip, update documentation and preserve future Coming Soon nodes.
+
+Run the README verification steps, check previous backups, changed content, desktop/mobile, both themes and offline reload. Fix regressions. Report exact commands run, evidence, any unverified tooling and blockers. Commit, push and publish only within the current authorization. Never include secrets or learning records.

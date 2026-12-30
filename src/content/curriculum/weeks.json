@@ -19,7 +19,7 @@
     "tools": "open, write, read, lseek, errno",
     "extra": "Linux fundamentals · shell, đường dẫn và filesystem",
     "tasks": [
-      "Chạy D01 theo trang mở đầu, ghi dự đoán rồi đo",
+      "Mở lab Lần đọc 0 byte (D01), ghi dự đoán rồi đo",
       "Vẽ vòng đời fd và thử đọc với count bằng 0",
       "Làm bài chẩn đoán C, pointer và memory",
       "Kiểm tra Git, Make và bài OS, ELF, cross-build",
@@ -62,8 +62,8 @@
       "Viết lại từ đặc tả, đo với 6 vector"
     ],
     "pitfall": "Dùng sizeof(pointer) làm kích thước mảng, tràn trước khi so sánh",
-    "question": "Vì sao kiểm tra n lớn hơn len trước khi tính len trừ n?",
-    "outcome": "parser.c và tests. 6/6 gồm 0, thiếu header, giới hạn, quá dài, byte 0, endian",
+    "question": "Vì sao phải kiểm tra n ≥ 2 trước khi tính n − 2 cho payload?",
+    "outcome": "packet.c và tests. 6/6 gồm 0, thiếu header, giới hạn, quá dài, byte 0, endian",
     "hours": 12,
     "level": "Cơ bản"
   },

@@ -242,7 +242,8 @@ export function Lesson({
               <li key={s}>{s}</li>
             ))}
           </ol>
-          <p>{m.ai}</p>
+          <Link to={'/lo-trinh/' + w.id}>Xem 6 buổi thực hành trong tuần</Link>
+          {d.mode !== 'Có AI' && <p>{m.ai}</p>}
           {d.mode === 'Có AI' && <AI m={m} />}
           <h2 id={block(base + 2)}>Lab và thử thách</h2>
           <div className="stack">

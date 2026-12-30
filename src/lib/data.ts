@@ -66,6 +66,8 @@ export const fsSchema = z
 const data = z
   .object({
     version: z.literal(1),
+    readiness: dict(nat.max(2)).default({}),
+    sessions: dict(checks).default({}),
     theme: z.enum(['dark', 'light']),
     mode: z.enum(['Tự lập', 'Hướng dẫn', 'Có AI']),
     font: nat.min(15).max(24),
@@ -102,6 +104,8 @@ export type Rating = z.infer<typeof rating>
 export type FS = z.infer<typeof fsSchema>
 export const fresh = (): Data => ({
   version: 1,
+  readiness: {},
+  sessions: {},
   theme: 'dark',
   mode: 'Hướng dẫn',
   font: 17,
