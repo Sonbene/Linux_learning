@@ -77,6 +77,7 @@ export function Lesson({
   const [modal, show] = useState('')
   const initial = useRef(p.y)
   const [percent, read] = useState(p.percent)
+  const [activeSection, setActiveSection] = useState(0)
   const record = (v: Partial<typeof p>) =>
     set((prev) => ({
       progress: { ...prev.progress, [w.id]: { ...(prev.progress[w.id] ?? emptyReading), ...v } },
@@ -102,6 +103,12 @@ export function Lesson({
           Math.round((100 * y) / Math.max(1, document.documentElement.scrollHeight - innerHeight)),
         )
       read(progress)
+      const headings = document.querySelectorAll<HTMLElement>('article.prose h2[id^="section-"]')
+      let current = 0
+      headings.forEach((heading, i) => {
+        if (heading.getBoundingClientRect().top <= 120) current = i
+      })
+      setActiveSection(current)
       clearTimeout(timer)
       save = () => {
         record({ y, percent: progress })
@@ -135,7 +142,6 @@ export function Lesson({
     })
   const sections = [
     'Mục tiêu và điều kiện',
-    'Video liên quan',
     ...markdown.map((s) => s.title),
     'Sơ đồ cơ chế',
     'Engineering Mindset – Tư duy kỹ sư',
@@ -143,6 +149,7 @@ export function Lesson({
     'Câu hỏi phỏng vấn',
     'Quiz và flashcard',
     'Tài liệu gốc',
+    'Video tham khảo (tùy chọn)',
     'Tự kiểm tra',
   ]
   const block = (i: number) => 'section-' + i
@@ -151,6 +158,7 @@ export function Lesson({
       {sections.map((s, i) => (
         <button
           key={s}
+          aria-current={activeSection === i ? 'location' : undefined}
           onClick={() => {
             show('')
             requestAnimationFrame(() => document.getElementById(block(i))?.scrollIntoView())
@@ -164,7 +172,7 @@ export function Lesson({
   const index = weeks.indexOf(w),
     next = weeks[index + 1],
     prev = weeks[index - 1],
-    base = markdown.length + 2
+    base = markdown.length + 1
   const link = (x: Week) => (modules[x.id] ? '/bai/' + x.id : '/lo-trinh/' + x.id)
   const notes = d.notes.filter((n) => n.lesson === w.id)
   return (
@@ -225,11 +233,21 @@ export function Lesson({
           </ul>
           <p>Kiến thức cần có · {w.prereq}</p>
           <Terms week={w} />
-          <h2 id={block(1)}>{sections[1]}</h2>
-          <Video week={w} embed />
+          <details className="panel pad syllabus">
+            <summary>Phạm vi kiến thức cần nắm ({w.knowledge.length} nhóm)</summary>
+            <ul>
+              {w.knowledge.map((topic) => (
+                <li key={topic}>{topic}</li>
+              ))}
+            </ul>
+          </details>
+          <p className="sub">
+            Đọc từng phần theo mục lục. Tự giải thích cơ chế và dự đoán ví dụ trước khi thực hành. Video
+            ở cuối bài là tài liệu bổ trợ.
+          </p>
           {markdown.map(({ title, body }, i) => (
             <section key={title}>
-              <h2 id={block(i + 2)}>{title}</h2>
+              <h2 id={block(i + 1)}>{title}</h2>
               <MD text={body} />
             </section>
           ))}
@@ -280,7 +298,12 @@ export function Lesson({
               </li>
             ))}
           </ul>
-          <h2 id={block(base + 6)}>Tự kiểm tra</h2>
+          <h2 id={block(base + 6)}>Video tham khảo (tùy chọn)</h2>
+          <details className="panel pad">
+            <summary>Xem video liên quan và mốc tham khảo</summary>
+            <Video week={w} embed />
+          </details>
+          <h2 id={block(base + 7)}>Tự kiểm tra</h2>
           <Checks
             items={m.check}
             values={p.checks}

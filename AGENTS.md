@@ -1,12 +1,12 @@
 # Quy ước cho tác nhân phát triển
 
-Đây là dự án Learn Linux, dành cho kỹ sư Embedded mới đi làm. Trước khi thay đổi, đọc [hướng dẫn nội dung](CONTENT_GUIDE.md), [lộ trình](ROADMAP.md), [kiến trúc](ARCHITECTURE.md) và [prompt](prompts/generate-next-lesson.md). Xem trạng thái Git và thay đổi hiện có, giữ nguyên công việc người khác.
+Đây là dự án Learn Linux, dành cho kỹ sư Embedded mới đi làm. Trước khi thay đổi, đọc [hướng dẫn nội dung](CONTENT_GUIDE.md), [lộ trình](ROADMAP.md), [kiến trúc](ARCHITECTURE.md) và [prompt](prompts/generate-next-lesson.md) và [nghiên cứu giáo trình](CURRICULUM_RESEARCH.md). Xem trạng thái Git và thay đổi hiện có, giữ nguyên công việc người khác.
 
 ## Khi thêm bài
 
 1. Đọc danh sách tuần theo thứ tự, kiểm tra thư mục bài và tìm ID đầu tiên chưa có cặp tệp hợp lệ. Chỉ phát triển số bài được yêu cầu. Không tạo nội dung giả cho các tuần chờ.
-2. Đọc bài liền trước và kiểm tra các tuần tiên quyết. Dùng nhiệm vụ, năng lực đầu ra và dấu mốc đã có làm chuẩn. Lấy phần bài tập trong [ma trận](PRACTICE_MAP.md) làm gợi ý, tự viết bài giải thích và chương trình C.
-3. Viết tiếng Việt tự nhiên, giữ tên symbol, ABI, lệnh và thuật ngữ chuẩn. Tách quan sát từ Tech HD khỏi diễn giải, giả định và thí nghiệm mới. Tra tài liệu chính thức đúng phiên bản. Không bịa transcript, timestamp, log, thông số điện hay kết quả test.
+2. Đọc bài liền trước và kiểm tra các tuần tiên quyết. Dùng phạm vi knowledge, nhiệm vụ, năng lực đầu ra và dấu mốc đã có làm chuẩn. Lấy phần bài tập trong [ma trận](PRACTICE_MAP.md) làm gợi ý, tự viết bài giải thích và chương trình C.
+3. Lý thuyết có chiều sâu đứng trước lab; mỗi nhóm knowledge được giảng rõ từ nền tảng, cơ chế, hợp đồng, ví dụ, giới hạn và liên hệ phần cứng. Video tùy chọn và không quyết định chiều sâu. Viết tiếng Việt tự nhiên, giữ tên symbol, ABI, lệnh và thuật ngữ chuẩn. Tách quan sát từ Tech HD khỏi diễn giải, giả định và thí nghiệm mới. Tra tài liệu chính thức đúng phiên bản. Không bịa transcript, timestamp, log, thông số điện hay kết quả test.
 4. Gắn ID bền vững cho mọi thực thể, không đổi hoặc tái sử dụng ID cũ. Giữ thứ tự các checklist đã lưu theo chỉ số. Thay schema phải có bộ chuyển đổi và test nạp bản sao cũ. Cập nhật chỉ mục, gói mã lab và tài liệu. Thêm bài không cần nhánh điều kiện trong UI.
 5. Kiểm tra cả ba chế độ. Dự đoán, phản ví dụ, nguồn gốc dữ liệu và test hồi quy quan trọng hơn việc lặp lại đáp án. Không mở sẵn lời giải. Không gửi ghi chú, terminal, log, thông tin tài khoản hay file backup ra ngoài.
 

@@ -1,29 +1,22 @@
 {
   "id": "t04",
-  "summary": "Từ địa chỉ in bằng %p tới mức điện ở chân chip, mỗi bước cần một loại bằng chứng riêng. Đọc ELF, kiểm tra bản đồ bộ nhớ và thử thanh ghi trong RAM.",
+  "summary": "Hiểu CPU, ISA, MMU, bộ nhớ, bus, MMIO, DMA và tín hiệu GPIO trước khi viết driver.",
   "objectives": [
+    "Lần thao tác từ instruction CPU tới memory hoặc thiết bị",
+    "Giải thích VA/PA, TLB, page fault và DMA mapping",
     "Phân biệt địa chỉ ảo, vật lý và DMA.",
     "Đối chiếu ba góc nhìn của một binary PIE với năm đối tượng C.",
     "Kiểm tra bit biên, offset, SET và CLEAR.",
     "Đọc datasheet LED và chỉ ra dữ liệu còn thiếu trước khi cấp điện."
   ],
   "diagram": [
-    [
-      "CPU",
-      "Lệnh load hoặc store sử dụng địa chỉ ảo trong ngữ cảnh hiện hành."
-    ],
-    [
-      "MMU",
-      "Dịch địa chỉ và kiểm tra quyền. Có thể gặp page fault trước khi phát giao dịch."
-    ],
+    ["CPU", "Lệnh load hoặc store sử dụng địa chỉ ảo trong ngữ cảnh hiện hành."],
+    ["MMU", "Dịch địa chỉ và kiểm tra quyền. Có thể gặp page fault trước khi phát giao dịch."],
     [
       "Đích truy cập",
       "Vùng RAM chứa biến mô hình. MMIO của thiết bị thật đòi hỏi ánh xạ và kiểu truy cập phù hợp."
     ],
-    [
-      "Controller",
-      "Ý nghĩa thao tác do TRM quy định. Có thanh ghi chỉ được ghi."
-    ],
+    ["Controller", "Ý nghĩa thao tác do TRM quy định. Có thanh ghi chỉ được ghi."],
     [
       "Pad và mạch",
       "Pinmux, hướng, nguồn, tải và cực tính quyết định tín hiệu đo được. Mô hình dừng ở RAM."
@@ -44,30 +37,16 @@
   ],
   "ai": "AI đề nghị dùng volatile uint32_t *p rồi viết p[0x10] |= 1 << 31 cho thanh ghi SET chỉ ghi ở byte offset 0x10. Tính offset thực trong mảng RAM, rà kiểu dịch, quyền đọc, ánh xạ và sự khác biệt với thanh ghi thật.",
   "resources": [
-    [
-      "Linux · Bus-independent device accesses",
-      "https://docs.kernel.org/driver-api/device-io.html"
-    ],
-    [
-      "Linux · DMA API HOWTO",
-      "https://docs.kernel.org/core-api/dma-api-howto.html"
-    ],
-    [
-      "man-pages · proc_pid_maps(5)",
-      "https://man7.org/linux/man-pages/man5/proc_pid_maps.5.html"
-    ],
-    [
-      "man-pages · elf(5)",
-      "https://man7.org/linux/man-pages/man5/elf.5.html"
-    ],
-    [
-      "Linux 6.12 · ARM ioremap",
-      "https://github.com/torvalds/linux/blob/v6.12/arch/arm/mm/ioremap.c"
-    ],
+    ["Linux · Bus-independent device accesses", "https://docs.kernel.org/driver-api/device-io.html"],
+    ["Linux · DMA API HOWTO", "https://docs.kernel.org/core-api/dma-api-howto.html"],
+    ["man-pages · proc_pid_maps(5)", "https://man7.org/linux/man-pages/man5/proc_pid_maps.5.html"],
+    ["man-pages · elf(5)", "https://man7.org/linux/man-pages/man5/elf.5.html"],
+    ["Linux 6.12 · ARM ioremap", "https://github.com/torvalds/linux/blob/v6.12/arch/arm/mm/ioremap.c"],
     [
       "Kingbright WP7113ID · DSAF0012, trang 2",
       "https://www.kingbrightusa.com/images/catalog/SPEC/WP7113ID.pdf"
-    ]
+    ],
+    ["Linux · Page tables", "https://docs.kernel.org/mm/page_tables.html"]
   ],
   "challenge": {
     "id": "t04-l3",
@@ -175,9 +154,7 @@
         "Phải kiểm tra mapping từng tiến trình",
         "Chắc chắn dùng hai chip RAM"
       ],
-      "correct": [
-        1
-      ],
+      "correct": [1],
       "explanation": "Con số nằm trong từng không gian ảo. Có thể ánh xạ riêng hoặc chung. Nó cũng không xác định chip nhớ."
     },
     {
@@ -191,11 +168,7 @@
         "Mỗi malloc luôn sinh một PT_LOAD mới",
         ".bss cần chỗ lúc chạy"
       ],
-      "correct": [
-        0,
-        1,
-        3
-      ],
+      "correct": [0, 1, 3],
       "explanation": "Segment có thể gom section. ASLR có thể dịch base. BSS cần bộ nhớ cho dữ liệu zero. malloc không tạo program header trong file."
     },
     {
@@ -203,13 +176,8 @@
       "type": "Đúng / Sai",
       "topic": "MMU",
       "prompt": "Mỗi TLB miss đều buộc kernel gửi SIGSEGV.",
-      "options": [
-        "Đúng",
-        "Sai"
-      ],
-      "correct": [
-        1
-      ],
+      "options": ["Đúng", "Sai"],
+      "correct": [1],
       "explanation": "Bảng trang có thể đã chứa bản dịch hợp lệ. Ngay cả nhiều page fault cũng có thể xử lý bình thường."
     },
     {
@@ -217,14 +185,8 @@
       "type": "Đọc code",
       "topic": "Mask",
       "prompt": "Với uint32_t a[32] và byte 8 bit, a[0x10] bắt đầu cách a bao nhiêu byte?",
-      "options": [
-        "4",
-        "16",
-        "64"
-      ],
-      "correct": [
-        2
-      ],
+      "options": ["4", "16", "64"],
+      "correct": [2],
       "explanation": "Chỉ số 0x10 là 16 phần tử, mỗi phần tử 4 byte. 4 là chỉ số nếu muốn offset 16 byte."
     },
     {
@@ -232,14 +194,8 @@
       "type": "Dự đoán",
       "topic": "Mask",
       "prompt": "State 0x80008001. CLEAR 15 rồi SET 0 cho giá trị nào?",
-      "options": [
-        "0x80000001",
-        "0x80008000",
-        "0x00000001"
-      ],
-      "correct": [
-        0
-      ],
+      "options": ["0x80000001", "0x80008000", "0x00000001"],
+      "correct": [0],
       "explanation": "CLEAR chỉ xóa bit 15. SET 0 không đảo bit và không ảnh hưởng bit 31."
     },
     {
@@ -247,14 +203,8 @@
       "type": "Debug",
       "topic": "MMIO",
       "prompt": "Mock cho SET chỉ ghi báo một lượt đọc ngoài dự kiến. Dòng nào cần kiểm tra trước?",
-      "options": [
-        "Ghi mask trực tiếp",
-        "Phép |= trên đích",
-        "In biến cục bộ mask"
-      ],
-      "correct": [
-        1
-      ],
+      "options": ["Ghi mask trực tiếp", "Phép |= trên đích", "In biến cục bộ mask"],
+      "correct": [1],
       "explanation": "Phép gán kết hợp cần giá trị cũ của đích. Hai thao tác còn lại không yêu cầu đọc thanh ghi SET."
     },
     {
@@ -276,9 +226,7 @@
         "Luôn cộng một offset cố định",
         "Dùng DMA API đúng thiết bị và kiểm tra thất bại"
       ],
-      "correct": [
-        2
-      ],
+      "correct": [2],
       "explanation": "Thiết bị có miền dịch riêng. Ép kiểu và cộng hằng không tạo ánh xạ hay xử lý lỗi."
     },
     {
@@ -292,11 +240,7 @@
         "Số section ELF",
         "Miền nguồn I/O"
       ],
-      "correct": [
-        0,
-        1,
-        3
-      ],
+      "correct": [0, 1, 3],
       "explanation": "Cần cả đặc tính pad, đường mạch và nguồn. Cấu trúc ELF không mô tả giới hạn điện."
     },
     {
@@ -304,15 +248,79 @@
       "type": "Đọc code",
       "topic": "Mask",
       "prompt": "Trước UINT32_C(1) << bit với bit kiểu unsigned, điều kiện nào loại đủ đầu vào sai cho mask 32 bit?",
-      "options": [
-        "bit > 32",
-        "bit >= 32",
-        "bit == 31"
-      ],
-      "correct": [
-        1
-      ],
+      "options": ["bit > 32", "bit >= 32", "bit == 31"],
+      "correct": [1],
       "explanation": "Chỉ nhận 0 đến 31. Lựa chọn đầu bỏ sót 32, lựa chọn cuối chặn một bit đúng mà vẫn cho qua bit ngoài miền."
+    },
+    {
+      "id": "t04-q11",
+      "type": "Chọn một",
+      "topic": "CPU",
+      "prompt": "Cùng phép a+b nhưng assembly x86 và ARM khác nhau. Vì sao?",
+      "options": [
+        "ISA/ABI và compiler quyết định instruction",
+        "Linux thay đổi giá trị phép cộng",
+        "Mọi ISA phải cùng instruction"
+      ],
+      "correct": [0],
+      "explanation": "C có nghĩa nguồn; mã máy theo target, miễn hành vi phù hợp."
+    },
+    {
+      "id": "t04-q12",
+      "type": "Chọn một",
+      "topic": "Memory",
+      "prompt": "Trang 4 KiB, VA=0x12345678 ánh xạ page sang frame=0x9abcd. PA?",
+      "options": ["0x9abcd000", "0x9abcd678", "0x12345678 luôn đúng"],
+      "correct": [1],
+      "explanation": "Offset 0x678 giữ nguyên trong mô hình trang 4 KiB."
+    },
+    {
+      "id": "t04-q13",
+      "type": "Chọn một",
+      "topic": "Cache",
+      "prompt": "CPU cache và page cache khác nhau ở đâu?",
+      "options": [
+        "Cả hai là SSD",
+        "Cùng một cache kernel-managed duy nhất",
+        "Một phục vụ truy cập CPU, một giữ dữ liệu file trong RAM"
+      ],
+      "correct": [2],
+      "explanation": "Phân biệt cache line phần cứng với file-backed data cache của OS."
+    },
+    {
+      "id": "t04-q14",
+      "type": "Chọn một",
+      "topic": "Registers",
+      "prompt": "Status W1C có bit 0 và 1 bật, muốn xóa bit 0. Ghi theo quy ước nào?",
+      "options": ["Mask 0x1 vào thanh ghi W1C đã xác minh", "Đọc 0x3 rồi ghi lại 0x3", "Ghi 0x0"],
+      "correct": [0],
+      "explanation": "W1C ghi 1 vào đúng bit cần xóa; ghi lại toàn bộ có thể xóa sự kiện khác."
+    },
+    {
+      "id": "t04-q15",
+      "type": "Chọn một",
+      "topic": "DMA",
+      "prompt": "Địa chỉ in %p của buffer chính là địa chỉ DMA?",
+      "options": [
+        "Đổi cast sang int là đủ",
+        "Không; cần DMA API và mapping theo thiết bị",
+        "Luôn đúng nếu RAM nhỏ"
+      ],
+      "correct": [1],
+      "explanation": "VA, PA và DMA address là các miền khác nhau; IOMMU/bus có thể dịch."
+    },
+    {
+      "id": "t04-q16",
+      "type": "Chọn một",
+      "topic": "GPIO",
+      "prompt": "GPIO logical active và pad mức thấp trong cấu hình active-low có thể xảy ra?",
+      "options": [
+        "Không, active luôn 3.3V",
+        "Luôn do RAM hỏng",
+        "Có, API có thể ánh xạ active xuống low"
+      ],
+      "correct": [2],
+      "explanation": "Active-low là quy ước logic/polarity. Cần xác minh API, pinmux, mạch và mức điện."
     }
   ],
   "cards": [
@@ -375,6 +383,42 @@
       "topic": "DMA",
       "front": "Vì sao phải truyền đúng thiết bị cho DMA API?",
       "back": "Địa chỉ và giới hạn DMA có thể phụ thuộc đường bus, miền IOMMU và khả năng thiết bị."
+    },
+    {
+      "id": "t04-c11",
+      "topic": "CPU",
+      "front": "ISA khác ABI thế nào?",
+      "back": "ISA là bộ lệnh và kiến trúc CPU; ABI quy định binary interaction như calling convention, layout, syscall."
+    },
+    {
+      "id": "t04-c12",
+      "topic": "Memory",
+      "front": "TLB miss có luôn là page fault?",
+      "back": "Không. Có thể tìm bản dịch hợp lệ từ bảng trang; fault khi điều kiện truy cập/mapping đòi xử lý."
+    },
+    {
+      "id": "t04-c13",
+      "topic": "Cache",
+      "front": "VMA là gì?",
+      "back": "Vùng địa chỉ ảo kernel quản lý với khoảng và thuộc tính; không đồng nhất section ELF."
+    },
+    {
+      "id": "t04-c14",
+      "topic": "Registers",
+      "front": "Địa chỉ thanh ghi và mask khác nhau?",
+      "back": "Địa chỉ chọn register bằng base+offset; mask chọn field bit trong giá trị."
+    },
+    {
+      "id": "t04-c15",
+      "topic": "DMA",
+      "front": "Ownership trong DMA có ý nghĩa gì?",
+      "back": "Chỉ agent đang được phép mới thao tác buffer theo DMA API và synchronization; không reuse lúc device giữ."
+    },
+    {
+      "id": "t04-c16",
+      "topic": "GPIO",
+      "front": "Open drain biểu diễn mức cao thế nào?",
+      "back": "Driver nhả line thay vì chủ động lái cao; pull-up phù hợp tạo mức cao."
     }
   ]
 }

@@ -5,33 +5,45 @@ Tạo thư mục theo ID tuần. Xem [bài đầu tiên](src/content/lessons/t01
 ## Khung lesson.md
 
 ```markdown
-## Triệu chứng và câu hỏi cần trả lời
+## Khái niệm, phạm vi và lý do tồn tại
 
-Mô tả đầu vào, điều mong đợi, điều quan sát được và điều chưa biết. Yêu cầu dự đoán.
+Dẫn từ bài trước; giải nghĩa lớp hệ thống, vấn đề và thuật ngữ.
 
-## Mô hình trực quan và giới hạn
+## Nhóm kiến thức nền thứ nhất
 
-Đặt tên cho state, owner và đơn vị. Nêu một phản ví dụ cho phép so sánh.
+### Mô hình trực quan
+Đặt tên state, owner, đơn vị; giải thích bằng ví dụ nhỏ.
 
-## Cơ chế bên trong
+### Cơ chế chính xác
+Giải thích contract, từng bước thực thi, điều kiện biên và giới hạn.
 
-Đi từng bước từ caller qua API, dữ liệu và đường lỗi. Ghi file, symbol và phiên bản liên quan.
+## Nhóm kiến thức thứ hai
+
+Lặp lại cấu trúc cho mọi nhóm trong knowledge của tuần. Tổng cộng ít nhất 10 H2.
+
+## API, kiểu dữ liệu và cách đọc mã
+
+Giải thích input, output, ownership, lỗi, source path/version.
 
 ## Từ phần mềm đến phần cứng
 
-Nêu tác động của architecture, cache, bus, bộ nhớ hoặc thiết bị. Tách những gì đo được trên máy phát triển.
+Đặt ranh giới CPU, kernel, memory, controller hoặc thiết bị.
 
-## Thí nghiệm có đối chứng
+## Ví dụ đã giải từng bước
 
-Thêm code block C và bash, lệnh build, dự đoán, tiêu chí so kết quả, phép thử âm và cách thu dọn.
+Code C/bash, dự đoán, state sau từng bước và output dự kiến.
+
+## Ngộ nhận và lỗi thường gặp
+
+Phản ví dụ; hai thiết kế và trade-off.
 
 ## Điều tra sai lệch
 
-Nêu hai giả thuyết có thể bác bỏ. Dùng một phép đo tách chúng, giải thích log và viết test hồi quy.
+Hai giả thuyết, phép đo, đọc log, sửa tối thiểu và hồi quy.
 
 ## Tóm tắt và bước tiếp
 
-Đề nghị học viên trình bày lại bằng lời, lưu bằng chứng và liên hệ nhiệm vụ của tuần sau.
+Tự giải thích và làm lab, challenge, quiz; nối tới bài sau.
 ```
 
 ## Khung module.json

@@ -20,3 +20,14 @@
 - [x] Chạy bản build, test hồi quy ở bốn kích thước và đọc offline
 - [x] Cập nhật tài liệu, xác định T07 là tuần tiếp theo
 - [x] Tách thẻ mới và thẻ đến hạn, xếp hạng tìm kiếm tiếng Việt theo cụm từ
+
+## Biên tập chương trình theo giáo trình
+
+- [x] Tham khảo mục lục/sách mẫu và chương trình Bootlin; ghi nguồn, phạm vi và phương pháp trong CURRICULUM_RESEARCH.md
+- [x] Xác định nhóm kiến thức bắt buộc của 48 tuần, giữ nguyên ID và lịch thực hành
+- [x] Viết sâu T01–T06, lý thuyết trước lab, ví dụ có bước và output dự kiến
+- [x] Mở rộng quiz và flashcard bằng ID mới, giữ nguyên câu cũ và checklist
+- [x] Mục lục theo vị trí đọc, phạm vi kiến thức ngay trong bài, video tùy chọn cuối bài
+- [x] Xác nhận TypeScript, lint, unit/integration test, build, test Chromium bốn viewport, offline và bản sao v1
+- [x] Build/gói mã C; test ASan/UBSan với detect_leaks=0. GDB và Valgrind không có trong môi trường hiện tại, strace bị chặn ptrace; cần CI/Linux host phù hợp
+- [x] Cập nhật chuẩn cho tác nhân và template tạo bài sau

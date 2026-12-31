@@ -375,3 +375,36 @@ test('failed question persists across reload, can be retried without losing the 
   expect(d.attempts[0].answers[missed.id]).toBe(false)
   expect(d.attempts[1].answers).toEqual({ [missed.id]: true })
 })
+
+test('textbook syllabus, long chapter TOC and optional videos', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/#/lo-trinh/t48')
+  await expect(page.locator('#t48').getByText('Kiến thức cần nắm')).toBeVisible()
+  await expect(page.locator('#t48 .knowledgeList li')).toHaveCount(weeks[47].knowledge.length)
+  await page.goto('/#/bai/t01')
+  await expect(page.locator('article h2').first()).toHaveText('Mục tiêu và điều kiện')
+  await page.getByText('Phạm vi kiến thức cần nắm', { exact: false }).click()
+  await expect(page.locator('.syllabus li')).toHaveCount(weeks[0].knowledge.length)
+  await page.getByRole('button', { name: 'Mục lục', exact: true }).click()
+  await page.locator('.toc').getByRole('button', { name: 'Quyền truy cập, owner và group' }).click()
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const target = [...document.querySelectorAll('article h2')].find(
+          (h) => h.textContent === 'Quyền truy cập, owner và group',
+        )
+        return Math.abs(target!.getBoundingClientRect().top)
+      }),
+    )
+    .toBeLessThan(180)
+  await expect(page.locator('iframe')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Mục lục', exact: true }).click()
+  await page
+    .locator('.toc')
+    .getByRole('button', { name: 'Video tham khảo (tùy chọn)', exact: true })
+    .click()
+  await expect(page.getByText('Xem video liên quan và mốc tham khảo')).toBeVisible()
+  await page.getByText('Xem video liên quan và mốc tham khảo').click()
+  await expect(page.getByRole('button', { name: 'Tải video YouTube' }).first()).toBeVisible()
+  await expect(page.locator('iframe')).toHaveCount(0)
+})

@@ -104,11 +104,11 @@ export function Roadmap({ id }: { id?: string }) {
         </div>
       </div>
       <details className="panel pad">
-        <summary>11 video Tech HD và cách học</summary>
+        <summary>Tài liệu video bổ trợ và cách học</summary>
         <p>
-          Dự đoán trước, tự đo và đọc tài liệu, sau đó nhờ AI phản biện rồi kiểm chứng lại. Mỗi tuần lưu
-          code, log, test và một kết luận có giới hạn. Các chủ đề ngoài playlist như IPC, SPI và Yocto
-          được đánh dấu mở rộng.
+          Học lý thuyết theo đề cương từng tuần, dự đoán rồi làm thử, sau đó nhờ AI phản biện và kiểm
+          chứng lại. Video được sử dụng tùy chọn. Mỗi tuần lưu code, log, test và một kết luận có giới
+          hạn. Các chủ đề ngoài playlist như IPC, SPI và Yocto được đánh dấu mở rộng.
         </p>
         {videos.map((v, i) => (
           <details key={v.id}>
@@ -193,7 +193,18 @@ export function Roadmap({ id }: { id?: string }) {
                     </div>
                     <code>{w.source}</code>
                     {w.extra && <div>Mở rộng · {w.extra}</div>}
-                    <Video week={w} />
+                    <div>
+                      <b>Kiến thức cần nắm</b>
+                      <ul className="knowledgeList">
+                        {w.knowledge.map((topic) => (
+                          <li key={topic}>{topic}</li>
+                        ))}
+                      </ul>
+                    </div>
+                    <details>
+                      <summary>Video tham khảo (tùy chọn)</summary>
+                      <Video week={w} />
+                    </details>
                     <div>
                       <b>Thực hành trong tuần</b>
                       <Checks

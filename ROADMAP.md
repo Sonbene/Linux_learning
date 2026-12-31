@@ -1,6 +1,6 @@
 # Lộ trình Embedded Linux
 
-Đã hoàn thiện T01–T06. Tuần đầu tiên chờ phát triển là T07, P1 • trình thu dữ liệu. Tuần chưa có nội dung chi tiết mang nhãn Coming Soon. [Danh sách 48 tuần](src/content/curriculum/weeks.json) là nguồn chuẩn cho thứ tự, điều kiện đầu vào, công cụ, file mã nguồn, sáu buổi thực hành và sản phẩm từng tuần. Mỗi tuần tương ứng một module. Ước tính 12 giờ học chủ động, có thể giãn lịch khi đi làm. [Ma trận thực hành](PRACTICE_MAP.md) lưu 19 nhóm kỹ năng và 95 đề xuất bài tập để soạn các tuần tiếp theo.
+Đã biên tập lại T01–T06 theo chuẩn giáo trình sâu, có 48 đề cương kiến thức cấp tuần. Đọc [nghiên cứu cách tổ chức sách và khóa học](CURRICULUM_RESEARCH.md). Tuần đầu tiên chờ phát triển là T07, P1 • trình thu dữ liệu. Tuần chưa có nội dung chi tiết mang nhãn Coming Soon. [Danh sách 48 tuần](src/content/curriculum/weeks.json) là nguồn chuẩn cho thứ tự, điều kiện đầu vào, công cụ, file mã nguồn, phạm vi kiến thức bắt buộc (knowledge), sáu buổi tự học/thực hành và sản phẩm từng tuần. Mỗi tuần tương ứng một module. Ước tính 12 giờ học chủ động, có thể giãn lịch khi đi làm. [Ma trận thực hành](PRACTICE_MAP.md) lưu 19 nhóm kỹ năng và 95 đề xuất bài tập để soạn các tuần tiếp theo.
 
 ## Nguồn và giới hạn
 
@@ -33,7 +33,7 @@
 
 ## Phương pháp
 
-Chia 120 phút thành 10 phút nhớ lại, 25 phút đọc hoặc xem, 65 phút tự code và đo, 20 phút viết test và nhật ký. Mỗi buổi giữ một câu hỏi, dự đoán, hai giả thuyết, cách phân biệt, log thật và giới hạn. Buổi thứ sáu làm bài lạ, xem trace, phỏng vấn thử và chốt điều cần ôn. Tự giải thích lại sau 1, 3 và 7 ngày, song song với hàng đợi flashcard.
+Học lý thuyết và ví dụ trước lab: hai buổi đầu ưu tiên đọc từng nhóm, vẽ mô hình và dự đoán; buổi ba đọc tài liệu/source; buổi bốn và năm chạy lab và debug; buổi sáu làm challenge, quiz, phỏng vấn và ôn tập. Dành thêm thời gian nếu chưa giải thích được cơ chế. Video là bổ trợ tùy chọn. Mỗi buổi giữ một câu hỏi, dự đoán, hai giả thuyết, cách phân biệt, log thật và giới hạn. Buổi thứ sáu làm bài lạ, xem trace, phỏng vấn thử và chốt điều cần ôn. Tự giải thích lại sau 1, 3 và 7 ngày, song song với hàng đợi flashcard.
 
 Làm [12 phép kiểm](src/content/curriculum/readiness.json) trong tuần đầu. Chấm 0 khi chưa giải thích được, 1 khi cần gợi ý, 2 khi độc lập có phản ví dụ. Mục tiêu trước T09 là 16/18 nhóm B, không mục 0, C, pointer, memory và Linux C đạt 2. Dưới 10 điểm dành 3–6 tuần bù. Nếu 10–15 hoặc thiếu mục cốt lõi, thêm 1–3 tuần. Nhóm S kiểm chứng riêng khi cross-build và làm phần cứng. Các ngưỡng là gợi ý tự học.
 

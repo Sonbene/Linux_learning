@@ -8,6 +8,10 @@ unzip -q public/labs.zip -d "$tmp/package"
 diff -r labs "$tmp/package/labs"
 cp -R labs/* "$tmp/"
 cd "$tmp/t01"
+cc -std=c11 -Wall -Wextra -Werror intro_io.c -o intro_io
+./intro_io > intro.log
+grep -Fx "at end: 0" intro.log
+grep -Fx "from start: 4, ABCD" intro.log
 make
 ./offset | grep -Fx 'w=4 n=0 data=[]'
 make observe

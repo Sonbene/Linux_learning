@@ -1,32 +1,19 @@
 {
   "id": "t03",
-  "summary": "Thiết kế ring buffer hữu hạn và kiểm tra Make có tạo đúng binary sau khi sửa header.",
+  "summary": "Hiểu cấu trúc dữ liệu hữu hạn, ring buffer và producer/consumer; từ mã C đến ELF, Make và cross-build.",
   "objectives": [
+    "So sánh cấu trúc dữ liệu và chọn dung lượng/chính sách overload",
+    "Giải thích quá trình build, symbol ELF và dependency",
     "Chứng minh bất biến FIFO qua wrap-around",
     "Đối chiếu 1.000 thao tác với mô hình tham chiếu",
     "Phát hiện object cũ khi header thay đổi"
   ],
   "diagram": [
-    [
-      "Producer",
-      "Gọi push với một bản sao giá trị. Khi đầy phải xử lý trạng thái từ chối."
-    ],
-    [
-      "Head",
-      "Ghi ở chỉ số trống kế tiếp rồi mới tiến theo modulo CAP."
-    ],
-    [
-      "Ring buffer",
-      "count phân biệt đầy với rỗng khi hai chỉ số trùng nhau."
-    ],
-    [
-      "Tail",
-      "Lấy giá trị cũ nhất, dịch tail và giảm count khi thành công."
-    ],
-    [
-      "Consumer",
-      "Kiểm tra trạng thái trả về trước khi sử dụng mẫu."
-    ]
+    ["Producer", "Gọi push với một bản sao giá trị. Khi đầy phải xử lý trạng thái từ chối."],
+    ["Head", "Ghi ở chỉ số trống kế tiếp rồi mới tiến theo modulo CAP."],
+    ["Ring buffer", "count phân biệt đầy với rỗng khi hai chỉ số trùng nhau."],
+    ["Tail", "Lấy giá trị cũ nhất, dịch tail và giảm count khi thành công."],
+    ["Consumer", "Kiểm tra trạng thái trả về trước khi sử dụng mẫu."]
   ],
   "interviews": [
     "Vì sao hai chỉ số trùng nhau chưa đủ biết queue rỗng?",
@@ -47,18 +34,10 @@
       "GNU Make · §4.13 Generating Prerequisites Automatically (PDF)",
       "https://www.gnu.org/s/make/manual/make.pdf"
     ],
-    [
-      "GCC · Preprocessor options",
-      "https://gcc.gnu.org/onlinedocs/gcc/Preprocessor-Options.html"
-    ],
-    [
-      "Linux · Circular buffers",
-      "https://docs.kernel.org/core-api/circular-buffers.html"
-    ],
-    [
-      "Linux 6.12 · kfifo.h",
-      "https://github.com/torvalds/linux/blob/v6.12/include/linux/kfifo.h"
-    ]
+    ["GCC · Preprocessor options", "https://gcc.gnu.org/onlinedocs/gcc/Preprocessor-Options.html"],
+    ["Linux · Circular buffers", "https://docs.kernel.org/core-api/circular-buffers.html"],
+    ["Linux 6.12 · kfifo.h", "https://github.com/torvalds/linux/blob/v6.12/include/linux/kfifo.h"],
+    ["GCC · stages and overall options", "https://gcc.gnu.org/onlinedocs/gcc/Overall-Options.html"]
   ],
   "challenge": {
     "id": "t03-l3",
@@ -77,16 +56,9 @@
     "why": "Mask chỉ giữ các bit tương ứng. Với CAP=3, 1 & 2 bằng 0 thay vì 1.",
     "pitfall": "Dùng chung công thức sai trong cả queue và mô hình đối chiếu.",
     "debug": "Giảm về một push trên queue rỗng CAP=3, kiểm tra head ngay sau đó.",
-    "criteria": [
-      "Có phản ví dụ một bước",
-      "Giữ test tái hiện",
-      "Giải thích phạm vi áp dụng"
-    ],
+    "criteria": ["Có phản ví dụ một bước", "Giữ test tái hiện", "Giải thích phạm vi áp dụng"],
     "extra": "Viết phiên bản so sánh rồi reset về 0, đối chiếu ba capacity.",
-    "hints": [
-      "Đổi 2 và 3 sang nhị phân.",
-      "So 1 % 3 với 1 & 2."
-    ],
+    "hints": ["Đổi 2 và 3 sang nhị phân.", "So 1 % 3 với 1 & 2."],
     "solution": "Giữ modulo cho CAP bất kỳ dương, hoặc tăng rồi đặt về 0 nếu bằng CAP. Nếu API chỉ chấp nhận lũy thừa hai, thêm static assertion và ghi rõ ràng buộc."
   },
   "labs": [
@@ -107,15 +79,9 @@
       "why": "Seed cố định cho chuỗi thao tác tái hiện được. Mảng tham chiếu không dùng cùng công thức wrap.",
       "pitfall": "Quên kiểm tra giá trị pop khi thao tác thành công hoặc vô tình tắt assert.",
       "debug": "Đặt breakpoint ở assertion đầu tiên sai, ghi i, head, tail, count và n.",
-      "criteria": [
-        "Giải thích lần push thứ năm",
-        "Qua 1.000 thao tác ở cả hai capacity"
-      ],
+      "criteria": ["Giải thích lần push thứ năm", "Qua 1.000 thao tác ở cả hai capacity"],
       "extra": "Thử CAP=1 và giải thích vì sao count vẫn cần thiết.",
-      "hints": [
-        "Viết riêng trạng thái rỗng và đầy.",
-        "Xác nhận count chỉ thay đổi khi thành công."
-      ],
+      "hints": ["Viết riêng trạng thái rỗng và đầy.", "Xác nhận count chỉ thay đổi khi thành công."],
       "solution": "Push 0 đến 3 làm count=4, head=tail=0. Push 4 trả 0 và không đổi gì. Hai lần pop thành công trả dữ liệu 0 và 1, tail=2, count=2."
     },
     {
@@ -135,15 +101,9 @@
       "why": "Make cần thấy cạnh từ từng object đến header. Compiler tạo .d nhưng Make phải đọc nó.",
       "pitfall": "Dùng space ở đầu recipe hoặc sửa nhầm Makefile chính.",
       "debug": "Đối chiếu timestamp bằng stat và xem make --trace check nếu GNU Make hỗ trợ.",
-      "criteria": [
-        "Lưu dry run có và thiếu include",
-        "Clean và incremental khớp"
-      ],
+      "criteria": ["Lưu dry run có và thiếu include", "Clean và incremental khớp"],
       "extra": "Thử chỉ chạm queue.c và kiểm tra main.o được giữ lại.",
-      "hints": [
-        "Tìm chữ queue.h trong .d.",
-        "Kiểm tra GNU Make đã nạp .d hay chưa."
-      ],
+      "hints": ["Tìm chữ queue.h trong .d.", "Kiểm tra GNU Make đã nạp .d hay chưa."],
       "solution": "Đặt -MMD -MP trong CFLAGS và -include $(obj:.o=.d) sau target mặc định. Sau khi chạm header, hai object phụ thuộc nó phải được cập nhật."
     }
   ],
@@ -153,14 +113,8 @@
       "type": "Dự đoán",
       "topic": "FIFO",
       "prompt": "CAP=4, push A B C D, pop hai lần, push E F. Thứ tự pop hết?",
-      "options": [
-        "E F C D",
-        "C D E F",
-        "A B E F"
-      ],
-      "correct": [
-        1
-      ],
+      "options": ["E F C D", "C D E F", "A B E F"],
+      "correct": [1],
       "explanation": "tail đang ở C. E F C D là thứ tự vật lý, còn A và B đã lấy ra."
     },
     {
@@ -168,15 +122,8 @@
       "type": "Chọn nhiều",
       "topic": "Invariant",
       "prompt": "Với queue có count, khi head bằng tail, những trạng thái nào hợp lệ?",
-      "options": [
-        "count=0",
-        "count=CAP",
-        "count=1 với CAP=4"
-      ],
-      "correct": [
-        0,
-        1
-      ],
+      "options": ["count=0", "count=CAP", "count=1 với CAP=4"],
+      "correct": [0, 1],
       "explanation": "Cùng chỉ số khi chênh 0 hoặc đúng một vòng. Một phần tử trong bốn làm head khác tail."
     },
     {
@@ -184,13 +131,8 @@
       "type": "Đúng / Sai",
       "topic": "Đồng bộ",
       "prompt": "volatile count bảo đảm count++ và count-- không mất cập nhật giữa thread và ISR.",
-      "options": [
-        "Đúng",
-        "Sai"
-      ],
-      "correct": [
-        1
-      ],
+      "options": ["Đúng", "Sai"],
+      "correct": [1],
       "explanation": "volatile không biến chuỗi đọc sửa ghi thành thao tác nguyên tử và không cung cấp giao thức đồng bộ."
     },
     {
@@ -198,14 +140,8 @@
       "type": "Đọc code",
       "topic": "Wrap",
       "prompt": "CAP=3, head=0. (head+1) & (CAP-1) bằng gì?",
-      "options": [
-        "0",
-        "1",
-        "2"
-      ],
-      "correct": [
-        0
-      ],
+      "options": ["0", "1", "2"],
+      "correct": [0],
       "explanation": "1 AND 2 bằng 0. Giá trị đúng theo modulo là 1, còn 2 là mask."
     },
     {
@@ -213,14 +149,8 @@
       "type": "Debug",
       "topic": "Build",
       "prompt": "Có main.d chứa queue.h nhưng touch header không build lại. Cần kiểm tra gì trước?",
-      "options": [
-        "Tốc độ CPU",
-        "Make có include .d và header có mới hơn .o không",
-        "Chỉ chỉnh LDFLAGS"
-      ],
-      "correct": [
-        1
-      ],
+      "options": ["Tốc độ CPU", "Make có include .d và header có mới hơn .o không", "Chỉ chỉnh LDFLAGS"],
+      "correct": [1],
       "explanation": "Dependency và thời gian quyết định cập nhật. Link flags không bổ sung cạnh object tới header."
     },
     {
@@ -233,9 +163,7 @@
         "Tăng head dù từ chối",
         "Trả lỗi push và đếm mẫu bị từ chối ngoài queue"
       ],
-      "correct": [
-        2
-      ],
+      "correct": [2],
       "explanation": "Báo từ chối giữ FIFO cũ và cho phép đo mất mẫu. Ghi đè hoặc dịch head phá hợp đồng."
     },
     {
@@ -248,9 +176,7 @@
         "Linker luôn so mọi định nghĩa struct",
         "Header không ảnh hưởng object"
       ],
-      "correct": [
-        0
-      ],
+      "correct": [0],
       "explanation": "Layout do mỗi translation unit biên dịch. Linker thường ghép theo symbol mà không đối chiếu toàn bộ kiểu."
     },
     {
@@ -258,14 +184,8 @@
       "type": "Dự đoán",
       "topic": "FIFO",
       "prompt": "Producer đều 2.000 mẫu/giây, consumer dừng 5 ms, queue ban đầu rỗng. Xấp xỉ bao nhiêu mẫu đến?",
-      "options": [
-        "1",
-        "10",
-        "100"
-      ],
-      "correct": [
-        1
-      ],
+      "options": ["1", "10", "100"],
+      "correct": [1],
       "explanation": "2000 nhân 0,005 bằng 10. Đây là tải lý tưởng, cần dự phòng burst và jitter."
     },
     {
@@ -278,9 +198,7 @@
         "Tắt assert",
         "Dùng mảng tham chiếu dịch trái và so từng thao tác"
       ],
-      "correct": [
-        2
-      ],
+      "correct": [2],
       "explanation": "Mô hình khác giảm nguy cơ lỗi chung. Chạy lại không thay oracle và bỏ assert mất khả năng phát hiện."
     },
     {
@@ -291,6 +209,76 @@
       "options": [],
       "correct": [],
       "explanation": "Đạt nếu giữ build cũ, sửa hoặc chạm header, xác minh hai object được dựng lại, chạy cùng fixture rồi đối chiếu clean build. Chỉ build sạch chưa kiểm tra dependency."
+    },
+    {
+      "id": "t03-q11",
+      "type": "Chọn một",
+      "topic": "Data structure",
+      "prompt": "Chọn mảng vòng thay vì dịch mảng mỗi pop đem lại lợi ích gì?",
+      "options": [
+        "Thao tác chỉ số O(1) với capacity cố định",
+        "Cam kết độ trễ tuyệt đối không đổi",
+        "Không bao giờ đầy"
+      ],
+      "correct": [0],
+      "explanation": "Không dịch toàn bộ mảng; cache/scheduling vẫn gây biến động và dung lượng hữu hạn."
+    },
+    {
+      "id": "t03-q12",
+      "type": "Chọn một",
+      "topic": "Backpressure",
+      "prompt": "Producer 50/s, consumer 40/s lâu dài. Tăng queue giải quyết thế nào?",
+      "options": [
+        "Tự tăng tốc consumer",
+        "Chỉ hoãn đầy nếu không đổi tốc độ/chính sách",
+        "Không bao giờ đầy nữa"
+      ],
+      "correct": [1],
+      "explanation": "Backlog tăng trung bình 10/s. Cần flow control, xử lý nhanh hơn hoặc drop có thống kê."
+    },
+    {
+      "id": "t03-q13",
+      "type": "Chọn một",
+      "topic": "Ring buffer",
+      "prompt": "N=4, head=tail=1, count=4. Trạng thái?",
+      "options": ["Rỗng", "Có đúng một phần tử", "Đầy"],
+      "correct": [2],
+      "explanation": "count phân biệt full và empty trong mô hình này. Chỉ nhìn head/tail chưa đủ."
+    },
+    {
+      "id": "t03-q14",
+      "type": "Chọn một",
+      "topic": "Synchronization",
+      "prompt": "Producer cập nhật head trước ghi dữ liệu, consumer thấy head mới. Điều gì có thể sai?",
+      "options": ["Đọc slot cũ hoặc data race", "head tự chờ RAM", "volatile tự sửa thứ tự"],
+      "correct": [0],
+      "explanation": "SPSC cần đúng cơ chế publish/acquire hoặc lock; thiết kế một luồng không đủ."
+    },
+    {
+      "id": "t03-q15",
+      "type": "Chọn một",
+      "topic": "Toolchain",
+      "prompt": "nm main.o báo U push, queue.o báo T push. Ý nghĩa thường gặp?",
+      "options": [
+        "T là header lỗi",
+        "main cần symbol được định nghĩa ở queue.o",
+        "Compiler đã chạy push"
+      ],
+      "correct": [1],
+      "explanation": "U undefined, T text symbol. Linker cần định nghĩa phù hợp."
+    },
+    {
+      "id": "t03-q16",
+      "type": "Chọn một",
+      "topic": "Cross build",
+      "prompt": "ELF AArch64 không chạy trực tiếp trên Linux x86_64. Việc đầu tiên?",
+      "options": [
+        "chmod 777",
+        "Đổi tên đuôi file",
+        "Kiểm tra file/readelf machine, interpreter và target"
+      ],
+      "correct": [2],
+      "explanation": "Permission không đổi ISA/ABI. Cần target hoặc môi trường tương thích."
     }
   ],
   "cards": [
@@ -353,6 +341,42 @@
       "topic": "Kiểm thử",
       "front": "Tại sao giữ seed cố định trong test hồi quy?",
       "back": "Để tái hiện cùng chuỗi thao tác, ghi lại bước sai đầu tiên."
+    },
+    {
+      "id": "t03-c11",
+      "topic": "Data structure",
+      "front": "O(1) có nghĩa là gì?",
+      "back": "Số phép thao tác bị chặn theo kích thước input; không phải cam kết nanosecond."
+    },
+    {
+      "id": "t03-c12",
+      "topic": "Backpressure",
+      "front": "Backpressure là gì?",
+      "back": "Cơ chế điều chỉnh tốc độ phát dựa trên khả năng phía nhận, khi nguồn hỗ trợ."
+    },
+    {
+      "id": "t03-c13",
+      "topic": "Ring buffer",
+      "front": "Invariant của ring có count?",
+      "back": "0<=count<=N và head=(tail+count)%N; logical order bắt đầu tail."
+    },
+    {
+      "id": "t03-c14",
+      "topic": "Synchronization",
+      "front": "Vì sao condition variable cần kiểm tra predicate bằng vòng lặp?",
+      "back": "Wakeup không đảm bảo predicate còn đúng; phải kiểm tra dưới lock."
+    },
+    {
+      "id": "t03-c15",
+      "topic": "Toolchain",
+      "front": "Các bước build là gì?",
+      "back": "Preprocess -> compile -> assemble -> link; object khác executable."
+    },
+    {
+      "id": "t03-c16",
+      "topic": "Cross build",
+      "front": "Sysroot dùng làm gì?",
+      "back": "Cung cấp headers và libraries của target cho toolchain, tránh link nhầm host."
     }
   ]
 }

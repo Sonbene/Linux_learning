@@ -1,18 +1,15 @@
 [
   {
     "id": "t01",
-    "title": "Dấu vết đầu tiên",
+    "title": "Linux nền tảng và file I/O",
     "phase": 0,
     "requires": [],
     "prereq": "C nhập môn, shell",
-    "objective": "Giải thích file offset trước khi chạm driver. Tách lỗi logic và lỗi môi trường.",
+    "objective": "Hiểu hệ Linux từ phần cứng đến shell và chương trình C; làm việc với filesystem, process, quyền và file I/O.",
     "videos": [
       {
         "video": 10,
-        "times": [
-          "36:58",
-          "45:57"
-        ]
+        "times": ["36:58", "45:57"]
       }
     ],
     "source": "fs/read_write.c",
@@ -30,24 +27,27 @@
     "question": "Khi nào read trả 0 dù chưa ở cuối file?",
     "outcome": "D01 trước/sau và điểm đầu vào. Giải thích 3 giá trị offset và hai loại lỗi",
     "hours": 12,
-    "level": "Cơ bản"
+    "level": "Cơ bản",
+    "knowledge": [
+      "Linux kernel, distribution và Embedded Linux stack",
+      "Môi trường host/target; shell, command và exit status",
+      "Cây thư mục, path, mount, file type và link",
+      "Quyền rwx, owner/group, umask và root",
+      "Process, stdin/stdout/stderr, pipe và redirect",
+      "Đọc man-page; file descriptor, offset, EOF và errno"
+    ]
   },
   {
     "id": "t02",
     "title": "C nâng cao và lifetime",
     "phase": 0,
-    "requires": [
-      "t01"
-    ],
+    "requires": ["t01"],
     "prereq": "Điểm yếu C đã phân loại",
     "objective": "Xử lý packet có độ dài rõ, tránh lỗi trên đường dữ liệu.",
     "videos": [
       {
         "video": 10,
-        "times": [
-          "11:17",
-          "13:08"
-        ]
+        "times": ["11:17", "13:08"]
       }
     ],
     "source": "include/linux/overflow.h",
@@ -65,15 +65,21 @@
     "question": "Vì sao phải kiểm tra n ≥ 2 trước khi tính n − 2 cho payload?",
     "outcome": "packet.c và tests. 6/6 gồm 0, thiếu header, giới hạn, quá dài, byte 0, endian",
     "hours": 12,
-    "level": "Cơ bản"
+    "level": "Cơ bản",
+    "knowledge": [
+      "Biểu diễn bit/byte, signed/unsigned, integer promotion và kiểu kích thước",
+      "Mảng, pointer arithmetic, sizeof và điều kiện biên",
+      "Scope, storage duration, lifetime và ownership",
+      "malloc/calloc/realloc/free, alias, const và volatile",
+      "String vs buffer binary; memcpy/memmove",
+      "Struct alignment/padding, endian và phân tích packet"
+    ]
   },
   {
     "id": "t03",
     "title": "Hàng đợi và build",
     "phase": 0,
-    "requires": [
-      "t02"
-    ],
+    "requires": ["t02"],
     "prereq": "C, function pointer, Git cơ bản",
     "objective": "Duy trì dữ liệu có giới hạn, để thay đổi header kích hoạt build đúng.",
     "videos": [],
@@ -92,25 +98,27 @@
     "question": "Sức chứa thật là N hay N trừ một theo invariant của bạn?",
     "outcome": "Repo và build log. 1.000 thao tác khớp, clean build và incremental cùng kết quả",
     "hours": 12,
-    "level": "Cơ bản"
+    "level": "Cơ bản",
+    "knowledge": [
+      "Array/list/stack/queue; complexity và chi phí RAM",
+      "Producer/consumer, backpressure, backlog và drop policy",
+      "Ring buffer, head/tail/count, full/empty và invariant",
+      "SPSC, data race, mutex và giới hạn mô hình tuần tự",
+      "Preprocessing/compile/assemble/link, ELF và symbol",
+      "GNU Make, dependency graph, incremental build và cross-toolchain"
+    ]
   },
   {
     "id": "t04",
     "title": "CPU, MMU và tín hiệu",
     "phase": 0,
-    "requires": [
-      "t02",
-      "t03"
-    ],
+    "requires": ["t02", "t03"],
     "prereq": "Nhị phân, mask, ELF nhập môn",
     "objective": "Phân biệt CPU address, bus address, pad và mức điện. Chuẩn bị lab an toàn.",
     "videos": [
       {
         "video": 0,
-        "times": [
-          "1:15:25",
-          "1:29:48"
-        ]
+        "times": ["1:15:25", "1:29:48"]
       }
     ],
     "source": "arch/arm/mm/ioremap.c",
@@ -128,29 +136,28 @@
     "question": "Vì sao thanh ghi SET không dùng read-modify-write tùy tiện?",
     "outcome": "Sơ đồ bộ nhớ, bảng điện và 3 test mask. Phải đạt nhóm bắt buộc mới sang phần kernel",
     "hours": 12,
-    "level": "Cơ bản"
+    "level": "Cơ bản",
+    "knowledge": [
+      "MCU/MPU/SoC, ISA, ABI và mô hình thực thi CPU",
+      "Register, cache, DRAM, flash và bus",
+      "VA/PA, page table, TLB, page fault, quyền và ASLR",
+      "ELF section, segment và VMA",
+      "MMIO, offset, bit mask, RO/RW/W1C và accessor",
+      "DMA/IOMMU, ownership và coherency",
+      "GPIO, pinmux, mức điện, active-low và schematic"
+    ]
   },
   {
     "id": "t05",
     "title": "GDB và dấu vết bộ nhớ",
     "phase": 1,
-    "requires": [
-      "t02",
-      "t03"
-    ],
+    "requires": ["t02", "t03"],
     "prereq": "Debug symbols, lifetime",
     "objective": "Phân biệt nguyên nhân, nơi báo lỗi và nơi cấp phát.",
     "videos": [
       {
         "video": 10,
-        "times": [
-          "0:02",
-          "2:54",
-          "8:30",
-          "19:21",
-          "28:03",
-          "31:48"
-        ]
+        "times": ["0:02", "2:54", "8:30", "19:21", "28:03", "31:48"]
       }
     ],
     "source": "fs/coredump.c",
@@ -168,27 +175,28 @@
     "question": "Khi nào -g còn hữu ích với Valgrind?",
     "outcome": "Nhật ký 2 lỗi khác loại, có dòng cấp phát, test fail rồi pass. Không còn definitely lost do lab",
     "hours": 12,
-    "level": "Trung cấp"
+    "level": "Trung cấp",
+    "knowledge": [
+      "Phân loại lỗi compile/link/load/logic/runtime/timing",
+      "Build tái hiện, DWARF, symbol, optimization và source mapping",
+      "Breakpoint, stepping, frame, backtrace, watchpoint và memory",
+      "Signals, crash, core dump và chính sách bảo mật",
+      "ASan/UBSan, Memcheck và lifetime/cleanup",
+      "strace, log, fd/RSS và giới hạn phép đo",
+      "RCA, regression test, host/target và gdbserver"
+    ]
   },
   {
     "id": "t06",
     "title": "Syscall và VFS",
     "phase": 1,
-    "requires": [
-      "t01",
-      "t05"
-    ],
+    "requires": ["t01", "t05"],
     "prereq": "fd, process, lỗi POSIX",
     "objective": "Lần dữ liệu từ ứng dụng đến file_operations, nền tảng P1 và P2.",
     "videos": [
       {
         "video": 10,
-        "times": [
-          "44:46",
-          "45:57",
-          "50:29",
-          "54:19"
-        ]
+        "times": ["44:46", "45:57", "50:29", "54:19"]
       }
     ],
     "source": "fs/open.c fs/read_write.c fs/file.c",
@@ -206,16 +214,22 @@
     "question": "Vì sao hai fd số khác nhau vẫn chia sẻ vị trí?",
     "outcome": "Bảng 4 dự đoán đúng cho open, dup, pread và pipe. Nộp test short read",
     "hours": 12,
-    "level": "Trung cấp"
+    "level": "Trung cấp",
+    "knowledge": [
+      "Syscall ABI, libc wrapper, user/kernel mode và scheduling",
+      "Process/thread, fork/exec, chia sẻ fd và close-on-exec",
+      "VFS: superblock, mount, dentry, inode và struct file",
+      "open flags, access modes, close, dup, lseek và pread",
+      "Short I/O, errno, EINTR, EAGAIN và EOF",
+      "stdio, page cache, fflush, fsync và durability",
+      "Pipe/socket/IPC, signal, blocking, poll/select/epoll"
+    ]
   },
   {
     "id": "t07",
     "title": "P1 • trình thu dữ liệu",
     "phase": 1,
-    "requires": [
-      "t03",
-      "t06"
-    ],
+    "requires": ["t03", "t06"],
     "prereq": "Parser, ring, POSIX",
     "objective": "Biến dữ liệu truyền từng mảnh thành bản ghi có thể kiểm toán.",
     "videos": [],
@@ -234,25 +248,27 @@
     "question": "Timeout toàn phiên khác timeout từ byte cuối thế nào?",
     "outcome": "CLI, đặc tả, 100 frame không mất, phân biệt EOF sạch và dở dang",
     "hours": 12,
-    "level": "Trung cấp"
+    "level": "Trung cấp",
+    "knowledge": [
+      "Frame format, length field, checksum và giới hạn dữ liệu",
+      "State machine parser, partial header/payload và resync policy",
+      "poll, POLLHUP, EOF, deadline monotonic và timeout",
+      "Producer/consumer, queue fullness và sequence number",
+      "UART/TTY, termios raw mode và pseudo-terminal",
+      "Test chia mảnh, fuzz input, malformed frame và logging"
+    ]
   },
   {
     "id": "t08",
     "title": "P1 • phát hành và cross-build",
     "phase": 1,
-    "requires": [
-      "t04",
-      "t07"
-    ],
+    "requires": ["t04", "t07"],
     "prereq": "ELF, Make, sysroot cơ bản",
     "objective": "Phân biệt lỗi kiến trúc với lỗi thiếu loader, bàn giao bộ test.",
     "videos": [
       {
         "video": 0,
-        "times": [
-          "24:15",
-          "28:04"
-        ]
+        "times": ["24:15", "28:04"]
       }
     ],
     "source": "fs/binfmt_elf.c",
@@ -270,26 +286,27 @@
     "question": "Vì sao cùng là ARM vẫn có thể không chạy được?",
     "outcome": "Tag P1, báo cáo 10.000 frame và hai ELF có kiến trúc đúng. Đánh dấu target-run chờ T09",
     "hours": 12,
-    "level": "Trung cấp"
+    "level": "Trung cấp",
+    "knowledge": [
+      "Target ABI, triplet, sysroot, dynamic loader và library",
+      "Cross compiler, link flags, static/dynamic và package dependencies",
+      "ELF e_machine, interpreter, symbol/version và readelf",
+      "QEMU user/system mode và giới hạn mô phỏng",
+      "Build reproducibility, test matrix, checksum và README",
+      "Đóng gói P1, kiểm tra error path và smoke test trên target"
+    ]
   },
   {
     "id": "t09",
     "title": "Kernel có thể tái tạo",
     "phase": 2,
-    "requires": [
-      "t04",
-      "t08"
-    ],
+    "requires": ["t04", "t08"],
     "prereq": "Linux CLI, version, cross compiler",
     "objective": "Khởi động guest riêng, giữ lại build tree cho module.",
     "videos": [
       {
         "video": 0,
-        "times": [
-          "2:33",
-          "7:33",
-          "11:22"
-        ]
+        "times": ["2:33", "7:33", "11:22"]
       }
     ],
     "source": "init/main.c kernel/module/main.c",
@@ -307,25 +324,27 @@
     "question": "modules_prepare thiếu gì nếu bật MODVERSIONS?",
     "outcome": "3 lần boot đến shell, P1 chạy guest, xác định KDIR, compiler và .config. Nếu build lâu chèn tuần đệm",
     "hours": 12,
-    "level": "Trung cấp"
+    "level": "Trung cấp",
+    "knowledge": [
+      "Kernel source, Kbuild, .config và target architecture",
+      "Image vmlinux/Image/bzImage, DTB và modules",
+      "Boot guest, command line, rootfs/initramfs và serial console",
+      "Module vermagic, exported symbols và build tree",
+      "Host vs guest toolchain, snapshot và tái tạo build",
+      "Kernel log, kiểm tra kernel release và lưu artifact"
+    ]
   },
   {
     "id": "t10",
     "title": "Vòng đời module",
     "phase": 2,
-    "requires": [
-      "t09"
-    ],
+    "requires": ["t09"],
     "prereq": "Kbuild, MMIO lý thuyết",
     "objective": "Theo dõi init, lỗi giữa chừng và dọn dẹp có thứ tự.",
     "videos": [
       {
         "video": 0,
-        "times": [
-          "11:22",
-          "1:39:53",
-          "1:53:33"
-        ]
+        "times": ["11:22", "1:39:53", "1:53:33"]
       }
     ],
     "source": "include/linux/module.h kernel/module/main.c",
@@ -343,27 +362,27 @@
     "question": "Ai chịu trách nhiệm dọn dẹp nếu init trả lỗi?",
     "outcome": "Log 10 vòng sạch và 2 nhánh init fault có thể chạy lại, không có WARN mới",
     "hours": 12,
-    "level": "Trung cấp"
+    "level": "Trung cấp",
+    "knowledge": [
+      "Kernel address space, context và giới hạn libc",
+      "Module init/exit, metadata, license và symbol export",
+      "Resource acquisition, reverse-order unwind",
+      "kmalloc/kzalloc/kfree, GFP flags và allocation context",
+      "insmod/modprobe/rmmod, dependency và refcount",
+      "pr_* log, dmesg, fault injection và lifecycle test"
+    ]
   },
   {
     "id": "t11",
     "title": "Device number và cdev",
     "phase": 2,
-    "requires": [
-      "t06",
-      "t10"
-    ],
+    "requires": ["t06", "t10"],
     "prereq": "Callback, struct file, lỗi init",
     "objective": "Đăng ký cdev rồi truy cập được từ client, hiểu đường publish.",
     "videos": [
       {
         "video": 1,
-        "times": [
-          "8:18",
-          "12:31",
-          "22:39",
-          "38:13"
-        ]
+        "times": ["8:18", "12:31", "22:39", "38:13"]
       }
     ],
     "source": "fs/char_dev.c drivers/base/class.c",
@@ -381,26 +400,27 @@
     "question": "Nếu không có devtmpfs/udev thì kiểm tra số thiết bị ở đâu?",
     "outcome": "Bản đồ dev_t, sysfs, node và 2 đường lỗi. Client mở/đóng đúng 10 lần",
     "hours": 12,
-    "level": "Trung cấp"
+    "level": "Trung cấp",
+    "knowledge": [
+      "Major/minor, dev_t, alloc_chrdev_region và cdev",
+      "file_operations, THIS_MODULE, open/release và private_data",
+      "cdev_init/add/del, class/device và uevent",
+      "devtmpfs/udev, /dev node và quyền truy cập",
+      "Device publish ordering và lỗi đăng ký từng bước",
+      "User client open/close và kiểm tra lifetime"
+    ]
   },
   {
     "id": "t12",
     "title": "Đọc ghi có hợp đồng",
     "phase": 2,
-    "requires": [
-      "t11"
-    ],
+    "requires": ["t11"],
     "prereq": "user pointer, bộ đệm, length",
     "objective": "Định nghĩa thiết bị RAM kiểu file hữu hạn, tránh đọc vô tận.",
     "videos": [
       {
         "video": 1,
-        "times": [
-          "1:01:59",
-          "1:13:33",
-          "1:36:52",
-          "1:39:23"
-        ]
+        "times": ["1:01:59", "1:13:33", "1:36:52", "1:39:23"]
       }
     ],
     "source": "fs/read_write.c include/linux/uaccess.h",
@@ -418,24 +438,27 @@
     "question": "Nếu write lỗi giữa chừng, trạng thái cũ có còn đúng?",
     "outcome": "Nộp test biên, đọc 4 byte bằng 4 lần đọc 1 và lần thứ 5 EOF. Không công bố dữ liệu chưa khởi tạo",
     "hours": 12,
-    "level": "Trung cấp"
+    "level": "Trung cấp",
+    "knowledge": [
+      "User/kernel pointer, copy_to_user/copy_from_user và return semantics",
+      "loff_t, count, capacity và file position",
+      "read/write hợp đồng, short I/O, EOF và errno",
+      "RAM device, seek policy và per-open state",
+      "User memory fault, validation và boundary",
+      "Test empty/full/partial, offset, repeated read và cleanup"
+    ]
   },
   {
     "id": "t13",
     "title": "Điều khiển và ABI",
     "phase": 2,
-    "requires": [
-      "t12"
-    ],
+    "requires": ["t12"],
     "prereq": "Kích cỡ kiểu dữ liệu và alignment",
     "objective": "Tách data path và control path khi thật sự cần.",
     "videos": [
       {
         "video": 1,
-        "times": [
-          "1:47:09",
-          "1:55:43"
-        ]
+        "times": ["1:47:09", "1:55:43"]
       }
     ],
     "source": "fs/ioctl.c include/uapi/asm-generic/ioctl.h",
@@ -453,16 +476,21 @@
     "question": "Khi nào cần compat_ioctl và khi nào tránh ioctl?",
     "outcome": "Header dùng chung, 3 test đúng/sai/biên và ghi rõ ABI 32/64 nào đã chạy thật",
     "hours": 12,
-    "level": "Trung cấp"
+    "level": "Trung cấp",
+    "knowledge": [
+      "Data path/control path, UAPI và ABI stability",
+      "ioctl command encoding, direction/size và compat",
+      "Validation, copy user và error return",
+      "Thiết kế cấu trúc versioned, fixed-width types và padding",
+      "So sánh ioctl, sysfs, netlink và file read/write",
+      "Test lệnh không hỗ trợ, size/version sai và permission"
+    ]
   },
   {
     "id": "t14",
     "title": "Cạnh tranh và chờ",
     "phase": 2,
-    "requires": [
-      "t03",
-      "t12"
-    ],
+    "requires": ["t03", "t12"],
     "prereq": "Luồng, invariant, lifetime",
     "objective": "Đặt policy khi nhiều reader, writer dùng cùng buffer.",
     "videos": [],
@@ -481,16 +509,21 @@
     "question": "Vì sao EAGAIN khác EOF?",
     "outcome": "Trace hai lịch, 100 record khớp chính sách, kết thúc khi không còn producer",
     "hours": 12,
-    "level": "Trung cấp"
+    "level": "Trung cấp",
+    "knowledge": [
+      "Process context/atomic context, sleep và preemption",
+      "Mutex, spinlock, atomic/refcount và memory ordering",
+      "Producer/consumer, wait queue, predicate và wakeup",
+      "O_NONBLOCK, poll, readiness và lost wakeup",
+      "Lock ordering, deadlock, race và buffer ownership",
+      "Parallel client tests, kselftest/lockdep và shutdown"
+    ]
   },
   {
     "id": "t15",
     "title": "P2 • gỡ an toàn",
     "phase": 2,
-    "requires": [
-      "t13",
-      "t14"
-    ],
+    "requires": ["t13", "t14"],
     "prereq": "Reference, waitqueue, policy reader",
     "objective": "Thiết kế dừng đúng khi còn fd mở và công việc còn chạy.",
     "videos": [],
@@ -509,15 +542,21 @@
     "question": "devm có đủ để bảo vệ object sau unbind không?",
     "outcome": "Sơ đồ ref, test held-fd và 100 lượt mở/đóng đồng thời không treo",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "Module refcount, open fd và object lifetime",
+      "Publish/unpublish, prevent new open và teardown",
+      "Wake blocked readers/writers, terminal state và error",
+      "cancel_work_sync, timer/IRQ shutdown và thứ tự cleanup",
+      "Reference counting, concurrent remove và UAF prevention",
+      "Test open/close/rmmod, inflight work và unload policy"
+    ]
   },
   {
     "id": "t16",
     "title": "P2 • kiểm thử và tái lập",
     "phase": 2,
-    "requires": [
-      "t15"
-    ],
+    "requires": ["t15"],
     "prereq": "P2 và script runner",
     "objective": "Giữ bản có thể review, truy nguyên lỗi từ binary tới commit.",
     "videos": [],
@@ -536,27 +575,27 @@
     "question": "Cách nào biết test đã đi qua đường lỗi?",
     "outcome": "P2 100 vòng, đủ ma trận và một RCA có test đỏ/xanh. Sửa hết WARN liên quan",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "Kernel logs, userspace client và test oracle",
+      "Boundary/failure/concurrency tests và deterministic fixtures",
+      "KUnit, kselftest, sanitizers và giới hạn test",
+      "Versioned kernel/config/modules, reproducible build",
+      "Regression report, ABI documentation và code review",
+      "Nghiệm thu P2, review cleanup và teardown"
+    ]
   },
   {
     "id": "t17",
     "title": "GPIO qua hai thế hệ API",
     "phase": 3,
-    "requires": [
-      "t04",
-      "t10"
-    ],
+    "requires": ["t04", "t10"],
     "prereq": "Pad, bit, line ownership",
     "objective": "Dịch đường legacy thành yêu cầu descriptor và chardev.",
     "videos": [
       {
         "video": 2,
-        "times": [
-          "3:13",
-          "7:58",
-          "15:44",
-          "27:38"
-        ]
+        "times": ["3:13", "7:58", "15:44", "27:38"]
       }
     ],
     "source": "drivers/gpio/gpiolib.c drivers/gpio/gpio-sim.c",
@@ -574,27 +613,27 @@
     "question": "Vì sao export sysfs vắng mặt trên một số bản build?",
     "outcome": "Ảnh gpioinfo trước/sau, tìm đúng line cả hai lần, phân biệt 3 hệ đánh số",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "GPIO line/chip, controller và numbering",
+      "Legacy integer GPIO/sysfs ABI và hạn chế",
+      "Descriptor consumer API, gpiod_get/set/direction",
+      "Active-low, raw vs logical, pull và open-drain",
+      "GPIO character device v2, line request và ownership",
+      "Virtual GPIO/simulator, schematic và safe board test"
+    ]
   },
   {
     "id": "t18",
     "title": "libgpiod và event",
     "phase": 3,
-    "requires": [
-      "t17"
-    ],
+    "requires": ["t17"],
     "prereq": "fd, poll, debounce",
     "objective": "Thu cạnh có timestamp và quản lý lease của line.",
     "videos": [
       {
         "video": 2,
-        "times": [
-          "11:02",
-          "43:09",
-          "53:03",
-          "56:20",
-          "1:02:42"
-        ]
+        "times": ["11:02", "43:09", "53:03", "56:20", "1:02:42"]
       }
     ],
     "source": "drivers/gpio/gpiolib-cdev.c include/uapi/linux/gpio.h",
@@ -612,28 +651,27 @@
     "question": "Sự kiện logical rising với active-low là cạnh vật lý nào?",
     "outcome": "20 cạnh khớp, 1 ca bận và xin lại sau khi release, log version của libgpiod",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "libgpiod CLI/library version và chip/offset",
+      "Request lifetime, direction, values và configuration",
+      "Rising/falling edge, timestamp clock và event buffer",
+      "Debounce, overflow/sequence, poll và shutdown",
+      "Line contention, permission và active-low",
+      "Trace event synthetic vs physical, measurement and validation"
+    ]
   },
   {
     "id": "t19",
     "title": "sysfs có giới hạn",
     "phase": 3,
-    "requires": [
-      "t11",
-      "t18"
-    ],
+    "requires": ["t11", "t18"],
     "prereq": "Kernel object và parse chuỗi",
     "objective": "Công bố một giá trị cấu hình có kiểm soát, không dùng thay luồng dữ liệu.",
     "videos": [
       {
         "video": 3,
-        "times": [
-          "4:16",
-          "13:51",
-          "18:47",
-          "27:57",
-          "38:19"
-        ]
+        "times": ["4:16", "13:51", "18:47", "27:57", "38:19"]
       }
     ],
     "source": "samples/kobject/kobject-example.c fs/sysfs/file.c",
@@ -651,27 +689,27 @@
     "question": "Vì sao không gửi binary stream qua attribute text?",
     "outcome": "ABI một giá trị mỗi file, 7 input có kết quả đoán trước, lỗi không làm đổi state",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "Device model, kobject, sysfs và lifetime",
+      "Attribute show/store, sysfs_emit, PAGE_SIZE và text value",
+      "Units, parse/validation, permission và error return",
+      "Read/write synchronization và race khi remove",
+      "So sánh sysfs, ioctl, chardev, debugfs và configfs",
+      "Document ABI, test input invalid/valid và concurrent access"
+    ]
   },
   {
     "id": "t20",
     "title": "P3 • bàn thử GPIO",
     "phase": 3,
-    "requires": [
-      "t18",
-      "t19"
-    ],
+    "requires": ["t18", "t19"],
     "prereq": "Parser, line events, app",
     "objective": "Định lượng nhiễu và dội phím trên trace tái tạo được.",
     "videos": [
       {
         "video": 3,
-        "times": [
-          "52:00",
-          "53:48",
-          "1:25:08",
-          "1:58:08"
-        ]
+        "times": ["52:00", "53:48", "1:25:08", "1:58:08"]
       }
     ],
     "source": "drivers/input/keyboard/gpio_keys.c drivers/leds/leds-gpio.c",
@@ -689,28 +727,27 @@
     "question": "Khi nào chuyển sang input subsystem?",
     "outcome": "100 cụm khớp oracle, 20 cạnh live và 2 trace lỗi. Ghi pending HW nếu thiếu board",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "Schematic, signal levels, input bias và safe wiring",
+      "Mechanical bounce, noise, edge and timestamp",
+      "Debounce state machine, monotonic time và filtering",
+      "Trace fixture, event loss và false positive/negative",
+      "GPIO event loop và resource cleanup",
+      "Nghiệm thu P3 với trace và giới hạn đo"
+    ]
   },
   {
     "id": "t21",
     "title": "Từ schematic tới Device Tree",
     "phase": 4,
-    "requires": [
-      "t17",
-      "t20"
-    ],
+    "requires": ["t17", "t20"],
     "prereq": "Bus, memory map, đọc source",
     "objective": "Mô tả tài nguyên và topology mà driver có thể dùng lại.",
     "videos": [
       {
         "video": 4,
-        "times": [
-          "0:54",
-          "9:31",
-          "18:24",
-          "33:21",
-          "39:12"
-        ]
+        "times": ["0:54", "9:31", "18:24", "33:21", "39:12"]
       }
     ],
     "source": "arch/arm/boot/dts/ti/omap/am335x-bone-common.dtsi drivers/of/base.c",
@@ -728,24 +765,27 @@
     "question": "reg của I²C child khác reg của controller thế nào?",
     "outcome": "Bản đồ 5 thuộc tính có nguồn và bằng chứng từ DTB. Giải đúng address-cells theo parent",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "SoC/board hierarchy, bus, address cells và size cells",
+      "DTS/DTSI, phandle, label, compatible và status",
+      "reg/ranges, interrupt-parent/interrupts, clock/reset",
+      "GPIO specifier, regulator, pinctrl và aliases",
+      "Compile DTB, decompile và firmware handoff",
+      "Derive resource từ schematic/TRM; không đoán pin"
+    ]
   },
   {
     "id": "t22",
     "title": "Binding và cây live",
     "phase": 4,
-    "requires": [
-      "t21"
-    ],
+    "requires": ["t21"],
     "prereq": "DT structure, build và deploy",
     "objective": "Loại cấu hình sai trước khi debug code bằng schema và marker.",
     "videos": [
       {
         "video": 4,
-        "times": [
-          "33:21",
-          "58:29"
-        ]
+        "times": ["33:21", "58:29"]
       }
     ],
     "source": "scripts/Makefile.lib drivers/of/fdt.c",
@@ -763,29 +803,27 @@
     "question": "Bootloader có thể sửa property nào trước handoff?",
     "outcome": "Có bằng chứng positive và negative schema, marker trong file và live. Phân biệt cảnh báo nền với cảnh báo mới",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "YAML binding schema, compatible và required properties",
+      "dtc, dt_binding_check/dtbs_check và lỗi validation",
+      "Live tree /sys/firmware/devicetree/base và endian cells",
+      "Overlay, phandle fixup và giới hạn runtime",
+      "So sánh source DTS, DTB deployed và live tree",
+      "Trace marker, wrong DTB diagnosis và binding review"
+    ]
   },
   {
     "id": "t23",
     "title": "Platform driver",
     "phase": 4,
-    "requires": [
-      "t10",
-      "t15",
-      "t22"
-    ],
+    "requires": ["t10", "t15", "t22"],
     "prereq": "Device model và resource ownership",
     "objective": "Theo dõi thiết bị từ firmware node tới driver bound.",
     "videos": [
       {
         "video": 4,
-        "times": [
-          "52:44",
-          "56:17",
-          "58:29",
-          "1:03:36",
-          "1:08:00"
-        ]
+        "times": ["52:44", "56:17", "58:29", "1:03:36", "1:08:00"]
       }
     ],
     "source": "drivers/base/platform.c drivers/base/dd.c drivers/of/platform.c",
@@ -803,27 +841,27 @@
     "question": "Khi nào EPROBE_DEFER phù hợp, khi nào lỗi là vĩnh viễn?",
     "outcome": "2 instance độc lập, probe thành công và 2 lỗi khác nguyên nhân được chứng minh",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "Linux device model, bus/device/driver và matching",
+      "platform_device, platform_driver, of_match_table",
+      "probe/remove, deferred probe và dependency provider",
+      "devm_* lifetime, platform_get_resource và MMIO",
+      "Clocks/regulators/reset/pinctrl, PM và error unwind",
+      "Sysfs bind state, driver log và probe test guest"
+    ]
   },
   {
     "id": "t24",
     "title": "Kconfig và tích hợp in-tree",
     "phase": 4,
-    "requires": [
-      "t23"
-    ],
+    "requires": ["t23"],
     "prereq": "Git branch lab, Make, kconfig",
     "objective": "Chọn built-in hay module theo thời điểm phần cứng cần hoạt động.",
     "videos": [
       {
         "video": 5,
-        "times": [
-          "0:11",
-          "38:01",
-          "42:49",
-          "1:01:56",
-          "1:11:20"
-        ]
+        "times": ["0:11", "38:01", "42:49", "1:01:56", "1:11:20"]
       }
     ],
     "source": "drivers/leds/Kconfig drivers/leds/Makefile",
@@ -841,28 +879,27 @@
     "question": "Tại sao driver của rootfs có thể phải built-in?",
     "outcome": "Tag hai cấu hình và log boot, phân biệt y/m đúng kể cả khi lsmod không liệt kê",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "Kconfig symbol/dependency/select/imply và tristate",
+      "Kbuild obj-y/obj-m, Makefile và generated config",
+      "Built-in initcall vs module load, boot availability",
+      "Firmware, module dependency và initramfs",
+      "In-tree source layout, style, checkpatch và patch",
+      "Build configurations, config diff và boot smoke test"
+    ]
   },
   {
     "id": "t25",
     "title": "BSP và triển khai",
     "phase": 4,
-    "requires": [
-      "t24"
-    ],
+    "requires": ["t24"],
     "prereq": "Kbuild, staging, recovery",
     "objective": "Kiểm soát kernel, modules, DTB cùng phiên bản, tránh sai target.",
     "videos": [
       {
         "video": 5,
-        "times": [
-          "52:19",
-          "1:20:53",
-          "1:42:40",
-          "2:08:18",
-          "2:13:00",
-          "2:17:49"
-        ]
+        "times": ["52:19", "1:20:53", "1:42:40", "2:08:18", "2:13:00", "2:17:49"]
       }
     ],
     "source": "scripts/Makefile.modinst arch/arm/boot/dts/ti/omap/Makefile",
@@ -880,25 +917,27 @@
     "question": "Checksum có xác nhận được DTB bootloader đã nạp không?",
     "outcome": "Hai bộ staging độc lập, 3 ca sai bị chặn. Không ghi ổ thật khi chưa có phương án hồi phục",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "BSP components, source/version manifest và board revision",
+      "Kernel config/DTB/modules/firmware compatibility",
+      "Cross-build, module install, depmod và rootfs paths",
+      "Partition/image layout, update rollback và recovery plan",
+      "Serial log, uname, modinfo và live DT validation",
+      "Deployment checklist, checksum và target verification"
+    ]
   },
   {
     "id": "t26",
     "title": "Đưa LED vào device model",
     "phase": 4,
-    "requires": [
-      "t23",
-      "t25"
-    ],
+    "requires": ["t23", "t25"],
     "prereq": "Descriptor, firmware node, an toàn điện",
     "objective": "So sánh driver tự viết với gpio-leds, duy trì quyền sở hữu rõ.",
     "videos": [
       {
         "video": 5,
-        "times": [
-          "2:26:47",
-          "2:32:21"
-        ]
+        "times": ["2:26:47", "2:32:21"]
       }
     ],
     "source": "drivers/leds/leds-gpio.c drivers/gpio/gpiolib-of.c",
@@ -916,29 +955,27 @@
     "question": "GPIO expander nối I²C ảnh hưởng context ra sao?",
     "outcome": "Bảng owner, 3 lần boot đúng marker và log A/B. Nếu thiếu provider thật chỉ ghi đạt phần mềm",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "LED class device, brightness và trigger",
+      "gpio-leds binding, descriptor và active-low",
+      "Driver ownership, default state và sleep behavior",
+      "Stock driver vs custom driver, reuse trade-off",
+      "Device tree resources, probe và sysfs LED ABI",
+      "Test blink/state, suspend/remove và safe load"
+    ]
   },
   {
     "id": "t27",
     "title": "Pinmux và pinconf",
     "phase": 5,
-    "requires": [
-      "t21",
-      "t26"
-    ],
+    "requires": ["t21", "t26"],
     "prereq": "Bảng chân, level, TRM",
     "objective": "Chứng minh pad được gán đúng chức năng theo schematic.",
     "videos": [
       {
         "video": 6,
-        "times": [
-          "1:04",
-          "10:25",
-          "23:46",
-          "28:32",
-          "33:21",
-          "36:25"
-        ]
+        "times": ["1:04", "10:25", "23:46", "28:32", "33:21", "36:25"]
       }
     ],
     "source": "drivers/pinctrl/core.c drivers/pinctrl/pinmux.c",
@@ -956,26 +993,27 @@
     "question": "Tại sao một GPIO input vẫn bị đọc không ổn định?",
     "outcome": "Sơ đồ pin → pad → mux → consumer, có nguồn cho từng mắt xích. Nếu chưa có pin an toàn chỉ làm review",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "Pad, alternate function, mux register và signal routing",
+      "Pinctrl subsystem, pin groups/functions và provider",
+      "Pinconf: bias, drive, slew và input enable",
+      "Default/sleep state, GPIO coordination và conflict",
+      "Schematic net → SoC pad → DT mapping",
+      "Debugfs observations, safe pin states và review"
+    ]
   },
   {
     "id": "t28",
     "title": "Pinctrl ở runtime",
     "phase": 5,
-    "requires": [
-      "t27"
-    ],
+    "requires": ["t27"],
     "prereq": "Debugfs nếu có, scope cơ bản",
     "objective": "Đối chiếu DTS với trạng thái sau probe và wakeup.",
     "videos": [
       {
         "video": 6,
-        "times": [
-          "40:55",
-          "56:12",
-          "1:20:52",
-          "1:47:11"
-        ]
+        "times": ["40:55", "56:12", "1:20:52", "1:47:11"]
       }
     ],
     "source": "drivers/pinctrl/pinctrl-single.c drivers/base/pinctrl.c",
@@ -993,34 +1031,31 @@
     "question": "Có sleep state thì suspend có tự chọn trong mọi driver không?",
     "outcome": "Báo cáo trước/sau và một mâu thuẫn được giải thích. Cần đo pin mới đạt HW",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "Pinctrl consumer handles, named states và selection",
+      "Default state at probe, runtime/sleep states và PM",
+      "Pin ownership, hogs, mux conflicts và error",
+      "DTS state definitions, live tree và controller debug",
+      "Tracing probe/suspend/resume with known hardware",
+      "Reproduce wrong mux and verify recovery without unsafe writes"
+    ]
   },
   {
     "id": "t29",
     "title": "PWM và phép đo",
     "phase": 5,
-    "requires": [
-      "t27",
-      "t28"
-    ],
+    "requires": ["t27", "t28"],
     "prereq": "Tần số, chu kỳ, scope, số nguyên",
     "objective": "Kiểm soát duty theo ns và giải thích sai số lượng tử hóa.",
     "videos": [
       {
         "video": 6,
-        "times": [
-          "1:11:12"
-        ]
+        "times": ["1:11:12"]
       },
       {
         "video": 7,
-        "times": [
-          "19:06",
-          "31:38",
-          "38:08",
-          "39:55",
-          "40:46"
-        ]
+        "times": ["19:06", "31:38", "38:08", "39:55", "40:46"]
       }
     ],
     "source": "drivers/pwm/core.c drivers/pwm/pwm-tiehrpwm.c",
@@ -1038,28 +1073,27 @@
     "question": "Tại sao duty 0 khi enable khác disable?",
     "outcome": "Bảng dự đoán đủ 5 vector, phép tính sai số và kế hoạch đo ít nhất 100 chu kỳ",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "PWM period/duty/polarity, frequency và duty ratio",
+      "Clock source, prescaler, counter resolution và jitter",
+      "PWM subsystem/consumer API, requested vs actual state",
+      "PWM DT binding và provider/consumer ownership",
+      "Oscilloscope/logic analyzer, sampling and measurement limits",
+      "Safe loads, inactive state, failure and disable"
+    ]
   },
   {
     "id": "t30",
     "title": "P4 • ngõ ra PWM",
     "phase": 5,
-    "requires": [
-      "t29"
-    ],
+    "requires": ["t29"],
     "prereq": "PWM, LED, fault policy",
     "objective": "Tích hợp tín hiệu báo trạng thái, chọn đường ra có thể kiểm thử.",
     "videos": [
       {
         "video": 7,
-        "times": [
-          "24:17",
-          "28:30",
-          "33:16",
-          "41:38",
-          "42:47",
-          "43:38"
-        ]
+        "times": ["24:17", "28:30", "33:16", "41:38", "42:47", "43:38"]
       }
     ],
     "source": "drivers/leds/leds-pwm.c drivers/pwm/core.c",
@@ -1077,30 +1111,27 @@
     "question": "Làm sao xác định rounding thuộc clock hay thiết bị đo?",
     "outcome": "Ba capture hoặc trace có nhãn, test lỗi không có xung ngoài miền. Chưa kết thúc P4 cho tới T36",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "Requirement: brightness/status with bounded duty",
+      "PWM state machine, frequency constraints và calibration",
+      "Backend abstraction simulated vs hardware",
+      "Error handling, failsafe and resource cleanup",
+      "Waveform fixture, expected measurement and tolerance",
+      "Integrate P4 output with test matrix and rollback"
+    ]
   },
   {
     "id": "t31",
     "title": "Boot ROM tới U-Boot",
     "phase": 6,
-    "requires": [
-      "t04",
-      "t25"
-    ],
+    "requires": ["t04", "t25"],
     "prereq": "RAM, serial, điện áp và clocks",
     "objective": "Nhận diện tầng cuối cùng có bằng chứng chạy.",
     "videos": [
       {
         "video": 8,
-        "times": [
-          "1:27",
-          "8:54",
-          "12:55",
-          "16:42",
-          "17:44",
-          "20:37",
-          "38:18"
-        ]
+        "times": ["1:27", "8:54", "12:55", "16:42", "17:44", "20:37", "38:18"]
       }
     ],
     "source": "+common/spl/spl.c +common/board_f.c +common/board_r.c",
@@ -1118,28 +1149,27 @@
     "question": "Khi DDR chưa init, chương trình đầu tiên sống ở đâu?",
     "outcome": "Sơ đồ RAM có nguồn, 2 log phân lớp đúng và ghi rõ tầng bị bỏ qua",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "BootROM, boot source, reset và SoC boot flow",
+      "SPL/TPL, DRAM initialization, TF-A/firmware khi phù hợp",
+      "U-Boot proper, environment, storage và boot targets",
+      "Image headers, FIT, verified boot concepts",
+      "Serial console, boot log and recovery modes",
+      "Identify last successful stage and sandbox practice"
+    ]
   },
   {
     "id": "t32",
     "title": "Kernel handoff và rootfs",
     "phase": 6,
-    "requires": [
-      "t31"
-    ],
+    "requires": ["t31"],
     "prereq": "Địa chỉ, định dạng image và DTB",
     "objective": "Chọn đường boot đúng và khoanh vùng lỗi trước PID 1.",
     "videos": [
       {
         "video": 8,
-        "times": [
-          "1:01:27",
-          "1:06:16",
-          "1:10:47",
-          "1:15:13",
-          "1:19:32",
-          "1:23:39"
-        ]
+        "times": ["1:01:27", "1:06:16", "1:10:47", "1:15:13", "1:19:32", "1:23:39"]
       }
     ],
     "source": "+cmd/bootz.c +cmd/booti.c init/do_mounts.c",
@@ -1157,29 +1187,27 @@
     "question": "Vì sao không thấy log chưa đủ kết luận kernel chết?",
     "outcome": "Hai boot log đối chiếu, 4 test overlap và 1 boot phục hồi không sửa image gốc",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "Boot arguments, DTB, initramfs, kernel image và handoff",
+      "Kernel decompress/setup, console and root mount",
+      "Root device, filesystem driver, rootwait và root=",
+      "PID 1, init systems, exec and service startup",
+      "Failure taxonomy: no console, panic, missing root, init error",
+      "QEMU boot scenarios, image/DTB checksums and recovery"
+    ]
   },
   {
     "id": "t33",
     "title": "Lệnh trong U-Boot sandbox",
     "phase": 6,
-    "requires": [
-      "t31",
-      "t32"
-    ],
+    "requires": ["t31", "t32"],
     "prereq": "argc, argv, build native",
     "objective": "Thêm lệnh chỉ đọc có help và kiểm tra tham số.",
     "videos": [
       {
         "video": 9,
-        "times": [
-          "3:01",
-          "9:04",
-          "13:00",
-          "17:39",
-          "22:04",
-          "32:29"
-        ]
+        "times": ["3:01", "9:04", "13:00", "17:39", "22:04", "32:29"]
       }
     ],
     "source": "+include/command.h +cmd/Makefile +common/command.c",
@@ -1197,28 +1225,27 @@
     "question": "repeatable có thích hợp với lệnh gây thay đổi không?",
     "outcome": "Patch nhỏ, help và bảng 5 kết quả đúng. Chạy trong sandbox, không flash",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "U-Boot sandbox, Kconfig and command infrastructure",
+      "U_BOOT_CMD, argc/argv, return code, help text",
+      "Parsing, limits, error handling and read-only policies",
+      "Environment variables, command expansion and tests",
+      "Sandbox build, unit test and host environment",
+      "Document command, test invalid arg and no hardware writes"
+    ]
   },
   {
     "id": "t34",
     "title": "Mô hình thanh ghi và recovery",
     "phase": 6,
-    "requires": [
-      "t33"
-    ],
+    "requires": ["t33"],
     "prereq": "MMIO, image staging, rollback",
     "objective": "Chuyển demo đụng thanh ghi thành kiểm tra an toàn và lặp lại.",
     "videos": [
       {
         "video": 9,
-        "times": [
-          "26:20",
-          "35:09",
-          "1:12:31",
-          "1:15:22",
-          "1:36:34",
-          "1:42:34"
-        ]
+        "times": ["26:20", "35:09", "1:12:31", "1:15:22", "1:36:34", "1:42:34"]
       }
     ],
     "source": "+cmd/mem.c +common/cli.c",
@@ -1236,16 +1263,21 @@
     "question": "Khôi phục khi bootcmd tạm bị sai thế nào?",
     "outcome": "Test 8 vector bit, 2 lần khôi phục. Chỉ đụng RAM mô phỏng",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "TRM, register map, RO/RW/W1C and safe access",
+      "Read-only register model, masks and side effects",
+      "Recovery plan, console, validated images and fallback",
+      "U-Boot memory command semantics in sandbox only",
+      "Persistent storage/environment risks and backup",
+      "Model fault injection and recovery verification"
+    ]
   },
   {
     "id": "t35",
     "title": "Cảm biến I²C và hwmon",
     "phase": 6,
-    "requires": [
-      "t26",
-      "t30"
-    ],
+    "requires": ["t26", "t30"],
     "prereq": "Điện áp, open drain, bus, DT",
     "objective": "Tích hợp cảm biến nhiệt dùng driver có sẵn. Chuẩn bị phần vào của P4.",
     "videos": [],
@@ -1264,17 +1296,21 @@
     "question": "Nếu đã có driver, lý do gì để không đọc trực tiếp thanh ghi?",
     "outcome": "10 fixture gồm 3 lỗi, có timestamp và cờ valid. HW cần mẫu thật và sơ đồ kết nối",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "I2C open-drain, pull-up, address, ACK/NACK and timing",
+      "I2C adapter/client, DT binding and bus transactions",
+      "Register protocol, endian, scaling and datasheet limits",
+      "hwmon subsystem, sysfs units and existing driver",
+      "SPI/UART comparison, chip-select, mode, framing and trade-offs",
+      "Bus errors, safe probe, waveform and simulated sensor fixture"
+    ]
   },
   {
     "id": "t36",
     "title": "P4 • thiết bị giám sát",
     "phase": 6,
-    "requires": [
-      "t30",
-      "t34",
-      "t35"
-    ],
+    "requires": ["t30", "t34", "t35"],
     "prereq": "Đường input/output, policy và recovery",
     "objective": "Kết nối cảm biến với báo trạng thái, tái lập từ boot lạnh.",
     "videos": [],
@@ -1293,25 +1329,27 @@
     "question": "Khi nào mẫu cũ phải bị đánh dấu vô hiệu?",
     "outcome": "Ma trận 6 chuyển trạng thái, 3 lần restart, 30 phút soak và capture có nhãn SIM hoặc HW",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "P4 sensor input and PWM/GPIO output integration",
+      "Sample interval, conversion, units and threshold/hysteresis",
+      "Service configuration, startup/shutdown and watchdog policy",
+      "Fault handling, unavailable sensor and safe output",
+      "Bring-up from cold boot, serial log and reproducible simulation",
+      "Acceptance tests, power-cycle/restart and release notes"
+    ]
   },
   {
     "id": "t37",
     "title": "Đọc Oops và symbol",
     "phase": 7,
-    "requires": [
-      "t09",
-      "t16"
-    ],
+    "requires": ["t09", "t16"],
     "prereq": "ELF, GDB, logs",
     "objective": "Nối cảnh báo kernel về đúng hàm, caller và commit mà không cần gây crash.",
     "videos": [
       {
         "video": 10,
-        "times": [
-          "19:21",
-          "22:26"
-        ]
+        "times": ["19:21", "22:26"]
       }
     ],
     "source": "scripts/decode_stacktrace.sh scripts/faddr2line kernel/printk/printk.c",
@@ -1329,17 +1367,21 @@
     "question": "Tại sao cần giữ .ko chưa strip và đúng vmlinux?",
     "outcome": "Hai frame quy về đúng source, loại một build sai và có RCA ngắn",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "Kernel Oops, panic, WARN and taint meanings",
+      "Call trace, registers, stack and architecture",
+      "Symbol + offset, vmlinux, modules and exact build",
+      "KASLR, addr2line/decode_stacktrace and symbol mismatch",
+      "Log collection, pstore and crash capture limits",
+      "Read existing safe trace, identify cause hypothesis and test"
+    ]
   },
   {
     "id": "t38",
     "title": "IRQ và deferred work",
     "phase": 7,
-    "requires": [
-      "t14",
-      "t18",
-      "t23"
-    ],
+    "requires": ["t14", "t18", "t23"],
     "prereq": "Sleepability, GPIO descriptor, queues",
     "objective": "Tách phần xử lý sự kiện cần phản ứng nhanh với phần được ngủ.",
     "videos": [],
@@ -1358,17 +1400,21 @@
     "question": "Tại sao lock dùng chung với IRQ cần phân tích cả context?",
     "outcome": "Sơ đồ context, 100 event đối soát, 10 lần dừng sạch. Timer giả lập chưa chứng minh IRQ trên pin",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "Interrupt controller, IRQ number, trigger type and routing",
+      "Hard IRQ context, acknowledge/mask and shared IRQ",
+      "Threaded IRQ, workqueue, softirq and context constraints",
+      "Top/bottom-half ownership, locking and memory ordering",
+      "IRQ storm, debounce, latency and /proc/interrupts",
+      "Synthetic events, teardown synchronization and tests"
+    ]
   },
   {
     "id": "t39",
     "title": "Race, lockdep và sanitizer",
     "phase": 7,
-    "requires": [
-      "t15",
-      "t37",
-      "t38"
-    ],
+    "requires": ["t15", "t37", "t38"],
     "prereq": "Work lifetime, symbols, invariant",
     "objective": "Tìm lỗi đồng thời bằng lịch chạy và kiểm thử có chủ đích.",
     "videos": [],
@@ -1387,16 +1433,21 @@
     "question": "KCSAN im lặng có loại trừ race không?",
     "outcome": "Hai báo cáo đã giải thích, sơ đồ thứ tự khóa và 1.000 vòng hữu hạn. Ghi tool nào thực sự chạy",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "C data race vs kernel race, interleaving and invariants",
+      "Mutex/spinlock/atomic/refcount/RCU selection",
+      "Lock ordering, deadlock and priority inversion",
+      "Lockdep, KASAN/KCSAN/UBSAN and capability limits",
+      "Deterministic concurrent scenarios and stress",
+      "RCA, minimal patch, test negative and rerun"
+    ]
   },
   {
     "id": "t40",
     "title": "Timing và RCA hệ thống",
     "phase": 7,
-    "requires": [
-      "t36",
-      "t39"
-    ],
+    "requires": ["t36", "t39"],
     "prereq": "Timestamp và phép đo, tải",
     "objective": "Xác định trễ do scheduler, bus hay logic ứng dụng.",
     "videos": [],
@@ -1415,16 +1466,21 @@
     "question": "p99 đẹp có đảm bảo deadline cứng không?",
     "outcome": "Hai phân phối cùng đơn vị, số mẫu/loss, một giả thuyết bị bác và 1 bước tiếp theo",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "Monotonic clocks, timestamp units and end-to-end latency",
+      "Scheduler, preemption, IRQ, bus and queue backpressure",
+      "ftrace/trace-cmd, perf and userspace logging",
+      "Percentile latency, throughput, jitter and measurement overhead",
+      "Correlation by sequence ID, hypothesis and controlled experiment",
+      "System RCA with limitations, baseline and regression budget"
+    ]
   },
   {
     "id": "t41",
     "title": "P5 • yêu cầu và thiết kế",
     "phase": 8,
-    "requires": [
-      "t36",
-      "t40"
-    ],
+    "requires": ["t36", "t40"],
     "prereq": "P1–P4, RCA, build",
     "objective": "Đóng phạm vi gateway để có thể nghiệm thu trong 8 tuần.",
     "videos": [],
@@ -1443,16 +1499,21 @@
     "question": "Sản phẩm nào cần tách điều khiển khỏi Linux?",
     "outcome": "6 yêu cầu định lượng, 2 ADR, sơ đồ, danh sách tính năng bỏ và đường phục hồi",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "Gateway requirements, use cases and explicit acceptance criteria",
+      "Architecture: input, queue, storage, control and observability",
+      "Hardware choice, power, memory, network and constraints",
+      "Interfaces, ownership, failure modes and threat model",
+      "Project milestones, dependency graph, risk register and test plan",
+      "Design review, make/buy/reuse trade-offs and decision record"
+    ]
   },
   {
     "id": "t42",
     "title": "P5 • image và CI",
     "phase": 8,
-    "requires": [
-      "t25",
-      "t41"
-    ],
+    "requires": ["t25", "t41"],
     "prereq": "Buildroot external tree, toolchain",
     "objective": "Cố định môi trường chạy và loại phụ thuộc ngầm vào laptop.",
     "videos": [],
@@ -1471,17 +1532,21 @@
     "question": "Cách phát hiện build dùng thư viện của host?",
     "outcome": "Lệnh clean build, log boot có marker và một lỗi CI đúng kỳ vọng",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "Buildroot external tree, defconfig, packages and toolchain",
+      "Kernel/DTB/rootfs/image pipeline, init and service integration",
+      "Yocto layers, recipes, BitBake and machine/distro concepts",
+      "Compare build systems, artifact versioning and reproducibility",
+      "CI builds, caching, licenses/SBOM and smoke tests",
+      "QEMU boot, manifest and reproducible release image"
+    ]
   },
   {
     "id": "t43",
     "title": "P5 • thu và lưu mẫu",
     "phase": 8,
-    "requires": [
-      "t07",
-      "t35",
-      "t42"
-    ],
+    "requires": ["t07", "t35", "t42"],
     "prereq": "Parser, bounded queue, storage",
     "objective": "Giới hạn RAM và không che giấu mất dữ liệu.",
     "videos": [],
@@ -1500,16 +1565,21 @@
     "question": "Khi mất nguồn, có thể mất tối đa bao nhiêu record theo chính sách?",
     "outcome": "Bảng produced, persisted, queued, dropped không sai lệch. RAM queue không vượt trần",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "Sensor abstraction, UART/I2C/SPI sources and simulation",
+      "Frame parser, timestamps, scaling and validity",
+      "Ring buffer, capacity, backpressure and drop counters",
+      "Storage format, rotation, fsync policy and disk limits",
+      "Service event loop, IPC, shutdown and test fixtures",
+      "Measure ingestion, data loss and memory on workload"
+    ]
   },
   {
     "id": "t44",
     "title": "P5 • chính sách lỗi và phục hồi",
     "phase": 8,
-    "requires": [
-      "t34",
-      "t43"
-    ],
+    "requires": ["t34", "t43"],
     "prereq": "State machine và service init",
     "objective": "Giữ hành vi xác định khi chậm, lỗi và restart.",
     "videos": [],
@@ -1528,17 +1598,21 @@
     "question": "Cơ chế nào phân biệt dữ liệu cũ với mẫu mới có cùng giá trị?",
     "outcome": "6 chuyển trạng thái đúng, kiểm chứng outage và recovery trong deadline, 10 restart",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "Error taxonomy, timeout, retry/backoff and bounded queues",
+      "State machine: init/running/degraded/recovering/stopped",
+      "Watchdog, process supervisor and restart lifecycle",
+      "Crash-consistent storage, invalid record and recovery",
+      "Fault injection: disconnected device, malformed frame, slow disk",
+      "Verify no silent loss, safe state and bounded recovery"
+    ]
   },
   {
     "id": "t45",
     "title": "P5 • bring-up có kiểm soát",
     "phase": 8,
-    "requires": [
-      "t28",
-      "t35",
-      "t44"
-    ],
+    "requires": ["t28", "t35", "t44"],
     "prereq": "Schematic, console, kiến trúc image",
     "objective": "Đưa từng lớp lên board hoặc thực hiện diễn tập tương đương trên VM.",
     "videos": [],
@@ -1557,16 +1631,21 @@
     "question": "Phép đo nào tách mất nguồn khỏi địa chỉ sai?",
     "outcome": "Bộ evidence 5 lớp, 3 boot liên tiếp và sample thật nếu xếp HW. Thiếu board phải nêu rõ giới hạn",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "Board revision, power/serial setup and recovery image",
+      "Bootloader, kernel, DTB, module and rootfs verification",
+      "Pinmux, GPIO/I2C/SPI/UART enablement and driver binding",
+      "Incremental bring-up with checkpoints and logs",
+      "Target smoke test, QEMU fallback and hardware limitations",
+      "Deployment checklist, rollback and evidence trace"
+    ]
   },
   {
     "id": "t46",
     "title": "P5 • ngân sách hiệu năng",
     "phase": 8,
-    "requires": [
-      "t40",
-      "t45"
-    ],
+    "requires": ["t40", "t45"],
     "prereq": "Trace, RSS và percentile",
     "objective": "Đánh giá bottleneck trước khi tối ưu, tránh hứa real-time thiếu bằng chứng.",
     "videos": [],
@@ -1585,16 +1664,21 @@
     "question": "Tại sao cache coherency và memory ordering là hai việc?",
     "outcome": "Bảng A/B ba cặp với loss, max và sai số. Kết luận có thể là không đủ chứng cứ",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "Performance requirements, CPU/RAM/storage and energy budget",
+      "Latency/throughput/jitter metrics, baseline and workload",
+      "perf, trace, top/proc and queue/IO instrumentation",
+      "Bottleneck analysis, cache/copy/layout trade-offs",
+      "Scheduling and real-time limitations, PREEMPT_RT overview",
+      "Compare measured changes, reproducibility and confidence"
+    ]
   },
   {
     "id": "t47",
     "title": "P5 • độ tin cậy và phát hành",
     "phase": 8,
-    "requires": [
-      "t44",
-      "t46"
-    ],
+    "requires": ["t44", "t46"],
     "prereq": "Rollback, log rotation, quyền tiến trình",
     "objective": "Chạy endurance, kiểm tra phục hồi và gói bằng chứng phát hành.",
     "videos": [],
@@ -1613,15 +1697,21 @@
     "question": "Điều kiện nào nên dừng phát hành ngay?",
     "outcome": "Soak 8 giờ, 5 ca lỗi, phục hồi về bản tốt và liệt kê rủi ro. Không xếp đạt nếu còn lỗi mất mẫu không giải thích",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "Endurance workload, resource trends and fault scenarios",
+      "Power-loss assumptions, crash/restart and data integrity",
+      "Update/rollback, versioning, build manifest and licenses",
+      "Regression suite, hardware-in-loop vs simulated coverage",
+      "Release notes, checksums, known issues and recovery guide",
+      "Acceptance gate, maintainability and evidence archive"
+    ]
   },
   {
     "id": "t48",
     "title": "P5 • bảo vệ kỹ thuật",
     "phase": 8,
-    "requires": [
-      "t47"
-    ],
+    "requires": ["t47"],
     "prereq": "Release candidate đầy đủ",
     "objective": "Chứng minh người khác có thể tái lập và bản thân chịu trách nhiệm kỹ thuật.",
     "videos": [],
@@ -1640,6 +1730,14 @@
     "question": "Nếu chỉ có thêm một ngày để giảm rủi ro, bạn đo gì?",
     "outcome": "Release, demo, test report, 2 ADR, RCA và rubric đạt 80/100, không vi phạm điều kiện bắt buộc",
     "hours": 12,
-    "level": "Nâng cao"
+    "level": "Nâng cao",
+    "knowledge": [
+      "Technical presentation: requirements, architecture and trade-offs",
+      "Trace one data path from sensor to stored record",
+      "Read source, explain API/ABI and hardware boundary",
+      "Demo failure, debug method, test and reproducible environment",
+      "Review AI-generated patch, validate sources and test claims",
+      "Portfolio handoff, unanswered questions and next learning plan"
+    ]
   }
 ]

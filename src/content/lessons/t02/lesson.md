@@ -1,3 +1,119 @@
+## Bản chất của C trong Embedded Linux
+
+Khi viết C, bạn đang mô tả phép toán trên các đối tượng và hợp đồng mà chương trình phải tôn trọng. Compiler chuyển mô tả ấy thành mã máy của một kiến trúc. Khác với ngôn ngữ có garbage collector, C cho phép bạn kiểm soát kích thước, vị trí tương đối, số lần sao chép và thời điểm giải phóng dữ liệu. Vì vậy C phù hợp với driver, thư viện giao tiếp thiết bị và các chương trình dùng ít bộ nhớ. Đổi lại, compiler không tự kiểm tra mọi địa chỉ hoặc mọi giới hạn mảng tại runtime.
+
+### Từ source đến chương trình đang chạy
+
+File .c và header đi qua preprocessor, compiler, assembler và linker. Binary ELF được kernel và loader ánh xạ vào không gian địa chỉ của tiến trình. CPU chạy các instruction, đọc/ghi dữ liệu qua địa chỉ. Chương trình phải tuân theo ABI của kiến trúc, chẳng hạn kích thước kiểu, alignment, cách truyền tham số và giá trị trả về. Bài T03 đi sâu vào toolchain; tuần này tập trung vào dữ liệu mà instruction thao tác.
+
+Cảnh báo compiler là một lớp bảo vệ. Một thao tác có undefined behavior (UB) như truy cập ngoài mảng không có kết quả được C đảm bảo, kể cả khi bản debug luôn in giá trị bạn mong muốn. Tối ưu compiler có thể dựa trên giả định chương trình không có UB.
+
+## Bit, byte, kiểu dữ liệu và phép tính
+
+Một byte trong C gồm CHAR_BIT bit; Linux thông dụng dùng 8. Một byte không dấu có 256 giá trị từ 0 đến 255. Với biểu diễn nhị phân, mỗi bit ở vị trí k đóng góp 2^k khi bật. Ví dụ 0x35 = 00110101 = 32 + 16 + 4 + 1 = 53. Hex rất tiện khi đọc dữ liệu từ thiết bị vì hai chữ hex biểu diễn một byte 8 bit.
+
+### Chọn kiểu dựa trên ý nghĩa
+
+- int thường đủ cho bộ đếm nhỏ hoặc mã trả về. Không mặc định rằng int luôn có 32 bit.
+- uint8_t, uint16_t, uint32_t trong stdint.h là kiểu số không dấu có độ rộng đúng nếu nền tảng cung cấp chúng; hữu ích với giao thức.
+- size_t biểu diễn kích thước đối tượng và chỉ số mảng; sizeof trả về size_t. In bằng %zu.
+- ssize_t trong POSIX biểu diễn số byte I/O hoặc -1 khi lỗi. Kiểm tra n < 0 trước khi chuyển sang size_t.
+- uintptr_t (nếu có) là kiểu số nguyên không dấu có thể giữ biểu diễn con trỏ void round-trip. Nó không biến con trỏ thành địa chỉ vật lý.
+
+Số không dấu tính theo modulo 2^N. Tràn signed integer trong phép cộng thông thường là UB. Ví dụ size_t n=0; n-1 tạo số rất lớn, khiến kiểm tra độ dài sai. Khi tính tổng dung lượng header và payload, kiểm tra payload <= SIZE_MAX - header trước khi cộng. Khi cấp phát count phần tử, kiểm tra count <= SIZE_MAX / sizeof *ptr trước khi nhân.
+
+### Phép bit và phép logic
+
+```c
+uint32_t flags = UINT32_C(0x08);
+uint32_t mask = UINT32_C(1) << 3;
+int enabled = (flags & mask) != 0;
+flags |= UINT32_C(1) << 1;   /* set bit 1 */
+flags &= ~mask;             /* clear bit 3 */
+flags ^= UINT32_C(1) << 0;   /* toggle bit 0 */
+```
+
+Bắt đầu 0x08, enabled bằng 1, sau ba thao tác flags là 0x0a, 0x02, 0x03. & xử lý từng bit, && kiểm tra điều kiện và có short-circuit. Dịch một số không âm số vị trí hợp lệ với độ rộng toán hạng sau promotion. Với mask 32 bit, giới hạn chỉ số dưới 32.
+
+## Con trỏ, mảng và giới hạn vùng nhớ
+
+Một đối tượng có kiểu, kích thước và lifetime. Con trỏ giữ giá trị cho phép truy cập một đối tượng phù hợp; nó không tự mang số phần tử của mảng. Toán tử & lấy địa chỉ, * dereference. p + 1 dịch tới phần tử tiếp theo của kiểu p trỏ tới, không nhất thiết tăng một byte.
+
+```c
+#include <stdio.h>
+#include <stdint.h>
+static void inspect(const uint16_t *p, size_t n) {
+    for (size_t i = 0; i < n; ++i)
+        printf("%zu: %u\n", i, (unsigned)p[i]);
+}
+int main(void) {
+    uint16_t a[] = {10, 20, 30};
+    printf("bytes=%zu elements=%zu\n",
+           sizeof a, sizeof a / sizeof a[0]);
+    inspect(a, sizeof a / sizeof a[0]);
+    return 0;
+}
+```
+
+Dự kiến bytes=6 elements=3 và ba dòng 0: 10, 1: 20, 2: 30 trên Linux 8-bit byte. Ở caller, a là đối tượng mảng; khi truyền vào inspect, biểu thức a chuyển thành con trỏ phần tử đầu. Bên trong inspect, sizeof p trả kích thước con trỏ. Do đó không thể suy ra n ở callee. a[2] hợp lệ; a+3 là con trỏ one-past có thể dùng làm mốc, không được đọc * (a+3). So sánh thứ tự hoặc trừ con trỏ phải thuộc cùng mảng theo điều kiện của chuẩn.
+
+Null pointer thể hiện không trỏ tới đối tượng, tránh dereference. Con trỏ chưa khởi tạo, dangling sau free hoặc sau khi đối tượng local hết lifetime cũng không dùng được. Gán NULL sau free giúp với biến đó, nhưng không sửa được mọi alias khác.
+
+## Vòng đời, phạm vi tên và cách cấp phát
+
+Ba khái niệm thường bị nhầm lẫn: scope là nơi có thể gọi tên biến; lifetime là thời gian đối tượng tồn tại; ownership là hợp đồng phần mềm nói ai chịu trách nhiệm duy trì và giải phóng. Ownership không phải một keyword C.
+
+- Automatic storage: thường ở stack hoặc thanh ghi; khởi tạo lại mỗi lần vào block, lifetime kết thúc khi rời block. Không lưu pointer local ra ngoài để đọc sau.
+- Static storage: tồn tại toàn thời gian thực thi; object global hoặc static local thường vào .data/.bss.
+- Allocated storage: dùng malloc/calloc/realloc/free. Heap là mô hình triển khai quen thuộc; allocator có thể dùng nhiều mapping khác nhau.
+
+### Thiết kế hàm có sở hữu rõ ràng
+
+```c
+#include <stdlib.h>
+#include <string.h>
+
+int clone_bytes(const unsigned char *src, size_t n,
+                unsigned char **out) {
+    if (!out || (!src && n)) return -1;
+    unsigned char *p = malloc(n ? n : 1);
+    if (!p) return -2;
+    if (n) memcpy(p, src, n);
+    *out = p;
+    return 0;
+}
+```
+
+Caller cung cấp out hợp lệ, riêng với vùng src và bảo đảm src có n byte đọc được khi n > 0. Chỉ khi thành công, caller nhận ownership p và phải free đúng một lần. Với n=0, cấp phát một byte để hợp đồng không phụ thuộc malloc(0). Nếu out trước đó đang giữ tài nguyên, caller phải xử lý trước khi thay. calloc tạo vùng các byte bằng 0; với struct, đừng suy ra rằng mọi kiểu con trỏ hoặc floating point trên mọi nền tảng luôn có biểu diễn zero byte đúng. realloc có thể dời vùng nhớ: dùng con trỏ tạm, khi thất bại với size dương pointer cũ vẫn còn hợp lệ. Mọi alias của object cũ phải được xem xét khi thành công.
+
+## Chuỗi C và dữ liệu dạng binary
+
+Một C string có ký tự NUL kết thúc trong vùng đọc hợp lệ. strlen đếm tới NUL, không tính ký tự ấy; sizeof trên mảng literal thường tính cả NUL. Mảng byte nhận từ UART không nhất thiết có NUL hoặc được mã hóa văn bản. Để copy binary, dùng memcpy nếu vùng không chồng lấn, memmove khi có thể chồng lấn. Kiểm tra capacity trước. printf("%s", buf) cần string hợp lệ; để quan sát byte bất kỳ, lặp theo length và in hex.
+
+Ví dụ char msg[4] = {'A', 0, 'B', 0}; sizeof msg bằng 4, strlen(msg) bằng 1. Một decoder gọi strlen thay cho số byte nhận được sẽ bỏ mất B. Đây là lỗi hợp đồng, không nhất thiết là lỗi bộ nhớ.
+
+## Struct, alignment, padding và endian
+
+Một struct gom nhiều object theo thứ tự khai báo. Compiler có thể chèn padding giữa field và cuối struct để đáp ứng alignment. Trên hệ ABI thông dụng, struct gồm uint8_t tag rồi uint32_t value thường có sizeof bằng 8, không phải 5. Hãy đo sizeof, _Alignof và offsetof trong stddef.h trên host và target. Không serialize nguyên struct bằng write nếu format cần tương thích đa nền tảng; padding, endian, version đều có thể khác.
+
+### Byte order
+
+Giá trị 16 bit 0x1234 lưu trong bộ nhớ little-endian là 34 12, big-endian là 12 34. CPU có byte order của mình; giao thức ấn định byte order riêng. Muốn decode hai byte little-endian b[0]=0x34, b[1]=0x12, dùng (uint16_t)((uint16_t)b[0] | ((uint16_t)b[1] << 8)). Cách này xác định quy tắc theo dữ liệu, không phụ thuộc thứ tự byte của máy, và không yêu cầu alignment 16 bit của buffer đầu vào.
+
+Cast pointer byte sang struct * có thể vi phạm alignment, quy tắc kiểu và kích thước vùng. Attribute packed có tác động compiler cụ thể và không tự sửa endian. Thiết kế parser theo từng field, kiểm tra đủ byte trước khi đọc.
+
+## Từ kiểu của pointer tới hợp đồng API
+
+const uint8_t *p nghĩa là qua p không được sửa byte; bản thân p có thể trỏ sang nơi khác. uint8_t *const p nghĩa là p không được gán lại, byte vẫn ghi được. const ở cả hai vị trí áp cả hai ràng buộc. const không tạo bản sao bất biến nếu còn alias ghi.
+
+volatile yêu cầu các truy cập volatile được thực hiện theo quy tắc triển khai, có ích trong một số tình huống truy cập phần cứng. Nó không làm ++ thành atomic, không tạo mutex, không cung cấp barrier thích hợp cho DMA và không bảo vệ lifetime. Với luồng bình thường, dùng cơ chế synchronization hợp lệ; driver dùng accessor và API kernel. Học viên cần phân biệt hợp đồng ngôn ngữ, hợp đồng ABI và hợp đồng thiết bị.
+
+## Phương pháp đọc hàm C và xây test
+
+Khi gặp API mới, ghi lại đủ năm điểm: dữ liệu đầu vào và kích thước, điều kiện trước, đầu ra/trạng thái khi lỗi, quyền sở hữu, và giả định đồng thời. Đọc header rồi đọc implementation. Thử dữ liệu nhỏ nhất, lớn nhất, ngoài giới hạn, rỗng, byte 0 giữa nội dung, và trường độ dài không khớp. Bật -Wall -Wextra và sau đó sanitizer trong cấu hình lab.
+
+Bạn đã có các công cụ để phân tích decoder sau: đếm byte chính xác, biểu diễn kiểu đúng, kiểm tra boundary trước truy cập, và viết hợp đồng lifetime. Hãy thử giải thích từng dòng trước khi chạy.
+
 ## Từ byte nhận được đến packet
 
 Một cảm biến gửi hai byte chiều dài theo little-endian, tiếp theo là payload. Frame thí nghiệm chỉ chứa **đúng một packet**, không có padding, tối đa 4 byte payload, cho phép payload rỗng. Đây là hợp đồng do ta đặt cho lab. UART thật đưa ra một dòng byte có thể cắt giữa frame hoặc ghép nhiều frame.

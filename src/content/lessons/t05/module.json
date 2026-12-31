@@ -1,7 +1,9 @@
 {
   "id": "t05",
-  "summary": "Một decoder bỏ mất heartbeat. Một bản khác trả đúng nhưng rò bốn byte. Tách lỗi giao thức khỏi lỗi lifetime bằng hai thí nghiệm có đối chứng.",
+  "summary": "Học một quy trình debug từ lỗi build đến runtime, GDB, memory tools, trace và kiểm chứng nguyên nhân gốc.",
   "objectives": [
+    "Phân loại lỗi, chọn công cụ debug và thiết kế thí nghiệm",
+    "Giải thích source mapping, memory tools và giới hạn trace",
     "Gắn trace với đúng input, binary và cờ build.",
     "Đọc backtrace và kiểm tra một byte ở frame hợp lệ.",
     "Tìm đường mất quyền sở hữu từ stack cấp phát.",
@@ -12,22 +14,13 @@
       "Input",
       "Gói heartbeat có n bằng 1 và độ dài payload bằng 0. Gói thiếu chỉ bị phát hiện sau khi kiểm tra header."
     ],
-    [
-      "Caller",
-      "main giữ mảng trong thời gian gọi và so mã trả về theo đặc tả."
-    ],
-    [
-      "decode",
-      "Kiểm tra tiền điều kiện trước khi đọc byte đầu tiên. Quan sát frame và tham số."
-    ],
+    ["Caller", "main giữ mảng trong thời gian gọi và so mã trả về theo đặc tả."],
+    ["decode", "Kiểm tra tiền điều kiện trước khi đọc byte đầu tiên. Quan sát frame và tham số."],
     [
       "Heap",
       "malloc thành công chuyển trách nhiệm free cho decode. Nếu thất bại, trả -2 mà không dùng con trỏ."
     ],
-    [
-      "Đường ra",
-      "Đối chiếu cả mã trả về lẫn số block còn mất. Hai phép kiểm bắt hai họ lỗi khác nhau."
-    ]
+    ["Đường ra", "Đối chiếu cả mã trả về lẫn số block còn mất. Hai phép kiểm bắt hai họ lỗi khác nhau."]
   ],
   "interviews": [
     "Vì sao -g hữu ích ngay khi chạy Memcheck?",
@@ -44,26 +37,13 @@
   ],
   "ai": "AI sửa decoder bằng if (n == 1) return 0 rồi kết luận không rò vì cả ba số in ra đều đúng. Hãy thiết kế một frame phản ví dụ và một phép đo bộ nhớ độc lập.",
   "resources": [
-    [
-      "GDB · Backtraces",
-      "https://sourceware.org/gdb/current/onlinedocs/gdb.html/Backtrace.html"
-    ],
-    [
-      "Valgrind · Memcheck, mục 4.2.10",
-      "https://valgrind.org/docs/manual/mc-manual.html"
-    ],
-    [
-      "GCC · Debugging options",
-      "https://gcc.gnu.org/onlinedocs/gcc/Debugging-Options.html"
-    ],
-    [
-      "LLVM · AddressSanitizer",
-      "https://clang.llvm.org/docs/AddressSanitizer.html"
-    ],
-    [
-      "Linux 6.12 · fs/coredump.c",
-      "https://github.com/torvalds/linux/blob/v6.12/fs/coredump.c"
-    ]
+    ["GDB · Backtraces", "https://sourceware.org/gdb/current/onlinedocs/gdb.html/Backtrace.html"],
+    ["Valgrind · Memcheck, mục 4.2.10", "https://valgrind.org/docs/manual/mc-manual.html"],
+    ["GCC · Debugging options", "https://gcc.gnu.org/onlinedocs/gcc/Debugging-Options.html"],
+    ["LLVM · AddressSanitizer", "https://clang.llvm.org/docs/AddressSanitizer.html"],
+    ["Linux 6.12 · fs/coredump.c", "https://github.com/torvalds/linux/blob/v6.12/fs/coredump.c"],
+    ["GCC · Instrumentation options", "https://gcc.gnu.org/onlinedocs/gcc/Instrumentation-Options.html"],
+    ["GDB · User manual", "https://sourceware.org/gdb/current/onlinedocs/gdb.html/"]
   ],
   "challenge": {
     "id": "t05-l3",
@@ -171,9 +151,7 @@
         "Binary gây lỗi, symbol tương ứng, cờ và input",
         "Chỉ bản -O0 mới dịch"
       ],
-      "correct": [
-        1
-      ],
+      "correct": [1],
       "explanation": "Đổi phiên bản hay cờ có thể làm biến mất triệu chứng. Bản dễ debug dùng để đối chiếu sau khi đã giữ bản gây lỗi."
     },
     {
@@ -187,11 +165,7 @@
         "Tin mọi local trước dòng gán",
         "Sau khi xác nhận src hợp lệ, so byte đầu với n−1"
       ],
-      "correct": [
-        0,
-        1,
-        3
-      ],
+      "correct": [0, 1, 3],
       "explanation": "Đối chiếu cả nơi tạo đối số và nơi nhận. Local trước khi gán không phải bằng chứng về giá trị sau phép gán."
     },
     {
@@ -199,13 +173,8 @@
       "type": "Đúng / Sai",
       "topic": "Memcheck",
       "prompt": "Chỉ cần thấy still reachable là có thể kết luận hàm vừa làm mất con trỏ cuối cùng.",
-      "options": [
-        "Đúng",
-        "Sai"
-      ],
-      "correct": [
-        1
-      ],
+      "options": ["Đúng", "Sai"],
+      "correct": [1],
       "explanation": "Công cụ còn thấy đường tham chiếu. Phải kiểm tra ownership và chính sách giải phóng, khác với definitely lost."
     },
     {
@@ -213,14 +182,8 @@
       "type": "Đọc code",
       "topic": "Giao thức",
       "prompt": "Nếu thêm if (n == 1) return 0 sau kiểm tra src, ca nào bắt lỗi mới?",
-      "options": [
-        "{0}",
-        "{2,65,66}",
-        "{1}"
-      ],
-      "correct": [
-        2
-      ],
+      "options": ["{0}", "{2,65,66}", "{1}"],
+      "correct": [2],
       "explanation": "Header 1 đòi một byte payload bị thiếu. Heartbeat vẫn đúng và gói đủ dài không đi qua nhánh mới."
     },
     {
@@ -228,14 +191,8 @@
       "type": "Dự đoán",
       "topic": "Lifetime",
       "prompt": "Bản LEAK_LAB -O0 nhận 25 gói thiếu độ dài 2 byte, header 3. Mỗi malloc(4) thành công. Tổng payload cấp phát bị mất?",
-      "options": [
-        "50 byte",
-        "100 byte",
-        "0 byte"
-      ],
-      "correct": [
-        1
-      ],
+      "options": ["50 byte", "100 byte", "0 byte"],
+      "correct": [1],
       "explanation": "Mỗi ca đi qua nhánh mất 4 byte, không phụ thuộc 2 byte đầu vào. Con số này không gồm metadata allocator."
     },
     {
@@ -248,9 +205,7 @@
         "Kết luận RAM lỗi",
         "So dữ liệu đầu hàm với bản -Og -g và quan sát kết quả ra"
       ],
-      "correct": [
-        2
-      ],
+      "correct": [2],
       "explanation": "Tối ưu có thể loại vị trí lưu. Chưa có bằng chứng về RAM hay giá trị 0 và sửa ngay làm mất đối chứng."
     },
     {
@@ -272,9 +227,7 @@
         "Tăng timeout rồi kết luận parser đúng",
         "Dùng thời gian khi đang dừng làm độ trễ thực"
       ],
-      "correct": [
-        0
-      ],
+      "correct": [0],
       "explanation": "Dừng target làm thay đổi timing. Timeout che triệu chứng và khoảng dừng không đo độ trễ vận hành."
     },
     {
@@ -288,11 +241,7 @@
         "Gói thiếu payload sau khi malloc thành công",
         "Gói đúng sau free"
       ],
-      "correct": [
-        0,
-        1,
-        3
-      ],
+      "correct": [0, 1, 3],
       "explanation": "Hai ca đầu không sở hữu block. Gói đúng đã được free. Gói thiếu đi qua đường return sớm mà LEAK_LAB loại bỏ lệnh free nên làm mất block."
     },
     {
@@ -300,15 +249,83 @@
       "type": "Dự đoán",
       "topic": "Giao thức",
       "prompt": "Trong bản sạch, gói có header 5 và đủ 5 byte, nhưng malloc thất bại. Kết quả hiện tại?",
-      "options": [
-        "5",
-        "-1",
-        "-2"
-      ],
-      "correct": [
-        2
-      ],
+      "options": ["5", "-1", "-2"],
+      "correct": [2],
       "explanation": "Sau kiểm tra n khác 0, allocation diễn ra trước kiểm tra trần 4. Thất bại trả -2. Nếu đủ bộ nhớ mới đi tới -1, không bao giờ chấp nhận 5."
+    },
+    {
+      "id": "t05-q11",
+      "type": "Chọn một",
+      "topic": "Debug method",
+      "prompt": "Lỗi chỉ ở -O2. Bước tốt nhất?",
+      "options": [
+        "Giữ binary -O2 -g và input, so ca kiểm soát",
+        "Tắt -O2 rồi tuyên bố sửa",
+        "Đổi tất cả flags cùng lúc"
+      ],
+      "correct": [0],
+      "explanation": "Tối ưu đổi timing/layout và bộc lộ UB; thao tác đối chứng giữ nguyên một biến."
+    },
+    {
+      "id": "t05-q12",
+      "type": "Chọn một",
+      "topic": "GDB",
+      "prompt": "Backtrace cho biết điều gì chính xác nhất?",
+      "options": [
+        "Mọi lần ghi vào biến",
+        "Các frame đang hoạt động có thể unwind",
+        "Mọi instruction đã chạy"
+      ],
+      "correct": [1],
+      "explanation": "Backtrace không phải execution history. Dùng frame, args, locals theo ngữ cảnh."
+    },
+    {
+      "id": "t05-q13",
+      "type": "Chọn một",
+      "topic": "Crash",
+      "prompt": "Core dump có thể thiếu dù process nhận SIGSEGV?",
+      "options": [
+        "Không, luôn có tên core",
+        "Chỉ khi thiếu RAM mới không có",
+        "Có, do limit hoặc policy"
+      ],
+      "correct": [2],
+      "explanation": "Core phụ thuộc config, limits, permission và handler. Không suy ra từ signal một mình."
+    },
+    {
+      "id": "t05-q14",
+      "type": "Chọn một",
+      "topic": "ASan",
+      "prompt": "Một vòng chạy ASan sạch chứng minh gì?",
+      "options": [
+        "Chưa báo lỗi được hỗ trợ trên đường đã chạy",
+        "Mọi memory access đều an toàn",
+        "Không có race ở mọi lịch"
+      ],
+      "correct": [0],
+      "explanation": "Instrumentation và coverage có giới hạn; bổ sung test âm và tool phù hợp."
+    },
+    {
+      "id": "t05-q15",
+      "type": "Chọn một",
+      "topic": "Resource",
+      "prompt": "RSS tăng sau nhiều lần malloc/free, kết luận chắc memory leak?",
+      "options": [
+        "Chắc chắn do kernel bug",
+        "Không; đo allocation/reference và workload",
+        "Chắc chắn leak mọi byte"
+      ],
+      "correct": [1],
+      "explanation": "Allocator có thể giữ arena và trang resident; cần bằng chứng cụ thể."
+    },
+    {
+      "id": "t05-q16",
+      "type": "Chọn một",
+      "topic": "Tracing",
+      "prompt": "Cần xem app nhận ENOENT hay EACCES từ open. Công cụ phù hợp?",
+      "options": ["Chỉ xem wave GPIO", "Disassemble mọi hàm trước", "strace trên môi trường cho phép"],
+      "correct": [2],
+      "explanation": "strace cho thấy syscall, argument và return/errno; không phải source-level debugger."
     }
   ],
   "cards": [
@@ -371,6 +388,42 @@
       "topic": "Embedded",
       "front": "Vì sao không dùng độ trễ dưới debugger làm số liệu release?",
       "back": "Dừng luồng, overhead và thiết bị tiếp tục chạy làm thay đổi timing."
+    },
+    {
+      "id": "t05-c11",
+      "topic": "Debug method",
+      "front": "Debug info và symbol table khác nhau?",
+      "back": "Symbol liên hệ tên với địa chỉ; DWARF mô tả source, type, variable và quan hệ để debugger dùng."
+    },
+    {
+      "id": "t05-c12",
+      "topic": "GDB",
+      "front": "Watchpoint giúp tìm gì?",
+      "back": "Lần thay đổi giá trị/địa chỉ tùy loại watchpoint và khả năng target."
+    },
+    {
+      "id": "t05-c13",
+      "topic": "Crash",
+      "front": "Vì sao cần đúng binary khi đọc core?",
+      "back": "Địa chỉ, code, symbol và DWARF phải cùng build; mismatch dẫn tới frame sai."
+    },
+    {
+      "id": "t05-c14",
+      "topic": "ASan",
+      "front": "UBSan giúp phát hiện gì?",
+      "back": "Một số undefined behaviors như signed overflow hoặc shift không hợp lệ; không chứng minh không có UB."
+    },
+    {
+      "id": "t05-c15",
+      "topic": "Resource",
+      "front": "Definitely lost và still reachable khác nhau thế nào?",
+      "back": "Definitely lost không tìm được đường tham chiếu; still reachable còn đường tham chiếu, xem chính sách lifetime."
+    },
+    {
+      "id": "t05-c16",
+      "topic": "Tracing",
+      "front": "Debugger làm sai số timing vì sao?",
+      "back": "Dừng task, instrumentation và giao tiếp thay lịch, có thể tràn FIFO hoặc watchdog."
     }
   ]
 }

@@ -1,25 +1,21 @@
 {
   "id": "t06",
-  "summary": "Hai số fd khác nhau vẫn có thể dùng chung vị trí. Theo một lần đọc qua VFS, đo offset rồi viết vòng nhận frame chịu được dữ liệu tới từng phần.",
+  "summary": "Hiểu Linux system programming: syscall, process, VFS, descriptor, I/O, signal, IPC và cơ chế chờ.",
   "objectives": [
+    "Giải thích giao diện system call, VFS, process/thread và IPC",
+    "Phân biệt buffering, durability, blocking và các cơ chế readiness",
     "Phân biệt fd, struct file, dentry và inode.",
     "Dự đoán rồi đo ảnh hưởng của dup, open và pread.",
     "Lần theo đường đọc đồng bộ trên Linux v6.12.",
     "Tự kiểm thử short read, EINTR, EAGAIN và EOF giữa frame."
   ],
   "diagram": [
-    [
-      "Ứng dụng",
-      "Đưa fd, buffer và số byte tối đa cho read. Kiểm tra giá trị trả về kiểu ssize_t."
-    ],
+    ["Ứng dụng", "Đưa fd, buffer và số byte tối đa cho read. Kiểm tra giá trị trả về kiểu ssize_t."],
     [
       "Bảng fd",
       "Tra cứu descriptor trong ngữ cảnh tiến trình. Hai ô có thể cùng tham chiếu một struct file."
     ],
-    [
-      "VFS",
-      "ksys_read và vfs_read kiểm tra đối tượng, quyền và vị trí theo loại file."
-    ],
+    ["VFS", "ksys_read và vfs_read kiểm tra đối tượng, quyền và vị trí theo loại file."],
     [
       "file_operations",
       "Đi tới read hoặc qua new_sync_read tới read_iter trên đường đồng bộ ở v6.12 nếu được hỗ trợ."
@@ -44,50 +40,20 @@
   ],
   "ai": "AI viết if (read(fd, frame, 4) != 4) return END và đề xuất lseek để đọc lại trên pipe. Hãy dùng hai lịch ghi khác nhau, theo dõi used, errno và thời điểm đóng đầu ghi để review.",
   "resources": [
-    [
-      "Linux · VFS",
-      "https://docs.kernel.org/filesystems/vfs.html"
-    ],
-    [
-      "pipe(7)",
-      "https://man7.org/linux/man-pages/man7/pipe.7.html"
-    ],
-    [
-      "pread(2)",
-      "https://man7.org/linux/man-pages/man2/pread.2.html"
-    ],
-    [
-      "strace(1)",
-      "https://man7.org/linux/man-pages/man1/strace.1.html"
-    ],
-    [
-      "read(2)",
-      "https://man7.org/linux/man-pages/man2/read.2.html"
-    ],
-    [
-      "open(2)",
-      "https://man7.org/linux/man-pages/man2/open.2.html"
-    ],
-    [
-      "dup(2)",
-      "https://man7.org/linux/man-pages/man2/dup.2.html"
-    ],
-    [
-      "lseek(2)",
-      "https://man7.org/linux/man-pages/man2/lseek.2.html"
-    ],
-    [
-      "Linux 6.12 · fs/read_write.c",
-      "https://github.com/torvalds/linux/blob/v6.12/fs/read_write.c"
-    ],
-    [
-      "Linux 6.12 · fs/open.c",
-      "https://github.com/torvalds/linux/blob/v6.12/fs/open.c"
-    ],
-    [
-      "Linux 6.12 · fs/file.c",
-      "https://github.com/torvalds/linux/blob/v6.12/fs/file.c"
-    ]
+    ["Linux · VFS", "https://docs.kernel.org/filesystems/vfs.html"],
+    ["pipe(7)", "https://man7.org/linux/man-pages/man7/pipe.7.html"],
+    ["pread(2)", "https://man7.org/linux/man-pages/man2/pread.2.html"],
+    ["strace(1)", "https://man7.org/linux/man-pages/man1/strace.1.html"],
+    ["read(2)", "https://man7.org/linux/man-pages/man2/read.2.html"],
+    ["open(2)", "https://man7.org/linux/man-pages/man2/open.2.html"],
+    ["dup(2)", "https://man7.org/linux/man-pages/man2/dup.2.html"],
+    ["lseek(2)", "https://man7.org/linux/man-pages/man2/lseek.2.html"],
+    ["Linux 6.12 · fs/read_write.c", "https://github.com/torvalds/linux/blob/v6.12/fs/read_write.c"],
+    ["Linux 6.12 · fs/open.c", "https://github.com/torvalds/linux/blob/v6.12/fs/open.c"],
+    ["Linux 6.12 · fs/file.c", "https://github.com/torvalds/linux/blob/v6.12/fs/file.c"],
+    ["poll(2)", "https://man7.org/linux/man-pages/man2/poll.2.html"],
+    ["fsync(2)", "https://man7.org/linux/man-pages/man2/fsync.2.html"],
+    ["signal(7)", "https://man7.org/linux/man-pages/man7/signal.7.html"]
   ],
   "challenge": {
     "id": "t06-l3",
@@ -190,14 +156,8 @@
       "type": "Chọn một",
       "topic": "VFS",
       "prompt": "Một file có hai tên hard link. Mở riêng từng tên để đọc trên cùng filesystem. Mô hình nào phù hợp?",
-      "options": [
-        "Hai lần mở, một inode",
-        "Một lần mở do cùng inode",
-        "Mỗi tên buộc có inode riêng"
-      ],
-      "correct": [
-        0
-      ],
+      "options": ["Hai lần mở, một inode", "Một lần mở do cùng inode", "Mỗi tên buộc có inode riêng"],
+      "correct": [0],
       "explanation": "Hard link cho nhiều tên cùng inode. Mỗi open thành công tạo lần mở với vị trí riêng."
     },
     {
@@ -205,17 +165,8 @@
       "type": "Chọn nhiều",
       "topic": "Descriptor",
       "prompt": "Sau b=dup(a), điều gì được chia sẻ với file thường?",
-      "options": [
-        "File offset",
-        "O_NONBLOCK",
-        "FD_CLOEXEC như một cờ chung",
-        "Open file description"
-      ],
-      "correct": [
-        0,
-        1,
-        3
-      ],
+      "options": ["File offset", "O_NONBLOCK", "FD_CLOEXEC như một cờ chung", "Open file description"],
+      "correct": [0, 1, 3],
       "explanation": "Hai descriptor tham chiếu cùng lần mở nên cùng offset và file status flags. FD_CLOEXEC thuộc mỗi descriptor, dup tạo descriptor có cờ này tắt."
     },
     {
@@ -223,13 +174,8 @@
       "type": "Đúng / Sai",
       "topic": "Pipe",
       "prompt": "Một write 4 byte nguyên tử trên pipe thường đảm bảo consumer không bao giờ đọc chỉ 2 byte.",
-      "options": [
-        "Đúng",
-        "Sai"
-      ],
-      "correct": [
-        1
-      ],
+      "options": ["Đúng", "Sai"],
+      "correct": [1],
       "explanation": "Tính nguyên tử liên quan xen kẽ giữa writer. Reader có thể xin 2 byte. Pipe thường không giữ ranh giới bản tin."
     },
     {
@@ -237,14 +183,8 @@
       "type": "Đọc code",
       "topic": "VFS",
       "prompt": "File ABCD đã seek về 0. b=dup(a). pread(b,buf,1,2) thành công rồi read(a,buf,1). Byte thứ hai được lấy là gì?",
-      "options": [
-        "C",
-        "A",
-        "D"
-      ],
-      "correct": [
-        1
-      ],
+      "options": ["C", "A", "D"],
+      "correct": [1],
       "explanation": "pread lấy C riêng tại offset 2. Nó không tăng vị trí chung lên 3 và cũng không để lại ở 2. read bắt đầu tại 0."
     },
     {
@@ -252,14 +192,8 @@
       "type": "Dự đoán",
       "topic": "Pipe",
       "prompt": "Pipe nonblocking rỗng còn writer. Đọc 4 byte, sau đó đóng mọi writer mà không ghi rồi đọc tiếp. Kết quả nào đúng?",
-      "options": [
-        "0 rồi 0",
-        "-1 với EAGAIN rồi 0",
-        "-1 với ESPIPE rồi chờ mãi"
-      ],
-      "correct": [
-        1
-      ],
+      "options": ["0 rồi 0", "-1 với EAGAIN rồi 0", "-1 với ESPIPE rồi chờ mãi"],
+      "correct": [1],
       "explanation": "Rỗng còn writer là chưa sẵn sàng. Hết writer và dữ liệu mới thấy EOF. ESPIPE gắn với seek."
     },
     {
@@ -267,14 +201,8 @@
       "type": "Debug",
       "topic": "Short read",
       "prompt": "Khi nhận A rồi BCD, buffer cuối là BCD ở đầu và mất A, used lại bằng 4. Kiểm tra gì trước?",
-      "options": [
-        "Tên file tạm",
-        "Quyền thực thi binary",
-        "Đích lần read sau có cộng used không"
-      ],
-      "correct": [
-        2
-      ],
+      "options": ["Tên file tạm", "Quyền thực thi binary", "Đích lần read sau có cộng used không"],
+      "correct": [2],
       "explanation": "Số đếm tăng đúng nhưng prefix bị ghi đè gợi ý sai địa chỉ đích. Chương trình đã chạy và pipe không cần tên file."
     },
     {
@@ -296,9 +224,7 @@
         "Seek đầu đọc",
         "Đổi kích thước frame"
       ],
-      "correct": [
-        0
-      ],
+      "correct": [0],
       "explanation": "Một bản sao vẫn giữ vai trò writer. Seek không khả dụng và đổi frame không thay số tham chiếu."
     },
     {
@@ -312,11 +238,7 @@
         "Read trả 0 thì báo kết thúc sạch",
         "EINTR trước khi có byte thì thử lại theo chính sách"
       ],
-      "correct": [
-        0,
-        1,
-        3
-      ],
+      "correct": [0, 1, 3],
       "explanation": "Còn một ô trống. Chờ hoặc bị ngắt không xóa prefix. Read với count 1 trả 0 khi đã có ba byte là frame dở."
     },
     {
@@ -329,10 +251,74 @@
         "n tự bằng 0",
         "errno làm điều kiện tự sai"
       ],
-      "correct": [
-        0
-      ],
+      "correct": [0],
       "explanation": "Chuyển sang unsigned biến -1 thành SIZE_MAX. errno không điều khiển phép so sánh. Dùng ssize_t và chỉ ép sau khi xác nhận số dương."
+    },
+    {
+      "id": "t06-q11",
+      "type": "Chọn một",
+      "topic": "Syscall",
+      "prompt": "Gọi strlen có chắc tạo syscall?",
+      "options": ["Không; thường tính trong user space", "Luôn gọi read kernel", "Luôn tạo thread"],
+      "correct": [0],
+      "explanation": "Library API không đồng nhất syscall ABI; strlen xử lý vùng nhớ hợp lệ."
+    },
+    {
+      "id": "t06-q12",
+      "type": "Chọn một",
+      "topic": "Descriptor",
+      "prompt": "Fork rồi con đọc qua fd kế thừa. Offset regular file có thể ảnh hưởng parent?",
+      "options": ["Chỉ khi cùng tên file", "Có; cùng open file description", "Không vì PID khác"],
+      "correct": [1],
+      "explanation": "Fork kế thừa reference, không tự open lại. Offset chung có thể đổi."
+    },
+    {
+      "id": "t06-q13",
+      "type": "Chọn một",
+      "topic": "VFS",
+      "prompt": "Một symlink chỉ tới file bị unlink, không còn tên nào ở path gốc. Điều gì đúng?",
+      "options": [
+        "Symlink tự thành hard link",
+        "fd cũ bắt buộc lỗi EBADF",
+        "Lookup qua symlink có thể ENOENT dù fd cũ còn đọc được"
+      ],
+      "correct": [2],
+      "explanation": "Symlink phân giải path; fd giữ reference độc lập."
+    },
+    {
+      "id": "t06-q14",
+      "type": "Chọn một",
+      "topic": "Short I/O",
+      "prompt": "write xin 5 byte trả 2. Lần tiếp theo nên làm gì?",
+      "options": ["Tiếp ở p+2 với 3 byte còn lại", "Gửi lại 5 byte từ đầu", "Đọc errno rồi xóa file"],
+      "correct": [0],
+      "explanation": "Return dương là tiến triển; gửi lại đầu gây lặp; errno không có ý nghĩa quyết định khi thành công."
+    },
+    {
+      "id": "t06-q15",
+      "type": "Chọn một",
+      "topic": "Durability",
+      "prompt": "fflush trả thành công. Có đảm bảo tồn tại qua mất điện?",
+      "options": [
+        "Có nếu stdout",
+        "Không; cần xem fsync, filesystem, thiết bị và metadata",
+        "Có, bằng chứng đã ghi flash"
+      ],
+      "correct": [1],
+      "explanation": "fflush đẩy buffer stdio xuống hệ thống, chưa hứa crash durability."
+    },
+    {
+      "id": "t06-q16",
+      "type": "Chọn một",
+      "topic": "Readiness",
+      "prompt": "poll báo POLLHUP kèm POLLIN trên pipe. Cần xử lý gì?",
+      "options": [
+        "Bỏ toàn bộ buffer ngay",
+        "Chờ vô tận vì không có POLLOUT",
+        "Đọc/drain dữ liệu còn lại rồi kiểm tra EOF"
+      ],
+      "correct": [2],
+      "explanation": "HUP có thể tồn tại cùng dữ liệu đang chờ; readiness không hứa đủ frame."
     }
   ],
   "cards": [
@@ -395,6 +381,42 @@
       "topic": "VFS",
       "front": "Đâu là điểm phân nhánh trong vfs_read Linux 6.12?",
       "back": "Kiểm tra callback read hoặc read_iter qua new_sync_read trên đường hỗ trợ."
+    },
+    {
+      "id": "t06-c11",
+      "topic": "Syscall",
+      "front": "Syscall khác chuyển task thế nào?",
+      "back": "Syscall đổi sang ngữ cảnh kernel; context switch chọn task khác, chỉ xảy ra khi cần."
+    },
+    {
+      "id": "t06-c12",
+      "topic": "Descriptor",
+      "front": "O_CLOEXEC liên quan gì tới exec?",
+      "back": "Yêu cầu descriptor đóng khi exec thành công, tránh leak fd qua chương trình mới."
+    },
+    {
+      "id": "t06-c13",
+      "topic": "VFS",
+      "front": "superblock, inode, dentry, struct file là gì?",
+      "back": "Filesystem instance, đối tượng/metadata, tên trong ngữ cảnh, và trạng thái lần mở."
+    },
+    {
+      "id": "t06-c14",
+      "topic": "Short I/O",
+      "front": "EINTR khác EAGAIN thế nào?",
+      "back": "EINTR syscall bị ngắt trước tiến triển theo hợp đồng; EAGAIN tạm chưa sẵn sàng cho nonblocking."
+    },
+    {
+      "id": "t06-c15",
+      "topic": "Durability",
+      "front": "Page cache làm thay đổi ý nghĩa write thành công thế nào?",
+      "back": "Kernel có thể nhận dữ liệu vào RAM rồi ghi xuống sau; sync/durability cần hợp đồng riêng."
+    },
+    {
+      "id": "t06-c16",
+      "topic": "Readiness",
+      "front": "Pipe thường và datagram socket khác nhau?",
+      "back": "Pipe/stream mang dòng byte, không giữ frame ứng dụng; datagram có ranh giới message theo API."
     }
   ]
 }

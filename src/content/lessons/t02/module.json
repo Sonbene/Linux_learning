@@ -1,28 +1,18 @@
 {
   "id": "t02",
-  "summary": "Giải mã một packet có byte 0 và xác định ai giữ bộ nhớ sau khi hàm trả về.",
+  "summary": "Nắm cách C biểu diễn dữ liệu và quản lý bộ nhớ: bit, pointer, lifetime, ownership, struct, endian và parser an toàn.",
   "objectives": [
+    "Đọc kiểu và layout C, tính byte và bit đúng trên host/target",
+    "Phân tích vòng đời, ownership, alias và thiết kế API an toàn",
     "Giải mã LE16 không phụ thuộc alignment",
     "Kiểm tra biên trước mọi truy cập",
     "Phân biệt view đi mượn và bản sao sở hữu riêng"
   ],
   "diagram": [
-    [
-      "RX buffer",
-      "Caller bảo đảm n byte đọc được và còn sống trong suốt lúc sử dụng."
-    ],
-    [
-      "Header",
-      "Đọc hai byte sau khi kiểm tra chiều dài tối thiểu."
-    ],
-    [
-      "Decoder",
-      "So độ dài khai báo với giới hạn và n trừ 2."
-    ],
-    [
-      "Consumer",
-      "Chọn copy hoặc giữ quyền dùng buffer tới khi xử lý xong."
-    ]
+    ["RX buffer", "Caller bảo đảm n byte đọc được và còn sống trong suốt lúc sử dụng."],
+    ["Header", "Đọc hai byte sau khi kiểm tra chiều dài tối thiểu."],
+    ["Decoder", "So độ dài khai báo với giới hạn và n trừ 2."],
+    ["Consumer", "Chọn copy hoặc giữ quyền dùng buffer tới khi xử lý xong."]
   ],
   "interviews": [
     "Vì sao const không đồng nghĩa với immutable?",
@@ -43,22 +33,11 @@
       "WG14 · C11 draft N1570, 6.2.4 và 6.7.6.3",
       "https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf"
     ],
-    [
-      "Linux · memcpy(3)",
-      "https://man7.org/linux/man-pages/man3/memcpy.3.html"
-    ],
-    [
-      "Clang · AddressSanitizer",
-      "https://clang.llvm.org/docs/AddressSanitizer.html"
-    ],
-    [
-      "GCC · Instrumentation options",
-      "https://gcc.gnu.org/onlinedocs/gcc/Instrumentation-Options.html"
-    ],
-    [
-      "Linux 6.12 · overflow.h",
-      "https://github.com/torvalds/linux/blob/v6.12/include/linux/overflow.h"
-    ]
+    ["Linux · memcpy(3)", "https://man7.org/linux/man-pages/man3/memcpy.3.html"],
+    ["Clang · AddressSanitizer", "https://clang.llvm.org/docs/AddressSanitizer.html"],
+    ["GCC · Instrumentation options", "https://gcc.gnu.org/onlinedocs/gcc/Instrumentation-Options.html"],
+    ["Linux 6.12 · overflow.h", "https://github.com/torvalds/linux/blob/v6.12/include/linux/overflow.h"],
+    ["malloc(3)", "https://man7.org/linux/man-pages/man3/malloc.3.html"]
   ],
   "challenge": {
     "id": "t02-l3",
@@ -77,16 +56,9 @@
     "why": "Kiểm tra toàn bộ điều kiện rồi mới ghi cho phép caller xử lý lỗi nhất quán.",
     "pitfall": "So strlen thay vì số byte trong payload hoặc chỉ kiểm tra header.",
     "debug": "Điền đích bằng mẫu 0xA5 trước từng ca. So toàn bộ đích sau lỗi.",
-    "criteria": [
-      "Có test đích thiếu một byte",
-      "Có test thay đổi nguồn",
-      "Nêu giới hạn của sanitizer"
-    ],
+    "criteria": ["Có test đích thiếu một byte", "Có test thay đổi nguồn", "Nêu giới hạn của sanitizer"],
     "extra": "Tạo callback nhận context và ghi rõ ai giữ vùng nhớ sau khi trả về.",
-    "hints": [
-      "Liệt kê mọi điều kiện làm hàm thất bại.",
-      "Tách bước xác thực khỏi bước copy."
-    ],
+    "hints": ["Liệt kê mọi điều kiện làm hàm thất bại.", "Tách bước xác thực khỏi bước copy."],
     "solution": "Dùng view tạm đã qua decode. Kiểm tra con trỏ và capacity trước memcpy, chỉ copy khi len dương. Gán out_len sau cùng. Caller chịu trách nhiệm về lifetime và các vùng không chồng lấn."
   },
   "labs": [
@@ -107,16 +79,9 @@
       "why": "Chiều dài tính bằng byte. Header 00 01 khai báo 256, vượt cả giới hạn lẫn dữ liệu thật.",
       "pitfall": "Đổi bytes nhưng quên sửa size hoặc expected.",
       "debug": "Dừng ở nhánh sau kiểm tra n, in n và len bằng %zu. Kiểm tra fixture trước logic.",
-      "criteria": [
-        "Có bảng sáu dự đoán",
-        "Xác nhận ca NUL vẫn dài 3",
-        "Có phép thử đảo endian"
-      ],
+      "criteria": ["Có bảng sáu dự đoán", "Xác nhận ca NUL vẫn dài 3", "Có phép thử đảo endian"],
       "extra": "Thêm kiểm thử dữ liệu dư sau frame hợp lệ.",
-      "hints": [
-        "Đánh số byte từ 0.",
-        "Viết giá trị len dưới dạng low + 256 nhân high."
-      ],
+      "hints": ["Đánh số byte từ 0.", "Viết giá trị len dưới dạng low + 256 nhân high."],
       "solution": "Từ chối n nhỏ hơn 2 trước, sau đó từ chối len lớn hơn 4 hoặc khác n-2. Với 01 00 5A, view phải chỉ đúng byte 5A."
     },
     {
@@ -136,10 +101,7 @@
       "why": "View vẫn trỏ rx còn copy giữ snapshot ở thời điểm memcpy.",
       "pitfall": "Kết luận đây là dangling pointer dù rx vẫn còn sống.",
       "debug": "Dừng trước và sau phép gán rx[0]. So địa chỉ và xem ba byte bằng x/3bx rx trong GDB.",
-      "criteria": [
-        "Có log trước và sau thay đổi",
-        "Mô tả ai được quyền tái sử dụng rx"
-      ],
+      "criteria": ["Có log trước và sau thay đổi", "Mô tả ai được quyền tái sử dụng rx"],
       "extra": "Tính bộ nhớ cho 16 snapshot, mỗi payload 256 byte, chưa kể metadata.",
       "hints": [
         "const áp dụng qua đường truy cập nào?",
@@ -154,14 +116,8 @@
       "type": "Dự đoán",
       "topic": "Endianness",
       "prompt": "Header 01 00, n=3 và còn một byte payload 00. Decoder bài học nhận bao nhiêu byte payload?",
-      "options": [
-        "0",
-        "1",
-        "256"
-      ],
-      "correct": [
-        1
-      ],
+      "options": ["0", "1", "256"],
+      "correct": [1],
       "explanation": "LE16 đặt byte thấp trước. 00 là dữ liệu, không làm độ dài bằng 0. 256 là kết quả đọc ngược thứ tự."
     },
     {
@@ -174,10 +130,7 @@
         "Trả địa chỉ local tự động",
         "Cấp phát vùng mới rồi chuyển ownership có quy ước"
       ],
-      "correct": [
-        0,
-        2
-      ],
+      "correct": [0, 2],
       "explanation": "Vùng caller và vùng cấp phát còn sống theo hợp đồng. Mảng local tự động hết lifetime khi rời khối."
     },
     {
@@ -185,13 +138,8 @@
       "type": "Đúng / Sai",
       "topic": "Ownership",
       "prompt": "View const bảo đảm DMA không thay đổi dữ liệu khi CPU đang đọc.",
-      "options": [
-        "Đúng",
-        "Sai"
-      ],
-      "correct": [
-        1
-      ],
+      "options": ["Đúng", "Sai"],
+      "correct": [1],
       "explanation": "const chỉ hạn chế ghi qua biểu thức đó. Phải có giao thức chuyển quyền với DMA."
     },
     {
@@ -199,14 +147,8 @@
       "type": "Đọc code",
       "topic": "Giới hạn",
       "prompt": "Trong void f(uint8_t a[32]), sizeof a cho thông tin gì?",
-      "options": [
-        "Kích thước con trỏ",
-        "Luôn 32",
-        "Số byte đã nhận"
-      ],
-      "correct": [
-        0
-      ],
+      "options": ["Kích thước con trỏ", "Luôn 32", "Số byte đã nhận"],
+      "correct": [0],
       "explanation": "Tham số mảng điều chỉnh thành con trỏ. Nó không mang chiều dài khai báo hay chiều dài runtime."
     },
     {
@@ -214,14 +156,8 @@
       "type": "Debug",
       "topic": "Giới hạn",
       "prompt": "Parser chấp nhận frame thiếu khi n=1. Đoạn nào cần xem trước?",
-      "options": [
-        "Định dạng printf",
-        "Điều kiện n < 2 trước đọc và trước n-2",
-        "Tốc độ UART"
-      ],
-      "correct": [
-        1
-      ],
+      "options": ["Định dạng printf", "Điều kiện n < 2 trước đọc và trước n-2", "Tốc độ UART"],
+      "correct": [1],
       "explanation": "Số không dấu có thể quay vòng. Kiểm tra kích thước trước cả giải mã. Định dạng và tốc độ không sửa hợp đồng bộ nhớ."
     },
     {
@@ -234,9 +170,7 @@
         "Thêm const vào view",
         "Copy trước khi trả slot hoặc giữ slot đến khi xong"
       ],
-      "correct": [
-        2
-      ],
+      "correct": [2],
       "explanation": "Phải bảo vệ dữ liệu trong khoảng consumer cần. Đổi tên và const không ngăn owner tái ghi."
     },
     {
@@ -249,9 +183,7 @@
         "Ép uint16_t* rồi dereference",
         "Lấy src[0] cho mọi độ dài"
       ],
-      "correct": [
-        0
-      ],
+      "correct": [0],
       "explanation": "Ghép byte chỉ yêu cầu alignment của byte. Ép kiểu phụ thuộc alignment, kiểu truy cập và endian. Lấy một byte làm mất phần cao."
     },
     {
@@ -259,14 +191,8 @@
       "type": "Dự đoán",
       "topic": "Giới hạn",
       "prompt": "Header 02 00, n=5. Với đúng một frame không padding, kết quả là gì?",
-      "options": [
-        "Nhận 3",
-        "Nhận 2 và bỏ dư",
-        "Từ chối"
-      ],
-      "correct": [
-        2
-      ],
+      "options": ["Nhận 3", "Nhận 2 và bỏ dư", "Từ chối"],
+      "correct": [2],
       "explanation": "Sau header còn 3 byte khác 2. Bỏ dư chỉ hợp lệ cho một giao thức khác."
     },
     {
@@ -279,9 +205,7 @@
         "Thêm sleep rồi coi là xong",
         "Đổi mọi biến thành static"
       ],
-      "correct": [
-        0
-      ],
+      "correct": [0],
       "explanation": "Đọc đúng vùng còn sống nhưng sai phiên dữ liệu là lỗi logic. Static vẫn có thể bị ghi đè, sleep không bảo đảm thứ tự."
     },
     {
@@ -292,6 +216,76 @@
       "options": [],
       "correct": [],
       "explanation": "Đạt khi mô tả ai cấp phát, điều kiện len hợp lệ, hạn dùng, lúc trả quyền và hành vi khi lỗi. Chỉ kiểm tra NULL chưa đủ."
+    },
+    {
+      "id": "t02-q11",
+      "type": "Chọn một",
+      "topic": "Integer",
+      "prompt": "size_t n = 0; n - 1 có hành vi gì?",
+      "options": [
+        "Quay vòng theo modulo của kiểu unsigned",
+        "Luôn bằng -1 kiểu signed",
+        "Compiler bắt buộc báo runtime error"
+      ],
+      "correct": [0],
+      "explanation": "Unsigned wrap có định nghĩa; kiểm tra n trước phép trừ. Không suy ra signed arithmetic."
+    },
+    {
+      "id": "t02-q12",
+      "type": "Chọn một",
+      "topic": "Pointer",
+      "prompt": "Trong hàm void f(int a[8]), sizeof a diễn tả gì?",
+      "options": [
+        "Số phần tử chưa qua xử lý",
+        "Kích thước kiểu pointer sau điều chỉnh tham số",
+        "Luôn 8*sizeof(int)"
+      ],
+      "correct": [1],
+      "explanation": "Tham số array được điều chỉnh thành pointer. Truyền length riêng."
+    },
+    {
+      "id": "t02-q13",
+      "type": "Chọn một",
+      "topic": "Lifetime",
+      "prompt": "realloc(p, 128) báo NULL. Với p hợp lệ và size dương, điều gì đúng?",
+      "options": ["p cũ luôn đã free", "Object cũ thành static", "Object cũ vẫn phải được quản lý"],
+      "correct": [2],
+      "explanation": "Giữ p cho tới khi biết realloc thành công; gán trực tiếp có thể mất tham chiếu."
+    },
+    {
+      "id": "t02-q14",
+      "type": "Chọn một",
+      "topic": "Binary",
+      "prompt": "Buffer {'A',0,'B',0}, strlen bằng bao nhiêu?",
+      "options": ["1", "4", "3"],
+      "correct": [0],
+      "explanation": "strlen dừng ở NUL đầu tiên, không đếm độ dài buffer binary."
+    },
+    {
+      "id": "t02-q15",
+      "type": "Chọn một",
+      "topic": "Representation",
+      "prompt": "Gửi struct {uint8_t c; uint32_t v;} trực tiếp qua UART có rủi ro gì?",
+      "options": [
+        "Pointer tự serialize theo chuẩn mạng",
+        "Padding, endian và layout ABI khác nhau",
+        "Luôn đúng đúng 5 byte"
+      ],
+      "correct": [1],
+      "explanation": "Không có cam kết wire format từ layout C. Serialize field và validate length."
+    },
+    {
+      "id": "t02-q16",
+      "type": "Chọn một",
+      "topic": "Synchronization",
+      "prompt": "Hai thread cùng tăng biến volatile int. Có an toàn không?",
+      "options": [
+        "Có vì volatile là mutex",
+        "Có vì int luôn atomic increment",
+        "Không đảm bảo; vẫn có data race"
+      ],
+      "correct": [2],
+      "explanation": "volatile không tạo atomic read-modify-write hoặc synchronization."
     }
   ],
   "cards": [
@@ -354,6 +348,42 @@
       "topic": "Lifetime",
       "front": "Một lần sanitizer sạch còn bỏ sót gì?",
       "back": "Đường code chưa chạy, lỗi logic, hoặc đọc dữ liệu cũ trong vùng vẫn hợp lệ."
+    },
+    {
+      "id": "t02-c11",
+      "topic": "Integer",
+      "front": "Vì sao kiểm tra số byte âm trước khi ép sang size_t?",
+      "back": "Giá trị lỗi âm có thể chuyển thành số unsigned rất lớn; giữ ssize_t đến khi xác nhận n >= 0."
+    },
+    {
+      "id": "t02-c12",
+      "topic": "Pointer",
+      "front": "One-past pointer có thể dùng làm gì?",
+      "back": "Làm mốc kết thúc hoặc phép toán hợp lệ cùng mảng; không dereference."
+    },
+    {
+      "id": "t02-c13",
+      "topic": "Lifetime",
+      "front": "Vì sao dùng biến tạm cho realloc?",
+      "back": "Khi lỗi với size dương, con trỏ cũ còn hợp lệ. Thành công thì cập nhật ownership và không dùng alias cũ."
+    },
+    {
+      "id": "t02-c14",
+      "topic": "Binary",
+      "front": "memcpy khác memmove ở đâu?",
+      "back": "memcpy yêu cầu vùng nguồn/đích không chồng; memmove hỗ trợ chồng. Cả hai cần n byte hợp lệ."
+    },
+    {
+      "id": "t02-c15",
+      "topic": "Representation",
+      "front": "Alignment và padding dùng để làm gì?",
+      "back": "Đáp ứng yêu cầu bố trí/truy cập đối tượng của ABI; có thể khiến sizeof struct lớn hơn tổng field."
+    },
+    {
+      "id": "t02-c16",
+      "topic": "Synchronization",
+      "front": "const uint8_t *p đảm bảo gì?",
+      "back": "Không sửa byte qua p; alias khác có thể ghi, lifetime vẫn cần hợp đồng."
     }
   ]
 }

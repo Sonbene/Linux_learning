@@ -1,28 +1,18 @@
 {
   "id": "t01",
-  "summary": "Điều tra vì sao read() trả về 0 byte ngay sau khi ghi dữ liệu vào file.",
+  "summary": "Xây nền Linux: kiến trúc hệ thống, shell, filesystem, quyền, process và file I/O từ user space đến kernel.",
   "objectives": [
+    "Vẽ được kiến trúc Embedded Linux và chỉ ra ranh giới user/kernel",
+    "Sử dụng shell, filesystem, quyền và process để tìm lỗi môi trường",
     "Phân biệt đường dẫn, fd và trạng thái mở",
     "Dự đoán offset qua write, read và dup",
     "Dùng log để loại trừ giả thuyết mất dữ liệu"
   ],
   "diagram": [
-    [
-      "Ứng dụng C",
-      "Gọi read(fd, buf, 4). Kiểm tra kết quả có dấu trước khi dùng dữ liệu."
-    ],
-    [
-      "Bảng fd",
-      "Mỗi số fd chọn một mục đang mở trong tiến trình. dup tạo thêm mục."
-    ],
-    [
-      "struct file",
-      "Hai mục có thể dùng chung f_pos. open riêng có vị trí riêng."
-    ],
-    [
-      "Filesystem",
-      "Dữ liệu có thể ở page cache. Cần phép đo khác để kết luận về I/O vật lý."
-    ]
+    ["Ứng dụng C", "Gọi read(fd, buf, 4). Kiểm tra kết quả có dấu trước khi dùng dữ liệu."],
+    ["Bảng fd", "Mỗi số fd chọn một mục đang mở trong tiến trình. dup tạo thêm mục."],
+    ["struct file", "Hai mục có thể dùng chung f_pos. open riêng có vị trí riêng."],
+    ["Filesystem", "Dữ liệu có thể ở page cache. Cần phép đo khác để kết luận về I/O vật lý."]
   ],
   "interviews": [
     "Tại sao fd có thể được tái sử dụng sau close?",
@@ -39,30 +29,15 @@
   ],
   "ai": "AI đề nghị thêm fsync(fd) rồi sleep(1) để sửa read bằng 0. Phân tích giả định về cache. Viết phép thử tách thay đổi offset khỏi thay đổi thời gian chờ.",
   "resources": [
-    [
-      "Linux · open(2)",
-      "https://man7.org/linux/man-pages/man2/open.2.html"
-    ],
-    [
-      "Linux · read(2)",
-      "https://man7.org/linux/man-pages/man2/read.2.html"
-    ],
-    [
-      "Linux · lseek(2)",
-      "https://man7.org/linux/man-pages/man2/lseek.2.html"
-    ],
-    [
-      "Linux · dup(2)",
-      "https://man7.org/linux/man-pages/man2/dup.2.html"
-    ],
-    [
-      "Linux · pread(2)",
-      "https://man7.org/linux/man-pages/man2/pread.2.html"
-    ],
-    [
-      "Linux 6.12 · fs/read_write.c",
-      "https://github.com/torvalds/linux/blob/v6.12/fs/read_write.c"
-    ]
+    ["Linux · open(2)", "https://man7.org/linux/man-pages/man2/open.2.html"],
+    ["Linux · read(2)", "https://man7.org/linux/man-pages/man2/read.2.html"],
+    ["Linux · lseek(2)", "https://man7.org/linux/man-pages/man2/lseek.2.html"],
+    ["Linux · dup(2)", "https://man7.org/linux/man-pages/man2/dup.2.html"],
+    ["Linux · pread(2)", "https://man7.org/linux/man-pages/man2/pread.2.html"],
+    ["Linux 6.12 · fs/read_write.c", "https://github.com/torvalds/linux/blob/v6.12/fs/read_write.c"],
+    ["The Linux Command Line · sách mở của tác giả", "https://linuxcommand.org/tlcl.php"],
+    ["path_resolution(7)", "https://man7.org/linux/man-pages/man7/path_resolution.7.html"],
+    ["fsync(2)", "https://man7.org/linux/man-pages/man2/fsync.2.html"]
   ],
   "challenge": {
     "id": "t01-l3",
@@ -81,11 +56,7 @@
     "why": "NUL chỉ kết thúc biểu diễn chuỗi. Số byte đọc cần theo return thực tế.",
     "pitfall": "Vẫn trừ 1 khỏi sizeof của mảng khởi tạo bằng bốn số.",
     "debug": "In từng byte với chỉ số nhỏ hơn số đã đọc, kiểm tra n trước khi cộng.",
-    "criteria": [
-      "So đủ bốn byte",
-      "Có ca file rỗng",
-      "Không rò descriptor ở nhánh lỗi"
-    ],
+    "criteria": ["So đủ bốn byte", "Có ca file rỗng", "Không rò descriptor ở nhánh lỗi"],
     "extra": "Đổi sang pread và đo vị trí trước sau.",
     "hints": [
       "Tách chiều dài packet khỏi độ dài chuỗi.",
@@ -111,11 +82,7 @@
       "why": "Test yêu cầu đọc đủ ABCD. Vị trí hiện tại trùng kích thước file nên không còn byte tiếp theo.",
       "pitfall": "Nhầm read của loader với read từ file tạm.",
       "debug": "Theo fd từ lúc tạo đến close. Nếu trace bị cấm, dùng observe và ghi rõ giới hạn.",
-      "criteria": [
-        "Có kết quả trước sửa",
-        "Ghi được ba vị trí",
-        "Bác bỏ một giả thuyết bằng phép đo"
-      ],
+      "criteria": ["Có kết quả trước sửa", "Ghi được ba vị trí", "Bác bỏ một giả thuyết bằng phép đo"],
       "extra": "Đo read có count 0 tại offset 0.",
       "hints": [
         "Xem return của write trước khi nghi phần cứng.",
@@ -141,15 +108,9 @@
       "why": "a và b dùng chung một vị trí. c được open trước unlink, giữ một vị trí độc lập.",
       "pitfall": "Gọi open theo tên sau khi đã unlink.",
       "debug": "Kiểm tra thứ tự open và unlink. Xem các giá trị trả về và dùng lseek SEEK_CUR trên từng fd.",
-      "criteria": [
-        "Có sơ đồ hai trạng thái mở",
-        "Giải thích sự thay đổi khi đảo thứ tự"
-      ],
+      "criteria": ["Có sơ đồ hai trạng thái mở", "Giải thích sự thay đổi khi đảo thứ tự"],
       "extra": "Thay read đầu bằng pread tại offset 2.",
-      "hints": [
-        "Đếm số lần mở thực sự.",
-        "Đặt b vào cùng ô trạng thái với a."
-      ],
+      "hints": ["Đếm số lần mở thực sự.", "Đặt b vào cùng ô trạng thái với a."],
       "solution": "Sau khi a đọc A, b bắt đầu ở byte số 1. c vẫn bắt đầu từ byte 0. pread không dịch offset của a."
     }
   ],
@@ -159,14 +120,8 @@
       "type": "Dự đoán",
       "topic": "Offset",
       "prompt": "File mới, write trả 4, read(fd,b,2) ngay sau đó. Kết quả nào đúng với regular file không đổi?",
-      "options": [
-        "2 byte AB",
-        "0 byte",
-        "Lỗi vì chưa gọi fsync"
-      ],
-      "correct": [
-        1
-      ],
+      "options": ["2 byte AB", "0 byte", "Lỗi vì chưa gọi fsync"],
+      "correct": [1],
       "explanation": "Vị trí đã là 4, bằng kích thước file. AB cần bắt đầu ở 0. fsync không phải điều kiện đọc từ file vừa ghi."
     },
     {
@@ -174,15 +129,8 @@
       "type": "Chọn nhiều",
       "topic": "Descriptor",
       "prompt": "Chọn mọi thao tác tạo descriptor cùng trạng thái mở với a khi thành công.",
-      "options": [
-        "dup(a)",
-        "open cùng tên lần nữa",
-        "dup2(a, b) với b khác a"
-      ],
-      "correct": [
-        0,
-        2
-      ],
+      "options": ["dup(a)", "open cùng tên lần nữa", "dup2(a, b) với b khác a"],
+      "correct": [0, 2],
       "explanation": "Hai biến thể dup nhân bản tham chiếu. open tạo trạng thái mới dù inode có thể trùng."
     },
     {
@@ -190,13 +138,8 @@
       "type": "Đúng / Sai",
       "topic": "EOF",
       "prompt": "read(fd,b,0) trả 0 đủ chứng minh regular file trống.",
-      "options": [
-        "Đúng",
-        "Sai"
-      ],
-      "correct": [
-        1
-      ],
+      "options": ["Đúng", "Sai"],
+      "correct": [1],
       "explanation": "Yêu cầu 0 byte có thể trả 0 ở mọi vị trí hợp lệ. So kích thước hoặc đọc count dương trong điều kiện kiểm soát."
     },
     {
@@ -204,14 +147,8 @@
       "type": "Đọc code",
       "topic": "Kiểu dữ liệu",
       "prompt": "size_t n = read(fd,b,4); if (n < 0) ... sai ở đâu?",
-      "options": [
-        "size_t không giữ dấu lỗi",
-        "Kernel luôn trả 4",
-        "b phải là chuỗi"
-      ],
-      "correct": [
-        0
-      ],
+      "options": ["size_t không giữ dấu lỗi", "Kernel luôn trả 4", "b phải là chuỗi"],
+      "correct": [0],
       "explanation": "size_t không dấu, -1 chuyển thành giá trị lớn. ssize_t giữ được lỗi, còn read có thể ngắn và chấp nhận byte nhị phân."
     },
     {
@@ -219,14 +156,8 @@
       "type": "Debug",
       "topic": "Dữ liệu nhị phân",
       "prompt": "n bằng 3, log %.*s chỉ có A. Phép đo tiếp theo?",
-      "options": [
-        "Tăng timeout",
-        "Đếm bằng strlen",
-        "In ba byte hợp lệ dạng hex"
-      ],
-      "correct": [
-        2
-      ],
+      "options": ["Tăng timeout", "Đếm bằng strlen", "In ba byte hợp lệ dạng hex"],
+      "correct": [2],
       "explanation": "NUL trong dữ liệu làm định dạng dừng. strlen cũng dừng ở NUL và timeout không kiểm tra nội dung."
     },
     {
@@ -234,14 +165,8 @@
       "type": "Tình huống",
       "topic": "Offset",
       "prompt": "Một thread khác đang dùng chung offset. Cần đọc riêng byte thứ 5 trên file seek được.",
-      "options": [
-        "lseek rồi read không khóa",
-        "pread với offset 4",
-        "dup rồi read"
-      ],
-      "correct": [
-        1
-      ],
+      "options": ["lseek rồi read không khóa", "pread với offset 4", "dup rồi read"],
+      "correct": [1],
       "explanation": "pread không dịch vị trí chung. dup chia sẻ offset, còn cặp lseek và read có thể bị chen giữa."
     },
     {
@@ -249,14 +174,8 @@
       "type": "Chọn một",
       "topic": "EOF",
       "prompt": "Với count dương, dữ liệu không đổi, regular file trả 0 tại cuối file. Nên làm gì trong vòng đọc đến hết?",
-      "options": [
-        "Dừng và xử lý phần đã có",
-        "Lặp vô hạn",
-        "Báo lỗi bằng errno"
-      ],
-      "correct": [
-        0
-      ],
+      "options": ["Dừng và xử lý phần đã có", "Lặp vô hạn", "Báo lỗi bằng errno"],
+      "correct": [0],
       "explanation": "Đã hết dữ liệu ở vị trí hiện tại. Lặp không tạo thêm byte. errno chỉ có nghĩa khi lời gọi báo lỗi."
     },
     {
@@ -264,14 +183,8 @@
       "type": "Dự đoán",
       "topic": "Descriptor",
       "prompt": "a và b=dup(a), cùng ở 0. Đọc một byte qua b rồi lseek(a,0,SEEK_CUR) trên file ABCD trả gì?",
-      "options": [
-        "0",
-        "4",
-        "1"
-      ],
-      "correct": [
-        2
-      ],
+      "options": ["0", "4", "1"],
+      "correct": [2],
       "explanation": "b đã đẩy vị trí chung một byte. Kích thước file không quyết định số byte đã đọc."
     },
     {
@@ -284,9 +197,7 @@
         "Tên đã gỡ, đối tượng còn được tham chiếu",
         "Kernel bỏ qua quyền vì cache"
       ],
-      "correct": [
-        1
-      ],
+      "correct": [1],
       "explanation": "Tên và tham chiếu mở có vòng đời khác nhau. Không cần giả định trì hoãn hay bỏ qua quyền."
     },
     {
@@ -297,6 +208,80 @@
       "options": [],
       "correct": [],
       "explanation": "Đạt nếu nêu được kích thước, vị trí trước read, thay đổi chỉ vị trí rồi so số byte và nội dung. Chỉ thêm thời gian chờ không cô lập được biến."
+    },
+    {
+      "id": "t01-q11",
+      "type": "Chọn một",
+      "topic": "Kiến trúc Linux",
+      "prompt": "Điều nào đúng khi một board dùng BusyBox thay phần lớn GNU tools?",
+      "options": [
+        "Có thể vẫn chạy cùng Linux kernel",
+        "Bắt buộc đổi ISA của CPU",
+        "Không còn user space"
+      ],
+      "correct": [0],
+      "explanation": "BusyBox là tập tiện ích user space. Kernel và ISA là những lớp khác."
+    },
+    {
+      "id": "t01-q12",
+      "type": "Chọn một",
+      "topic": "Shell",
+      "prompt": "Service mở cfg/a từ cwd khác với terminal. Phép đo đầu tiên là gì?",
+      "options": [
+        "Đổi compiler",
+        "Ghi cwd, đường dẫn và errno trong cả hai môi trường",
+        "Chmod 777 toàn bộ project"
+      ],
+      "correct": [1],
+      "explanation": "Path tương đối bắt đầu ở cwd; quyền có thể là giả thuyết thứ hai. Hai phương án còn lại không phân biệt nguyên nhân."
+    },
+    {
+      "id": "t01-q13",
+      "type": "Chọn một",
+      "topic": "Filesystem",
+      "prompt": "Tạo thêm hard link rồi xóa một tên khi còn tên kia. Điều gì đúng?",
+      "options": [
+        "File nhất thiết bị mất nội dung",
+        "Link kia biến thành symlink",
+        "Tên còn lại vẫn tham chiếu inode cũ"
+      ],
+      "correct": [2],
+      "explanation": "Hard link là tên khác của cùng inode. Unlink bỏ tên; reference còn giữ đối tượng."
+    },
+    {
+      "id": "t01-q14",
+      "type": "Chọn một",
+      "topic": "Permissions",
+      "prompt": "Có quyền đọc file nhưng thiếu quyền search trên thư mục cha. Điều gì xảy ra với user thường?",
+      "options": [
+        "Path lookup có thể bị từ chối",
+        "Quyền file đủ để luôn đọc",
+        "Kernel tự thêm x cho thư mục"
+      ],
+      "correct": [0],
+      "explanation": "Thư mục cần quyền search để đi qua thành phần path; quyền file không thay thế quyền thư mục."
+    },
+    {
+      "id": "t01-q15",
+      "type": "Chọn một",
+      "topic": "Shell",
+      "prompt": "grep WARN missing.txt > out 2> err. Thông báo file thiếu thường ở đâu?",
+      "options": ["Trong inode bất kỳ", "err", "out"],
+      "correct": [1],
+      "explanation": "FD 2 là stderr, được redirect riêng. out nhận stdout. Không tự bỏ lỗi chỉ vì stdout rỗng."
+    },
+    {
+      "id": "t01-q16",
+      "type": "Chọn một",
+      "topic": "Process",
+      "prompt": "Một lần gọi read đổi sang kernel mode chắc chắn tạo process mới?",
+      "options": [
+        "Luôn fork trước khi read",
+        "Linux bỏ qua mọi kiểm tra quyền",
+        "Không; có thể trở về cùng task"
+      ],
+      "correct": [2],
+      "explanation": "Syscall đổi ngữ cảnh đặc quyền; scheduler có thể chạy task khác nếu cần nhưng không bắt buộc fork."
     }
   ],
   "cards": [
@@ -359,6 +344,42 @@
       "topic": "Debug",
       "front": "Làm sao kiểm tra buffer chứa NUL?",
       "back": "Kiểm tra số byte thực tế và so byte trong phạm vi đó."
+    },
+    {
+      "id": "t01-c11",
+      "topic": "Kiến trúc Linux",
+      "front": "Phân biệt Linux kernel và distribution?",
+      "back": "Kernel quản lý tài nguyên và cung cấp ABI; distribution đóng gói kernel, user space, cấu hình và các công cụ."
+    },
+    {
+      "id": "t01-c12",
+      "topic": "Shell",
+      "front": "Path tương đối được phân giải từ đâu?",
+      "back": "Thông thường từ cwd; API *at có thể dùng directory fd làm gốc."
+    },
+    {
+      "id": "t01-c13",
+      "topic": "Filesystem",
+      "front": "Hard link và symlink khác nhau thế nào?",
+      "back": "Hard link là tên cho cùng inode; symlink chứa đường dẫn được phân giải khi truy cập."
+    },
+    {
+      "id": "t01-c14",
+      "topic": "Permissions",
+      "front": "r, w, x của directory có nghĩa gì?",
+      "back": "r liệt kê tên, w thay đổi entries theo điều kiện quyền, x đi qua/search. Cần xét cả các thư mục cha."
+    },
+    {
+      "id": "t01-c15",
+      "topic": "Shell",
+      "front": "Pipe và redirection khác nhau?",
+      "back": "Pipe kết nối stdout của lệnh trước với stdin lệnh sau; redirection bố trí fd vào file hoặc đối tượng khác."
+    },
+    {
+      "id": "t01-c16",
+      "topic": "Process",
+      "front": "Process khác program ở điểm nào?",
+      "back": "Program là code/dữ liệu lưu trữ; process là instance chạy có address space và tài nguyên."
     }
   ]
 }

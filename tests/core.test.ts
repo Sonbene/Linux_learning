@@ -57,8 +57,8 @@ it('integrates quiz history, recent errors, activity and lab evidence', () => {
   expect(stats(d).accuracy).toBeNull()
   const answers = Object.fromEntries(m.quiz.map((q, i) => [q.id, i > 0]))
   d.attempts.push({ lesson: m.id, at: 1, pass: 80, answers, full: true })
-  expect(score(d.attempts[0])).toBe(90)
-  expect(stats(d).topics[0].mastery).toBe(63)
+  expect(score(d.attempts[0])).toBe(Math.round((100 * (m.quiz.length - 1)) / m.quiz.length))
+  expect(stats(d).topics[0].mastery).toBe(Math.round((70 * (m.quiz.length - 1)) / m.quiz.length))
   d.attempts.push({ lesson: m.id, at: 2, pass: 80, answers: { [m.quiz[0].id]: true }, full: false })
   d.labs[m.labs[0].id] = { fields: {}, checks: [0], done: true }
   d.activity[day()] = 30
@@ -79,4 +79,15 @@ it('reads a saved v1 snapshot before the optional study sessions and diagnostic 
   }
   const raw = JSON.stringify(old, (k, v) => (k === 'readiness' || k === 'sessions' ? undefined : v))
   expect(restore(raw)).toEqual(old)
+})
+
+it('keeps legacy ten-question scores but marks current syllabus coverage independently', () => {
+  const d = fresh()
+  const answers = Object.fromEntries(modules.t01!.quiz.slice(0, 10).map((q, i) => [q.id, i > 0]))
+  d.attempts.push({ lesson: 't01', at: 1, pass: 80, answers, full: true })
+  const recovered = restore(JSON.stringify(d))
+  expect(recovered.attempts).toEqual(d.attempts)
+  expect(score(recovered.attempts[0])).toBe(90)
+  expect(stats(recovered).topics[0].seen).toBe(10)
+  expect(stats(recovered).topics[0].mastery).toBeNull()
 })

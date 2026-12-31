@@ -1,27 +1,27 @@
 # Embedded Linux Mastery
 
-Không gian tự học Embedded Linux bằng tiếng Việt cho kỹ sư mới đi làm. Bắt đầu bằng việc tìm nguyên nhân một lần đọc trả 0 byte, tự thử trên Linux, lưu bằng chứng rồi ôn lại câu sai. Không cần tài khoản riêng của ứng dụng, server xử lý lệnh, cơ sở dữ liệu hoặc AI API.
+Không gian tự học Embedded Linux bằng tiếng Việt cho kỹ sư mới đi làm. Học từ cấu trúc hệ thống, cơ chế Linux và hợp đồng C tới ví dụ đã giải, lab trên Linux, tự debug và ôn tập. Không cần tài khoản riêng của ứng dụng, server xử lý lệnh, cơ sở dữ liệu hoặc AI API.
 
 ## Bắt đầu học
 
 1. Vào **Tổng quan**, đặt số phút học thực tế. Mốc gợi ý từ nghiên cứu là 120 phút mỗi buổi. Mở **Lộ trình** để làm 12 phép tự đánh giá và theo dõi 288 buổi trong chín chặng.
-2. Chọn **Bắt đầu học**. Thử **Tự lập** để viết dự đoán trước khi mở lab, **Hướng dẫn** để nhận từng gợi ý hoặc **Có AI** để review một nhận định sai và lưu kết quả kiểm chứng.
+2. Chọn **Bắt đầu học**. Đọc mục tiêu và phạm vi kiến thức; học từng phần qua mục lục trước khi mở lab. Thử **Tự lập** để viết dự đoán trước khi mở lab, **Hướng dẫn** để nhận từng gợi ý hoặc **Có AI** để review một nhận định sai và lưu kết quả kiểm chứng.
 3. Mở **Phòng lab**, tải [gói mã C](public/labs.zip) và giải nén vào thư mục riêng. Trên Ubuntu, WSL2 hoặc VM Linux, vào `labs/t01` và chạy `make`, `./offset`, `make check` rồi `make observe` từng bước. Test đỏ ban đầu là tình huống cần điều tra.
 4. Terminal web chỉ mô phỏng 18 lệnh, file văn bản, pipe, quyền đơn giản và chuyển hướng. Học theo năm thử thách hoặc tra mục **Lệnh Linux**. GCC, GDB, strace và phần cứng cần Linux thật.
 5. Nhấn Ctrl+K hoặc biểu tượng kính lúp để tra cứu. Lưu ghi chú Markdown, log điều tra và dấu trang. Mỗi bài có quiz ngẫu nhiên, làm lại câu sai, flashcard và checklist. Mở **Thống kê** để xem cách tính điểm.
 
-Đã phát hành **6/48 tuần**, gồm 12 lab hướng dẫn, 6 thử thách độc lập, 60 câu hỏi, 60 thẻ và 30 câu phỏng vấn. 42 tuần tiếp theo có kế hoạch và đầu ra trong lộ trình, mang nhãn **Coming Soon**.
+Đã phát hành **6/48 tuần**, gồm 12 lab hướng dẫn, 6 thử thách độc lập, 96 câu hỏi, 96 thẻ và 30 câu phỏng vấn. 42 tuần tiếp theo có phạm vi kiến thức chi tiết, kế hoạch và đầu ra trong lộ trình, mang nhãn **Coming Soon**.
 
 | Bài | Kết quả cần chứng minh | Mã thí nghiệm |
 |---|---|---|
-| [T01 · Dấu vết đầu tiên](src/content/lessons/t01/lesson.md) | Tìm vì sao read trả 0 sau write | [offset.c và shared.c](labs/t01/) |
+| [T01 · Linux nền tảng và file I/O](src/content/lessons/t01/lesson.md) | Kiến trúc Linux, shell, filesystem, quyền, process, file I/O | [intro_io.c, offset.c và shared.c](labs/t01/) |
 | [T02 · C nâng cao và lifetime](src/content/lessons/t02/lesson.md) | So sánh view với bản sao, xử lý biên gói | [borrow.c và packet.c](labs/t02/) |
 | [T03 · Hàng đợi và build](src/content/lessons/t03/lesson.md) | Kiểm tra FIFO, dependency và rebuild | [queue và Makefile](labs/t03/) |
 | [T04 · CPU, MMU và tín hiệu](src/content/lessons/t04/lesson.md) | Xác định năm mapping, kiểm tra mask, rà sơ đồ LED trên giấy | [maps.c và bank.c](labs/t04/) |
 | [T05 · GDB và dấu vết bộ nhớ](src/content/lessons/t05/lesson.md) | Tách lỗi heartbeat khỏi leak tại nhánh thoát sớm | [decoder.c và inspect.gdb](labs/t05/) |
 | [T06 · Syscall và VFS](src/content/lessons/t06/lesson.md) | Đo offset, xử lý short read, trạng thái chờ và EOF | [offsets.c và stream.c](labs/t06/) |
 
-Markdown là phần diễn giải. Web ghép thêm module.json, video, sơ đồ, bài tập và công cụ ôn luyện. Xem [lộ trình](ROADMAP.md) và [ma trận thực hành](PRACTICE_MAP.md). [Linux Embedded Level 2 – Tech HD](https://www.youtube.com/playlist?list=PLj8OZpgBcVFubDGtEh46kL4BiGh6kXcN8) là nguồn video. Bài viết, mã và quiz là học liệu bổ sung.
+Markdown là chương lý thuyết chính. Đọc [nghiên cứu giáo trình](CURRICULUM_RESEARCH.md) để hiểu cách phân bổ theo sách và tài liệu kỹ thuật. T01–06 gồm 17.500+ từ phân cách bằng khoảng trắng; mỗi nhóm kiến thức được giảng trước lab. Web ghép thêm module.json, video, sơ đồ, bài tập và công cụ ôn luyện. Xem [lộ trình](ROADMAP.md) và [ma trận thực hành](PRACTICE_MAP.md). [Linux Embedded Level 2 – Tech HD](https://www.youtube.com/playlist?list=PLj8OZpgBcVFubDGtEh46kL4BiGh6kXcN8) là nguồn video tùy chọn. Bài viết, mã và quiz là học liệu chính.
 
 ## Phát triển và kiểm thử
 
