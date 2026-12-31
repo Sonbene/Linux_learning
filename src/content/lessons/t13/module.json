@@ -1,0 +1,663 @@
+{
+  "id": "t13",
+  "summary": "26 phần về thiết kế ioctl, UAPI/ABI, magic/direction/size, padding/compat, GET_STATS và compare-and-clear. Có driver, header chung, native layout probe và client kiểm lỗi.",
+  "objectives": [
+    "So sánh control path với data path và lựa chọn ioctl/sysfs/netlink/subsystem phù hợp.",
+    "Giải mã request number, thiết kế fixed-width layout, validation và compat.",
+    "Giải thích copy direction, zero padding, permission, side effects và errno.",
+    "Dùng generation để tránh stale clear; kiểm đúng/sai/biên trên guest và ghi rõ ABI đã thử."
+  ],
+  "diagram": [
+    [
+      "App header",
+      "rec_uapi.h định nghĩa fixed-width structures và _IOR/_IOW."
+    ],
+    [
+      "VFS ioctl",
+      "Dispatch command chính xác, không tự copy payload."
+    ],
+    [
+      "GET_STATS",
+      "Kiểm quyền đọc, zero struct, snapshot metadata dưới mutex, copy ra user."
+    ],
+    [
+      "CLEAR input",
+      "Kiểm quyền ghi, copy request, version/reserved phải hợp lệ."
+    ],
+    [
+      "Compare",
+      "Kiểm expected_generation dưới lock; sai EAGAIN, đúng clear và tăng generation."
+    ],
+    [
+      "Compat",
+      "Các lệnh pointer cùng layout dùng compat_ptr_ioctl; runtime 32-bit cần xác minh."
+    ]
+  ],
+  "interviews": [
+    "API, ABI và UAPI khác thế nào? Vì sao sửa struct có thể phá binary đã compile?",
+    "Giải thích _IOR/_IOW theo góc nhìn user, _IOC_SIZE và exact command dispatch.",
+    "Vì sao fixed-width không đủ nếu field sắp xếp gây padding khác ABI?",
+    "Khi nào compat_ptr_ioctl phù hợp? Nêu ví dụ scalar không nên dùng helper pointer.",
+    "GET_STATS cần zero output như thế nào để không lộ stack?",
+    "Mô tả race GET_STATS rồi CLEAR, tại sao mutex riêng mỗi call không đủ?",
+    "Phân biệt ENOTTY, EINVAL, EFAULT, EBADF và EAGAIN trong lab.",
+    "Khi nào sysfs, netlink hoặc subsystem chuẩn phù hợp hơn custom ioctl?"
+  ],
+  "check": [
+    "Viết ADR so sánh các cơ chế và control policy.",
+    "Tính layout 24/16, offsets, request dir/size; ghi ABI native thực tế.",
+    "Giải thích exact dispatch, copy, validation, permission và compare dưới lock.",
+    "Chạy layout/client compile, nếu có guest chạy client đúng/sai/biên.",
+    "Phân biệt ABI 32-bit compile, compat runtime, và native 64-bit runtime.",
+    "Tự thiết kế cách thêm command V2 mà giữ V1; phân tích side effect khi response fault."
+  ],
+  "ai": "AI nói _IOR là driver đọc user, dùng long vẫn portable, thêm version tự đảm bảo ABI, và EFAULT luôn rollback mọi ioctl. Review bằng hướng copy, layout probe, request encoding và giả thuyết side effect sau commit.",
+  "resources": [
+    [
+      "Linux 6.12 · ioctl based interfaces",
+      "https://docs.kernel.org/6.12/driver-api/ioctl.html"
+    ],
+    [
+      "Linux 6.12 · ioctl numbers",
+      "https://docs.kernel.org/6.12/userspace-api/ioctl/ioctl-number.html"
+    ],
+    [
+      "Linux v6.12 · fs/ioctl.c",
+      "https://github.com/torvalds/linux/blob/v6.12/fs/ioctl.c"
+    ],
+    [
+      "Linux v6.12 · ioctl encoding",
+      "https://github.com/torvalds/linux/blob/v6.12/include/uapi/asm-generic/ioctl.h"
+    ],
+    [
+      "Linux 6.12 · sysfs",
+      "https://docs.kernel.org/6.12/filesystems/sysfs.html"
+    ],
+    [
+      "Linux 6.12 · netlink introduction",
+      "https://docs.kernel.org/6.12/userspace-api/netlink/intro.html"
+    ],
+    [
+      "man-pages · ioctl(2)",
+      "https://man7.org/linux/man-pages/man2/ioctl.2.html"
+    ],
+    [
+      "man-pages · errno(3)",
+      "https://man7.org/linux/man-pages/man3/errno.3.html"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t13-l1",
+      "title": "Layout oracle và ADR",
+      "goal": "Tính offsets, size, request number trước compile; chọn control mechanism.",
+      "minutes": 65,
+      "env": "Linux userspace (Ubuntu, WSL2 hoặc VM), thư mục lab đã giải nén. Không cần root.",
+      "tools": "GCC, Make, file, offsetof, linux UAPI headers",
+      "steps": [
+        "Viết ADR: GET_STATS, CLEAR so với read/write, sysfs và netlink.",
+        "Vẽ offsets rec_stats, rec_clear và struct bad trên LP64/ILP32 trước chạy.",
+        "Chạy layout.c, đối chiếu sizes và dir; nếu có multilib riêng thì build probe 32-bit."
+      ],
+      "commands": "make check client\nfile layout ctrl_client\n# Tùy chọn chỉ khi SDK 32-bit có sẵn:\ncc -m32 -std=c11 -Wall -Wextra -Werror layout.c -o layout32\nfile layout32\n./layout32",
+      "expected": "PASS: native UAPI layout; stats24, clear16, offset đúng. Pointer/long tùy ABI. 32-bit nếu thiếu SDK ghi SKIP.",
+      "why": "Fixed width và field ordering giữ layout; _IOC encode size.",
+      "pitfall": "Dùng sizeof(struct) làm type trong _IOR; nhầm native layout với compat runtime.",
+      "debug": "Nếu static assert fail, xem offsets/ABI và header; thiếu multilib là môi trường, không phải layout fail.",
+      "criteria": [
+        "ADR có atomicity/permission/versioning.",
+        "Layout assertions và native output.",
+        "32-bit status thật, không ghi PASS nếu chưa chạy."
+      ],
+      "extra": "Viết probe riêng cho struct bad, so offsetof hai ABI.",
+      "hints": [
+        "_IOR user đọc.",
+        "Đặt u64 đầu và u32 sau để tránh hole khác alignment."
+      ],
+      "solution": "Layout probe trong gói: sizeof24/16 và offsets 0/8/12/16/20, _IOC_READ/_IOC_WRITE."
+    },
+    {
+      "id": "t13-l2",
+      "title": "GET_STATS và CLEAR đúng/sai/biên",
+      "goal": "Kiểm live metadata, version/reserved, permission, command size, EFAULT và stale generation.",
+      "minutes": 110,
+      "env": "VM Linux disposable có snapshot, đúng kernel headers (đối chiếu 6.12), tài khoản quản trị lab riêng. Không nạp trên host/board production/terminal web.",
+      "tools": "kbuild, GCC, timeout, modinfo, sysfs",
+      "steps": [
+        "Build check/client/module trong guest, xác minh release.",
+        "Nạp module control và xác nhận node labctrl.",
+        "Dự đoán từng errno từ client.c; chạy timeout; ghi pass hoặc assert fail cụ thể.",
+        "Đóng fd, unload; nếu có compat SDK, compile/rerun 32-bit trên kernel64 hỗ trợ."
+      ],
+      "commands": "make check client\nmake module\nmodinfo ./control.ko\nsudo insmod ./control.ko\ncat /sys/class/misc/labctrl/dev\nls -l /dev/labctrl\nsudo timeout 10s ./ctrl_client\nsudo rmmod control",
+      "expected": "Dự kiến PASS: ioctl layout, stale/version/permission/fault and clear. Chỉ runtime thật mới xác nhận copy/dispatch.",
+      "why": "Exact cmd, staged input, output zero, compare+commit dưới cùng lock.",
+      "pitfall": "Không kiểm node/release; run client ngoài lab; ghi 32-bit đã test chỉ vì _Static_assert.",
+      "debug": "Trace ioctl và request number; phân biệt ENOTTY/EBADF/EFAULT/EINVAL/EAGAIN.",
+      "criteria": [
+        "Đúng node/protocol và client log.",
+        "Hai generation khác nhau, stale CLEAR không mutate.",
+        "Ghi native/compat đã test, cleanup an toàn."
+      ],
+      "extra": "Tạo user client chỉ GET trên O_WRONLY, dự đoán EBADF.",
+      "hints": [
+        "Tách errno theo điểm thất bại.",
+        "Old snapshot không mất khi CLEAR latest."
+      ],
+      "solution": "client.c có đầy đủ assert. Nếu chưa có VM, build-only không đủ để đánh dấu runtime."
+    },
+    {
+      "id": "t13-l4",
+      "title": "Debug ABI và stale update",
+      "goal": "Tạo trace và tìm nguyên nhân khi lệnh nr giống mà size khác.",
+      "minutes": 70,
+      "env": "VM Linux disposable có snapshot, đúng kernel headers (đối chiếu 6.12), tài khoản quản trị lab riêng. Không nạp trên host/board production/terminal web.",
+      "tools": "strace, cc, file, ioctl header",
+      "steps": [
+        "Dự đoán _IOR dùng __u32 vs struct rec_stats: _IOC_SIZE khác.",
+        "Trong guest nạp đúng module và trace client; đánh dấu ioctl trên đúng fd.",
+        "Lập lịch A GET, B write, A CLEAR old; kiểm EAGAIN, không retry mù.",
+        "Thiếu 32-bit SDK thì so layout bad trên giấy, ghi giới hạn."
+      ],
+      "commands": "make check client\n# Sau khi load đúng module trong VM:\nsudo strace -f -e trace=openat,ioctl,write,read,close -o /tmp/labctrl.trace timeout 10s ./ctrl_client",
+      "expected": "Correct GET/clear trả0; unsupported/size ENOTTY; stale EAGAIN; version/reserved EINVAL; bad pointer EFAULT.",
+      "why": "Exact cmd chứa size, generation bảo vệ precondition.",
+      "pitfall": "Sửa switch theo nr đơn độc; tin strace phải decode tên custom command.",
+      "debug": "Xem full request, header, file binary, fd mode, CONFIG_COMPAT; kiểm errno ngay.",
+      "criteria": [
+        "Có bảng cmd+return+state.",
+        "Giải thích race dù từng syscall có mutex.",
+        "Không phá validation hoặc quyền để test pass."
+      ],
+      "extra": "Thiết kế GET_STATS_V2 dùng nr riêng, giữ 24 byte V1.",
+      "hints": [
+        "Trace có thể in hex, so _IOC_SIZE.",
+        "Compare và update phải cùng critical section."
+      ],
+      "solution": "Dùng layout probe xác nhận _IOC_SIZE; command size sai không vào branch; stale gen trả EAGAIN trước memset. unload bình thường sau thực hành."
+    }
+  ],
+  "challenge": {
+    "id": "t13-l3",
+    "title": "Thi độc lập: UAPI v2 tương thích",
+    "goal": "Thiết kế extension mà binary cũ vẫn chạy, không thay V1.",
+    "minutes": 90,
+    "env": "Linux userspace (Ubuntu, WSL2 hoặc VM), thư mục lab đã giải nén. Không cần root.",
+    "tools": "C11, offsetof, linux/ioctl.h, diff",
+    "steps": [
+      "Viết contract V2 cần thêm flags/counter nhưng giữ command V1.",
+      "Tự tạo header_v2.h riêng và layout_v2.c; không sửa rec_uapi.h đã phát hành.",
+      "Compile assertions V1 lẫn V2, ghi case invalid size/version/reserved; thiết kế compat và permission.",
+      "Review lỗi output fault sau side effect và phương án retry."
+    ],
+    "commands": "make check\n# Sau khi tự viết hai file trên:\ncc -std=c11 -Wall -Wextra -Werror layout_v2.c -o layout_v2\n./layout_v2",
+    "expected": "V1 giữ size24/16 và request; V2 nr khác, layout rõ, validation được mô tả.",
+    "why": "Đổi size biến đổi encoded command; extension phải giữ ABI cũ.",
+    "pitfall": "Chỉ tăng version trong struct lớn hơn nhưng vẫn overwrite cũ; dùng native pointer.",
+    "debug": "So diff V1 header, offsets, request; review semantics của reserved và side effects.",
+    "criteria": [
+      "V1 assertions không đổi.",
+      "V2 contract và cases đúng/sai/biên.",
+      "Nêu điều gì cần test guest 32/64."
+    ],
+    "extra": "Thêm basic version negotiation strategy, không tự publish kernel ABI mới.",
+    "hints": [
+      "Tạo nr mới thay vì đổi V1.",
+      "Không đưa raw kernel pointer vào output."
+    ],
+    "solution": "Giữ nguyên REC_GET_STATS; định nghĩa REC_GET_STATS_V2 _IOR magic R nr2 struct V2 với field width rõ; handler V1/V2 riêng và zero output."
+  },
+  "quiz": [
+    {
+      "id": "t13-q01",
+      "type": "Chọn một",
+      "topic": "encoding",
+      "prompt": "_IOR('R',0,struct rec_stats) direction nhìn từ đâu?",
+      "options": [
+        "Kernel đọc user",
+        "User đọc kernel",
+        "Bus I2C",
+        "Không có data"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "_IOR output tới user; driver copy_to_user."
+    },
+    {
+      "id": "t13-q02",
+      "type": "Chọn nhiều",
+      "topic": "layout",
+      "prompt": "Những yếu tố gây bất tương thích ABI?",
+      "options": [
+        "Native long/pointer",
+        "Padding alignment khác",
+        "Magic/size command đổi",
+        "Tên biến local đổi"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Tên local không ảnh hưởng binary contract; representation và command ảnh hưởng."
+    },
+    {
+      "id": "t13-q03",
+      "type": "Đúng / Sai",
+      "topic": "encoding",
+      "prompt": "Nên đưa sizeof(struct rec_stats) làm đối số thứ ba của _IOR.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Macro nhận type và tự sizeof."
+    },
+    {
+      "id": "t13-q04",
+      "type": "Đọc code",
+      "topic": "layout",
+      "prompt": "u64 trước, bốn u32 tiếp, offsets 0,8,12,16,20. Total?",
+      "options": [
+        "20",
+        "24",
+        "32",
+        "40"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Tổng24, mọi field có tên, kiểm sizeof/offsetof."
+    },
+    {
+      "id": "t13-q05",
+      "type": "Dự đoán",
+      "topic": "state",
+      "prompt": "GET gen9, writer commit gen10, CLEAR expected9?",
+      "options": [
+        "Clear rồi 0",
+        "EAGAIN giữ record",
+        "EINVAL",
+        "EOF"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Stale precondition; compare và commit cùng lock."
+    },
+    {
+      "id": "t13-q06",
+      "type": "Debug",
+      "topic": "compat",
+      "prompt": "64-bit client OK, 32-bit ENOTTY; bước đầu?",
+      "options": [
+        "Tắt compat",
+        "So full command/layout/CONFIG_COMPAT và đúng node",
+        "Đổi _IOR thành _IOW",
+        "Thêm sleep"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Phân biệt encoding khác và dispatch compat; không bỏ validation."
+    },
+    {
+      "id": "t13-q07",
+      "type": "Tự luận",
+      "topic": "design",
+      "prompt": "Viết ADR chọn ioctl thay sysfs cho compare-and-clear.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: control gắn fd, multi-field atomic expected generation, permission, stable ABI, alternative đã cân nhắc."
+    },
+    {
+      "id": "t13-q08",
+      "type": "Tình huống",
+      "topic": "security",
+      "prompt": "GET output chỉ gán len, copy toàn struct stack. Nguy cơ?",
+      "options": [
+        "Lộ bytes/padding chưa init",
+        "Tự zero luôn",
+        "Tăng capacity",
+        "Không thể copy"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Zero toàn struct và gán field; padding có thể chứa dữ liệu."
+    },
+    {
+      "id": "t13-q09",
+      "type": "Chọn một",
+      "topic": "errors",
+      "prompt": "Lệnh chưa hỗ trợ nên trả kernel nào?",
+      "options": [
+        "-EFAULT",
+        "-ENOTTY",
+        "-EPERM",
+        "0"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Unknown ioctl ENOTTY, không EINVAL trừ input known invalid."
+    },
+    {
+      "id": "t13-q10",
+      "type": "Chọn nhiều",
+      "topic": "validation",
+      "prompt": "CLEAR cần kiểm gì trước commit?",
+      "options": [
+        "FMODE_WRITE",
+        "Copy residual",
+        "Version/reserved",
+        "Expected generation dưới lock"
+      ],
+      "correct": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "explanation": "Mọi điều kiện quan trọng; encoded size không đủ."
+    },
+    {
+      "id": "t13-q11",
+      "type": "Đúng / Sai",
+      "topic": "compat",
+      "prompt": "compat_ptr_ioctl luôn đúng cho mọi scalar ioctl argument.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Helper chuyển pointer; scalar cần giữ representation đúng."
+    },
+    {
+      "id": "t13-q12",
+      "type": "Đọc code",
+      "topic": "encoding",
+      "prompt": "switch(_IOC_NR(cmd)) bỏ magic/size. Lỗi?",
+      "options": [
+        "Nhận nhầm lệnh khác layout",
+        "Chỉ làm chậm",
+        "Không ảnh hưởng",
+        "Compiler cấm"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Exact command xử lý size/dir/type; copy kích cỡ đã biết."
+    },
+    {
+      "id": "t13-q13",
+      "type": "Dự đoán",
+      "topic": "state",
+      "prompt": "GET lấy gen4 rồi unlock, writer gen5 trước copy_to_user. Output gen4?",
+      "options": [
+        "Có thể hợp lệ snapshot",
+        "Luôn kernel bug",
+        "Phải EFAULT",
+        "Phải tăng gen"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Linearization point dưới lock; không hứa live đến return."
+    },
+    {
+      "id": "t13-q14",
+      "type": "Debug",
+      "topic": "layout",
+      "prompt": "_Static_assert layout32 fail, cần làm gì?",
+      "options": [
+        "Xóa assertion",
+        "Kiểm offsets và type alignment của ABI thật",
+        "Thêm packed vô điều kiện",
+        "Đổi errno"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Hiểu nguyên nhân và thiết kế compatible; packed có trade-off."
+    },
+    {
+      "id": "t13-q15",
+      "type": "Tình huống",
+      "topic": "security",
+      "prompt": "CLEAR trả 0, reader snapshot cũ vẫn đọc. Nghĩa?",
+      "options": [
+        "Clear hỏng",
+        "Policy clear latest, không secure erase",
+        "Kernel leak chắc chắn",
+        "Reader phải EOF"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Snapshot independent immutable; clear không xóa copies."
+    },
+    {
+      "id": "t13-q16",
+      "type": "Chọn một",
+      "topic": "encoding",
+      "prompt": "Lệnh ioctl trả success nên thường là?",
+      "options": [
+        "Số byte chưa copy",
+        "0",
+        "-1",
+        "Magic"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Success 0 là quy ước khuyến nghị; custom ABI ghi rõ."
+    },
+    {
+      "id": "t13-q17",
+      "type": "Chọn nhiều",
+      "topic": "mechanism",
+      "prompt": "GET_STATS cung cấp metadata nhất quán và không lộ padding nhờ gì?",
+      "options": [
+        "Lock chung gen/len",
+        "Zero output",
+        "Read latest metadata dưới lock",
+        "Dựa vào volatile"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Lock cung cấp consistency; zero ngăn disclosure, không volatile."
+    },
+    {
+      "id": "t13-q18",
+      "type": "Dự đoán",
+      "topic": "state",
+      "prompt": "CLEAR version2 khi V1 handler và gen đúng?",
+      "options": [
+        "0",
+        "-EINVAL",
+        "-ENOTTY",
+        "-EPIPE"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Command đúng nhưng trường input không hợp lệ."
+    },
+    {
+      "id": "t13-q19",
+      "type": "Đúng / Sai",
+      "topic": "version",
+      "prompt": "Tăng struct size nhưng giữ nr và version là đủ cho binary V1 tự tương thích.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Request encoded size đổi; giữ handler V1, thêm lệnh mới."
+    },
+    {
+      "id": "t13-q20",
+      "type": "Tình huống",
+      "topic": "permissions",
+      "prompt": "Open O_RDONLY thành công, CLEAR yêu cầu hợp lệ. Lab trả?",
+      "options": [
+        "0",
+        "EBADF",
+        "ENOTTY",
+        "EAGAIN"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Driver kiểm FMODE_WRITE; open quyền đọc không cấp clear."
+    },
+    {
+      "id": "t13-q21",
+      "type": "Tự luận",
+      "topic": "engineering",
+      "prompt": "Thiết kế test 32/64 và explain giới hạn compile-only.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: probe sizeof/offset/request từng toolchain, file/loader, CONFIG_COMPAT, chạy cùng module64 với client32 và64, ghi trạng thái thật."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t13-f01",
+      "topic": "ABI",
+      "front": "API vs ABI?",
+      "back": "API cho source; ABI là hợp đồng binary, representation và behavior."
+    },
+    {
+      "id": "t13-f02",
+      "topic": "ABI",
+      "front": "UAPI header chứa gì?",
+      "back": "Kiểu và command công khai, không internal lock/pointer."
+    },
+    {
+      "id": "t13-f03",
+      "topic": "encoding",
+      "front": "_IOR direction?",
+      "back": "User đọc output, kernel copy_to_user."
+    },
+    {
+      "id": "t13-f04",
+      "topic": "encoding",
+      "front": "_IOW direction?",
+      "back": "User ghi input, kernel copy_from_user."
+    },
+    {
+      "id": "t13-f05",
+      "topic": "encoding",
+      "front": "_IOC_SIZE?",
+      "back": "Size encoded bởi macro; không xác minh memory."
+    },
+    {
+      "id": "t13-f06",
+      "topic": "encoding",
+      "front": "Unknown command?",
+      "back": "-ENOTTY tại handler."
+    },
+    {
+      "id": "t13-f07",
+      "topic": "layout",
+      "front": "Tại sao không native long?",
+      "back": "Size và alignment phụ thuộc ABI."
+    },
+    {
+      "id": "t13-f08",
+      "topic": "layout",
+      "front": "Fixed-width đủ chưa?",
+      "back": "Chưa; sắp field/explicit padding và kiểm offsets."
+    },
+    {
+      "id": "t13-f09",
+      "topic": "layout",
+      "front": "rec_stats size?",
+      "back": "24 byte: u64 + bốn u32."
+    },
+    {
+      "id": "t13-f10",
+      "topic": "layout",
+      "front": "rec_clear size?",
+      "back": "16 byte: u64 + hai u32."
+    },
+    {
+      "id": "t13-f11",
+      "topic": "security",
+      "front": "Zero output?",
+      "back": "Không lộ padding/stack, reserved được xác định."
+    },
+    {
+      "id": "t13-f12",
+      "topic": "security",
+      "front": "Validate input ở đâu?",
+      "back": "Stage copy local, kiểm field; state-dependent check dưới lock."
+    },
+    {
+      "id": "t13-f13",
+      "topic": "compat",
+      "front": "compat_ptr_ioctl khi nào?",
+      "back": "Tất cả command pointer tới layout compatible; CONFIG_COMPAT."
+    },
+    {
+      "id": "t13-f14",
+      "topic": "compat",
+      "front": "Compile32 chứng minh runtime?",
+      "back": "Không; cần kernel64 compat và loader chạy client32."
+    },
+    {
+      "id": "t13-f15",
+      "topic": "state",
+      "front": "generation dùng làm gì?",
+      "back": "Equality precondition để tránh stale clear, không persistent timestamp."
+    },
+    {
+      "id": "t13-f16",
+      "topic": "state",
+      "front": "EAGAIN trong CLEAR?",
+      "back": "Expected generation không còn khớp; không mutate."
+    },
+    {
+      "id": "t13-f17",
+      "topic": "state",
+      "front": "GET_STATS quan sát latest hay snapshot?",
+      "back": "Live metadata tại thời điểm lock; read data vẫn per-open snapshot."
+    },
+    {
+      "id": "t13-f18",
+      "topic": "version",
+      "front": "Mở rộng V2?",
+      "back": "Command mới, giữ V1 layout/semantics."
+    },
+    {
+      "id": "t13-f19",
+      "topic": "permissions",
+      "front": "f_mode khác chmod?",
+      "back": "Mode của description đã mở, còn node permission là lớp access mở file."
+    },
+    {
+      "id": "t13-f20",
+      "topic": "design",
+      "front": "sysfs phù hợp gì?",
+      "back": "Thuộc tính đơn giản device model, không stream."
+    },
+    {
+      "id": "t13-f21",
+      "topic": "engineering",
+      "front": "EFAULT sau commit có thể xảy ra?",
+      "back": "Có với response copy của một ABI khác; cần contract retry/idempotence."
+    }
+  ]
+}

@@ -1,0 +1,668 @@
+{
+  "id": "t12",
+  "summary": "Chương chuyên sâu 26 phần về hợp đồng read/write, usercopy, offset, snapshot và record replacement 64 byte. Mã /dev/labrec đầy đủ cùng model và client kiểm biên.",
+  "objectives": [
+    "Giải thích syscall, user pointer và return/residual của uaccess theo cả hai phía.",
+    "Tính được count, len, capacity, pos và phân biệt short I/O, EOF, errno.",
+    "Thiết kế snapshot mỗi open, replace record atomic dưới mutex và lỗi trước commit.",
+    "Kiểm chứng boundary, binary payload, fault qua page và dup trong guest; phân biệt model với runtime."
+  ],
+  "diagram": [
+    [
+      "User buffer",
+      "Ứng dụng sở hữu pointer/count; RAM có thể fault hoặc chứa NUL."
+    ],
+    [
+      "VFS",
+      "fd → struct file; kiểm quyền và gọi fops; vị trí theo description."
+    ],
+    [
+      "Stage",
+      "Kiểm count, copy toàn record vào buffer tạm, bỏ nếu residual khác 0."
+    ],
+    [
+      "Latest record",
+      "Commit dưới mutex; len <= 64; write 0 không đổi state."
+    ],
+    [
+      "Open snapshot",
+      "Copy immutable dưới lock; mỗi open mới có phiên bản riêng."
+    ],
+    [
+      "Read",
+      "Clamp theo offset/length; partial copy tăng pos đúng byte, hết trả EOF."
+    ]
+  ],
+  "interviews": [
+    "Vì sao copy_from_user trả 0 nghĩa là thành công? Nêu trường hợp residual 3 khi n=12.",
+    "Phân biệt count, len, capacity và loff_t; tránh unsigned underflow thế nào?",
+    "Tại sao cat đọc mãi nếu callback trả len nhưng bỏ qua ppos?",
+    "Giải thích khác nhau giữa dup và open mới; khi nào release được gọi?",
+    "Một record 64 byte thay bằng record 1 byte: state và dữ liệu valid ra sao?",
+    "Tại sao giữ mutex qua từng read live không bảo đảm cả record ổn định?",
+    "So sánh short write ở T11 với all-or-none record replacement T12.",
+    "Bạn sẽ kiểm fault, EOF, concurrent reader và binary payload thế nào mà không cần hardware?"
+  ],
+  "check": [
+    "Tự vẽ bảng count/pos/len trên 0, 1, 64, 65, EOF.",
+    "Phân biệt user address, access_ok và uaccess residual, nêu giới hạn của model.",
+    "Giải thích từng đường return của rec_open, rec_read, rec_write, release.",
+    "Chứng minh policy model PASS; nếu có guest, nộp log client thật và cleanup.",
+    "Thiết kế thử nghiệm hai reader độc lập, binary chứa 0 và write fault không commit.",
+    "So sánh finite snapshot và stream, không suy từ RAM sang MMIO/DMA."
+  ],
+  "ai": "AI nói copy_from_user trả số byte copy xong, strlen là cách lấy length, và mutex trên mỗi live read đảm bảo snapshot. Hãy bác từng câu bằng header, payload 00 ff 41 7f, và lịch writer thay record giữa hai read.",
+  "resources": [
+    [
+      "Linux 6.12 · VFS",
+      "https://docs.kernel.org/6.12/filesystems/vfs.html"
+    ],
+    [
+      "Linux 6.12 · Kernel hacking / uaccess",
+      "https://docs.kernel.org/6.12/kernel-hacking/hacking.html"
+    ],
+    [
+      "Linux 6.12 · misc devices",
+      "https://docs.kernel.org/6.12/driver-api/misc_devices.html"
+    ],
+    [
+      "Linux v6.12 · include/linux/uaccess.h",
+      "https://github.com/torvalds/linux/blob/v6.12/include/linux/uaccess.h"
+    ],
+    [
+      "Linux v6.12 · fs/libfs.c",
+      "https://cregit.linuxsources.org/code/6.12/fs/libfs.c.html"
+    ],
+    [
+      "Linux v6.12 · fs/read_write.c",
+      "https://github.com/torvalds/linux/blob/v6.12/fs/read_write.c"
+    ],
+    [
+      "man-pages · read(2)",
+      "https://man7.org/linux/man-pages/man2/read.2.html"
+    ],
+    [
+      "man-pages · write(2)",
+      "https://man7.org/linux/man-pages/man2/write.2.html"
+    ],
+    [
+      "man-pages · dup(2)",
+      "https://man7.org/linux/man-pages/man2/dup.2.html"
+    ],
+    [
+      "man-pages · mprotect(2)",
+      "https://man7.org/linux/man-pages/man2/mprotect.2.html"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t12-l1",
+      "title": "Oracle boundary và residual",
+      "goal": "Tự tính state rồi kiểm bằng model, không nhầm với uaccess thật.",
+      "minutes": 60,
+      "env": "Linux userspace (Ubuntu, WSL2 hoặc VM), thư mục lab đã giải nén. Không cần root.",
+      "tools": "GCC, Make, assert",
+      "steps": [
+        "Đọc record.h, ghi bảng count 0/1/64/65, len và expected errno trước chạy.",
+        "Đọc model.c và dự đoán từng assert; build và chạy.",
+        "Trong bản sao riêng, cố ý đổi xử lý residual hoặc pos; xem assert bắt lỗi nào rồi phục hồi."
+      ],
+      "commands": "make check client",
+      "expected": "PASS: boundaries, snapshot, residual and EOF (model); client compile thành công.",
+      "why": "Modeled residual được truyền vào; record lỗi giữ nguyên, read_at tiến đúng phần copy.",
+      "pitfall": "Coi model residual là fault thật; compile NDEBUG làm mất assert.",
+      "debug": "Xác định assert đầu tiên fail, in state trước/sau và so invariant.",
+      "criteria": [
+        "Bảng count và lỗi đúng.",
+        "Model PASS sau phục hồi lỗi chủ động.",
+        "Ghi rõ chưa thực thi kernel."
+      ],
+      "extra": "Thêm ca read count 99 sau pos1, dự đoán short read.",
+      "hints": [
+        "Đừng tính pos+count khi có thể tràn.",
+        "Nếu residual khác 0, write chưa được commit."
+      ],
+      "solution": "read_at clamp n, trừ residual và chỉ tăng pos theo n; replace từ chối >64 và residual, không sửa r."
+    },
+    {
+      "id": "t12-l2",
+      "title": "Snapshot và uaccess fault trên guest",
+      "goal": "Build module, đo EOF, dup và vùng nhớ PROT_NONE.",
+      "minutes": 110,
+      "env": "VM Linux disposable có snapshot, đúng kernel headers (đối chiếu 6.12), tài khoản quản trị lab riêng. Không nạp trên host/board production/terminal web.",
+      "tools": "GCC, kbuild, modinfo, timeout, sysfs",
+      "steps": [
+        "Snapshot guest; kiểm release và KDIR, build module/client.",
+        "Nạp đúng module, kiểm /sys/class/misc/labrec/dev và node /dev/labrec.",
+        "Chạy client sau khi dự đoán raw binary, lỗi EMSGSIZE/EFAULT/ESPIPE; ghi kết quả.",
+        "Đóng fd, unload bình thường; nếu thiếu VM ghi runtime chưa test."
+      ],
+      "commands": "make check client\nuname -r\nmake module\nmodinfo ./labrec.ko\nsudo insmod ./labrec.ko\ncat /sys/class/misc/labrec/dev\nls -l /dev/labrec\nsudo timeout 10s ./rec_client\nsudo rmmod labrec",
+      "expected": "Dự kiến PASS: real labrec contract. Không cam kết residual từng byte; fault phải bị từ chối toàn bộ.",
+      "why": "mprotect page thứ hai tạo fault; dup đọc nối offset, open fresh nhận Z.",
+      "pitfall": "Chạy trên host hoặc giả định count64/65 đúng nếu chưa chạy client.",
+      "debug": "Kiểm headers, node, syscall trả lỗi và snapshot; không force load/unload.",
+      "criteria": [
+        "Build đúng release và xác nhận node.",
+        "Client log hoặc ghi rõ vì sao chưa có VM.",
+        "Không có fd mở khi unload."
+      ],
+      "extra": "Thử user read buffer fault qua hai page và kiểm vị trí theo return.",
+      "hints": [
+        "Tách copy lỗi trước commit khỏi read partial.",
+        "Hai descriptor dup chia sẻ description."
+      ],
+      "solution": "Client trong gói kiểm biên, snapshot, fault và ESPIPE. Nếu không có VM, chưa đánh dấu runtime hoàn tất."
+    },
+    {
+      "id": "t12-l4",
+      "title": "Điều tra cat lặp và protocol binary",
+      "goal": "Lần theo syscall boundary, phân biệt shell output và byte thật.",
+      "minutes": 55,
+      "env": "VM Linux disposable có snapshot, đúng kernel headers (đối chiếu 6.12), tài khoản quản trị lab riêng. Không nạp trên host/board production/terminal web.",
+      "tools": "od, cat, tee, strace, timeout",
+      "steps": [
+        "Xác minh node lab và chạy module fresh trong guest.",
+        "Ghi ABCD, dự đoán cat trả hết rồi EOF, so với od.",
+        "Trace với -f và timeout ngắn; xác định fd của lab, các read và return.",
+        "Vẽ callback giả định bỏ ppos, giải thích vì sao cat không dừng; không nạp module lỗi trên host."
+      ],
+      "commands": "printf ABCD | sudo tee /dev/labrec >/dev/null\nsudo timeout 2s cat /dev/labrec\nsudo od -An -tx1 /dev/labrec\nsudo strace -f -e trace=openat,read,close -o /tmp/labrec.trace timeout 2s cat /dev/labrec",
+      "expected": "ABCD; od 41 42 43 44; read trên fd lab trả 4 rồi 0 (nếu tee gửi một write 4 byte).",
+      "why": "EOF phụ thuộc offset, không phụ thuộc ký tự NUL/newline.",
+      "pitfall": "Nhầm các read loader là fd lab; utility có thể chia write.",
+      "debug": "Kiểm actual syscall count và fd; nếu lặp, điều tra ppos và helper.",
+      "criteria": [
+        "Xác định payload hex và EOF.",
+        "Có giả thuyết grounded vào callback, không phải sleep.",
+        "Thu log không chứa dữ liệu riêng; unload sau lab."
+      ],
+      "extra": "So sánh với binary p trong client, trình bày tại sao cat không phải oracle record framing.",
+      "hints": [
+        "Trace openat để biết fd.",
+        "Read 0 count khác EOF."
+      ],
+      "solution": "simple_read_from_buffer cập nhật vị trí theo bytes đã copy; cat dừng khi read count dương trả 0."
+    }
+  ],
+  "challenge": {
+    "id": "t12-l3",
+    "title": "Thi độc lập: hai snapshot và record nhị phân",
+    "goal": "Tự thiết kế oracle cho hai reader và write lỗi, chưa xem client.",
+    "minutes": 100,
+    "env": "VM Linux disposable có snapshot, đúng kernel headers (đối chiếu 6.12), tài khoản quản trị lab riêng. Không nạp trên host/board production/terminal web.",
+    "tools": "C11, Make, read/write, dup, assert",
+    "steps": [
+      "Viết bảng thứ tự open A, write B, open C, xen kẽ read 1 byte.",
+      "Tự viết client nhỏ với payload chứa NUL, count65 và write 0; không đọc client.c trước.",
+      "Chạy trên module dedicated hoặc model nếu không có guest; so kết quả với oracle."
+    ],
+    "commands": "make check client\n# Sau khi viết independent.c trong thư mục riêng:\ncc -std=c11 -Wall -Wextra -Werror independent.c -o independent\n# Chỉ VM với node lab đã kiểm:\nsudo timeout 10s ./independent",
+    "expected": "Snapshot A vẫn nhận record cũ; C nhận record mới; lần đọc thứ 5 của record 4 byte EOF.",
+    "why": "Snapshot được tạo lúc open, record thay nguyên; EOF theo pos/len.",
+    "pitfall": "Dùng strlen hoặc read cùng description tưởng hai reader; quên lỗi errno.",
+    "debug": "Nếu bytes sai, tách vị trí và thời điểm open; đối chiếu trace.",
+    "criteria": [
+      "Oracle trước chạy, payload so bằng memcmp.",
+      "Hai open độc lập và một case dup.",
+      "Có lỗi EMSGSIZE, cleanup và EOF rõ."
+    ],
+    "extra": "Viết thử số lần open lớn có giới hạn; đo chi phí, không giả định performance.",
+    "hints": [
+      "Ghi generation bằng lịch test chứ không dùng sleep.",
+      "Lưu snapshot A trước write tiếp."
+    ],
+    "solution": "Dùng p[4]={0,255,65,127}; write 4; open A; write Z; open C; đọc A bốn lần 1, lần 5=0, C đọc Z rồi 0; kiểm count65 và errno."
+  },
+  "quiz": [
+    {
+      "id": "t12-q01",
+      "type": "Chọn một",
+      "topic": "uaccess",
+      "prompt": "copy_from_user(tmp,p,12) trả 3. Điều chắc chắn?",
+      "options": [
+        "Copy 3 byte",
+        "Còn 3 byte chưa copy",
+        "Đã copy 12 byte",
+        "errno=3"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Residual là số chưa copy; 9 byte đã copy theo API, với replace lỗi bỏ toàn bộ staged."
+    },
+    {
+      "id": "t12-q02",
+      "type": "Chọn nhiều",
+      "topic": "uaccess",
+      "prompt": "Vì sao user pointer không thể memcpy trực tiếp?",
+      "options": [
+        "Mapping có thể fault",
+        "__user tự đảm bảo valid",
+        "Quyền và mapping phụ thuộc process",
+        "uaccess có xử lý fault architecture"
+      ],
+      "correct": [
+        0,
+        2,
+        3
+      ],
+      "explanation": "Pointer non-NULL không đủ; __user chỉ annotation."
+    },
+    {
+      "id": "t12-q03",
+      "type": "Đúng / Sai",
+      "topic": "uaccess",
+      "prompt": "access_ok thành công bảo đảm mọi byte readable đến hết syscall.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "access_ok kiểm sơ bộ miền địa chỉ; fault và thay mapping vẫn có thể xảy ra."
+    },
+    {
+      "id": "t12-q04",
+      "type": "Đọc code",
+      "topic": "offset",
+      "prompt": "len=4,pos=3,count=9; số byte tối đa copy?",
+      "options": [
+        "9",
+        "4",
+        "1",
+        "0"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "min(count,len-pos)=1; EOF chỉ ở offset4 trở lên."
+    },
+    {
+      "id": "t12-q05",
+      "type": "Dự đoán",
+      "topic": "offset",
+      "prompt": "Đọc snapshot ABCD bốn lần count1 rồi lần thứ 5: kết quả?",
+      "options": [
+        "1,1,1,1,0",
+        "4,4,4,4,0",
+        "1,1,1,1,-1",
+        "0 ngay"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Helper tiến position từng byte; lần 5 EOF."
+    },
+    {
+      "id": "t12-q06",
+      "type": "Debug",
+      "topic": "EOF",
+      "prompt": "cat in ABCD không dừng; root cause dễ kiểm đầu tiên?",
+      "options": [
+        "Thiếu newline",
+        "ppos bị bỏ qua",
+        "NUL byte",
+        "Thiếu GPIO"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Trace read lặp trên cùng fd, kiểm callback có tiến/vận dụng offset."
+    },
+    {
+      "id": "t12-q07",
+      "type": "Tự luận",
+      "topic": "contract",
+      "prompt": "Viết bảng state/return cho count0,1,64,65 của replace.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: 0 no-op; 1 và64 commit nguyên; 65 EMSGSIZE không commit; len, byte hợp lệ và errno đúng."
+    },
+    {
+      "id": "t12-q08",
+      "type": "Tình huống",
+      "topic": "snapshot",
+      "prompt": "A mở record ABCD, B thay Z, A read sau B. A nhận gì?",
+      "options": [
+        "Z",
+        "ABCD",
+        "EOF ngay",
+        "Lỗi EAGAIN"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Snapshot immutable lúc open; không đọc latest live."
+    },
+    {
+      "id": "t12-q09",
+      "type": "Chọn một",
+      "topic": "snapshot",
+      "prompt": "dup(fd) làm gì với session?",
+      "options": [
+        "Tạo snapshot mới",
+        "Chia sẻ struct file/session/pos",
+        "Đặt pos0",
+        "Tạo node riêng"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "dup thêm reference, không gọi rec_open mới."
+    },
+    {
+      "id": "t12-q10",
+      "type": "Chọn nhiều",
+      "topic": "contract",
+      "prompt": "Nhận định đúng về T12?",
+      "options": [
+        "Write 0 là no-op",
+        "65 byte truncate 64",
+        "Write thành công replace toàn bộ",
+        "O_RDWR read vẫn snapshot lúc open"
+      ],
+      "correct": [
+        0,
+        2,
+        3
+      ],
+      "explanation": "Đây là record ABI, >64 EMSGSIZE, không auto refresh."
+    },
+    {
+      "id": "t12-q11",
+      "type": "Đúng / Sai",
+      "topic": "offset",
+      "prompt": "read count=0 trả 0 chứng minh hết snapshot.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "count0 không đòi byte; không phải bằng chứng EOF."
+    },
+    {
+      "id": "t12-q12",
+      "type": "Đọc code",
+      "topic": "uaccess",
+      "prompt": "if (copy_from_user(tmp,p,n)) return -EFAULT; có tác dụng gì?",
+      "options": [
+        "Bỏ toàn bộ staging khi residual khác0",
+        "Copy thêm lần nữa",
+        "Return số byte đã copy",
+        "Clear latest"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Không commit prefix ở policy record."
+    },
+    {
+      "id": "t12-q13",
+      "type": "Dự đoán",
+      "topic": "binary",
+      "prompt": "Payload 00 ff 41 7f có len bao nhiêu?",
+      "options": [
+        "0",
+        "2",
+        "4",
+        "Không hợp lệ"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Len từ count; NUL là dữ liệu bình thường."
+    },
+    {
+      "id": "t12-q14",
+      "type": "Debug",
+      "topic": "snapshot",
+      "prompt": "Reader đọc A rồi WER thay vì ABCD. Hypothesis?",
+      "options": [
+        "Live read qua hai lần gọi",
+        "Duplicate inode",
+        "Chỉ vì cat",
+        "GFP flags"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Lock mỗi call chưa bảo đảm consistency qua nhiều syscall."
+    },
+    {
+      "id": "t12-q15",
+      "type": "Tình huống",
+      "topic": "locking",
+      "prompt": "Copy user có thể fault; chọn cách giảm lock hold ở write?",
+      "options": [
+        "Spinlock quanh usercopy",
+        "Stage local rồi lock để commit",
+        "Bỏ validation",
+        "Lưu raw pointer"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Stage độc lập, mutex bảo vệ state chung."
+    },
+    {
+      "id": "t12-q16",
+      "type": "Chọn nhiều",
+      "topic": "testing",
+      "prompt": "Test nào phân biệt host model với runtime?",
+      "options": [
+        "Build model assert",
+        "Guest mprotect fault",
+        "Guest /sys/class/misc/labrec/dev",
+        "Compile client không chạy"
+      ],
+      "correct": [
+        1,
+        2
+      ],
+      "explanation": "Model và compile không thực thi VFS/uaccess/module."
+    },
+    {
+      "id": "t12-q17",
+      "type": "Chọn một",
+      "topic": "lifetime",
+      "prompt": "Session cấp ở open được free lúc nào?",
+      "options": [
+        "Mỗi close fd bất kỳ",
+        "Khi release cuối description",
+        "Ngay sau open",
+        "Sau mỗi read"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Các fd dup còn giữ reference."
+    },
+    {
+      "id": "t12-q18",
+      "type": "Dự đoán",
+      "topic": "contract",
+      "prompt": "latest len64, write Z thành công. len mới?",
+      "options": [
+        "64",
+        "65",
+        "1",
+        "0"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Replacement, truncate old record và zero vùng không valid."
+    },
+    {
+      "id": "t12-q19",
+      "type": "Tình huống",
+      "topic": "error",
+      "prompt": "lseek trên T12 được kỳ vọng?",
+      "options": [
+        "Offset thay đổi",
+        "ESPIPE",
+        "EAGAIN",
+        "EOF"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "nonseekable_open tắt seek và positioned I/O."
+    },
+    {
+      "id": "t12-q20",
+      "type": "Đúng / Sai",
+      "topic": "locking",
+      "prompt": "Khóa data_lock đảm bảo hai thread dùng cùng dup có f_pos atomic trong mọi character driver.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "ABI lab không cam kết concurrent shared description position; dùng open riêng/serialize."
+    },
+    {
+      "id": "t12-q21",
+      "type": "Tự luận",
+      "topic": "engineering",
+      "prompt": "Nêu cách kiểm hai reader không nhận record rách.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: hai payload phân biệt, write nguyên, open snapshot, read từng byte, compare toàn record; lịch và actual return, không dựa sleep."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t12-f01",
+      "topic": "uaccess",
+      "front": "__user biểu thị gì?",
+      "back": "Annotation cho pointer user space; không tự xác thực truy cập."
+    },
+    {
+      "id": "t12-f02",
+      "topic": "uaccess",
+      "front": "Residual của copy_to_user nghĩa gì?",
+      "back": "Số byte chưa copy; return 0 nghĩa copy toàn bộ."
+    },
+    {
+      "id": "t12-f03",
+      "topic": "uaccess",
+      "front": "Vì sao stage write trước lock?",
+      "back": "Buffer độc lập, tránh commit dở, giảm thời gian mutex giữ qua fault."
+    },
+    {
+      "id": "t12-f04",
+      "topic": "uaccess",
+      "front": "Usercopy dưới spinlock?",
+      "back": "Không phù hợp vì có thể ngủ/page fault."
+    },
+    {
+      "id": "t12-f05",
+      "topic": "offset",
+      "front": "Capacity và length?",
+      "back": "Capacity bộ nhớ cấp; length số byte valid <= capacity."
+    },
+    {
+      "id": "t12-f06",
+      "topic": "offset",
+      "front": "Công thức đọc an toàn?",
+      "back": "Nếu pos hợp lệ và <len, n=min(count,len-pos)."
+    },
+    {
+      "id": "t12-f07",
+      "topic": "offset",
+      "front": "EOF có advance pos?",
+      "back": "Không; request dương ở cuối snapshot trả 0."
+    },
+    {
+      "id": "t12-f08",
+      "topic": "offset",
+      "front": "Short read có phải EOF?",
+      "back": "Không; số dương là bytes đã chuyển, tiếp tục theo contract."
+    },
+    {
+      "id": "t12-f09",
+      "topic": "snapshot",
+      "front": "Open snapshot khác live read?",
+      "back": "Copy record tại open, không bị writer sau đó thay đổi."
+    },
+    {
+      "id": "t12-f10",
+      "topic": "snapshot",
+      "front": "dup tạo snapshot mới?",
+      "back": "Không, chia sẻ description và pos."
+    },
+    {
+      "id": "t12-f11",
+      "topic": "snapshot",
+      "front": "O_RDWR write rồi read T12?",
+      "back": "Read vẫn record lúc open; mở lại để lấy latest."
+    },
+    {
+      "id": "t12-f12",
+      "topic": "contract",
+      "front": "Replacement write khác append?",
+      "back": "Thay toàn bộ record bằng một call 1..64 byte."
+    },
+    {
+      "id": "t12-f13",
+      "topic": "contract",
+      "front": "Write count65?",
+      "back": "-EMSGSIZE ở callback, libc -1 errno EMSGSIZE; không commit."
+    },
+    {
+      "id": "t12-f14",
+      "topic": "contract",
+      "front": "Write count0?",
+      "back": "No-op; len/record cũ giữ nguyên."
+    },
+    {
+      "id": "t12-f15",
+      "topic": "binary",
+      "front": "NUL trong payload?",
+      "back": "Một byte hợp lệ, không dùng strlen."
+    },
+    {
+      "id": "t12-f16",
+      "topic": "error",
+      "front": "Kernel trả -EFAULT, libc?",
+      "back": "-1 và errno EFAULT nếu syscall lỗi."
+    },
+    {
+      "id": "t12-f17",
+      "topic": "lifetime",
+      "front": "private_data trong T12?",
+      "back": "Session heap mỗi open, giải phóng khi release description cuối."
+    },
+    {
+      "id": "t12-f18",
+      "topic": "lifetime",
+      "front": "miscdevice là gì?",
+      "back": "Subsystem đăng ký character device dùng minor động và fops."
+    },
+    {
+      "id": "t12-f19",
+      "topic": "testing",
+      "front": "Model có chứng minh uaccess?",
+      "back": "Không; mô phỏng residual, runtime cần guest."
+    },
+    {
+      "id": "t12-f20",
+      "topic": "engineering",
+      "front": "Linearization point của write?",
+      "back": "Commit latest dưới mutex, trước unlock."
+    },
+    {
+      "id": "t12-f21",
+      "topic": "engineering",
+      "front": "Hardware stream rỗng tạm thời?",
+      "back": "Block/EAGAIN, không đồng nhất với EOF; học T14."
+    }
+  ]
+}

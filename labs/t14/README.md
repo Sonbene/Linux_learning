@@ -1,0 +1,4 @@
+# T14 — FIFO record stream
+Linux userspace: make check client. fifo_model demonstrates pthread predicates and two competing consumers; not kernel wait queues. Test exact histogram of 100 unique IDs. Run timeout 5s ./fifo_model. For capacity1 change FIFO_CAP only in an isolated copy.
+Only in disposable Linux VM with snapshot and matching headers: make module; modinfo fifo.ko; sudo insmod ./fifo.ko; cat /sys/class/misc/labfifo/dev; ls -l /dev/labfifo; after confirming device identity: sudo timeout 15s ./fifo_client; sudo rmmod fifo.
+One client run per fresh load. Writes exactly 4 bytes (or 0 no-op); read at least 4 bytes gets one record; empty/full EAGAIN in nonblocking. FINISH closes producer explicitly, drains queued records, then EOF; writes EPIPE. No force unload, no hardware access. Timeout failure means investigate and use snapshot recovery, not force.

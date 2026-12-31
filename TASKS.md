@@ -58,3 +58,12 @@
 - [x] Gói ZIP khớp source, bộ Linux labs PASS (ASan/UBSan với detect_leaks=0; GDB/Valgrind chưa có, strace không bật). Chưa cross-build ARM, boot QEMU guest hay build/load .ko vì thiếu SDK/QEMU/KDIR tại host.
 - [x] Lint, TypeScript, 13 Vitest, production build và 30 Playwright E2E (Chromium khôi phục từ binary cache; 360/390/768/1440 px, hai theme, quiz, lab, offline, import backup cũ) PASS.
 - [x] Đồng bộ README/ROADMAP/nghiên cứu; T12 là tuần tiếp theo, T12–48 vẫn Coming Soon.
+
+## Hoàn thành T12–T14 theo chuẩn giáo trình
+
+- [x] Ba chương, 78 mục H2, 12+ sơ đồ luồng, hơn 18.600 từ kể cả mã; thêm 9 lab hướng dẫn, 3 thử thách, 63 quiz, 63 thẻ, 24 câu phỏng vấn, 20 thuật ngữ. Giữ nguyên mọi lesson ID và progress của T01–T11.
+- [x] T12 record replacement 64 byte, snapshot-at-open, residual và boundary model/client; T13 UAPI fixed-width, exact ioctl, generation compare-and-clear, native layout 24/16 và client; T14 mutex, wait/poll, explicit finish, pthread model và client cạnh tranh 100 IDs.
+- [x] Đối chiếu tài liệu kernel 6.12/man-pages; gói ZIP khớp cây nguồn. Linux lab suite PASS, model FIFO lặp 10 lần và cap1 PASS, cả ba client compile -Werror; ASan/UBSan dùng detect_leaks=0 như trước.
+- [x] Lint, TypeScript, 14 Vitest và production build PASS; 34 Playwright E2E trên Chromium 149 (360/390/768/1440, quiz 14 bài, hai theme, notes, lab/hints, backup v1 và offline).
+- [x] Giới hạn: chưa có matching kernel headers/guest nên chưa build/load/test .ko tại host, CI thêm build-only T12–T14; -m32 thiếu multilib header, GDB/Valgrind không cài, ptrace bị từ chối. Không đánh dấu hardware/compat runtime PASS.
+- [x] Đồng bộ README, lộ trình và nghiên cứu. T15 là tuần tiếp theo; 34 tuần chưa viết chi tiết giữ Coming Soon.

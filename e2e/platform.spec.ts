@@ -428,8 +428,8 @@ test('out-of-order character device sample, inline flow and prerequisite links',
   await page.getByRole('button', { name: /16 · Mã nguồn hoàn chỉnh/ }).click()
   await expect(page.locator('article h2').filter({ hasText: '16 · Mã nguồn hoàn chỉnh' })).toBeVisible()
   await expect(page.locator('article pre').filter({ hasText: 'module_init(vchar_init)' })).toHaveCount(1)
-  await page.goto('/#/lo-trinh/t12')
-  await expect(page.locator('#t12').getByText('Coming Soon', { exact: true })).toBeVisible()
+  await page.goto('/#/lo-trinh/t15')
+  await expect(page.locator('#t15').getByText('Coming Soon', { exact: true })).toBeVisible()
   await expect(page.locator('#t11').getByText('Bài mẫu chuyên sâu · mở trước')).toBeVisible()
 })
 
@@ -472,6 +472,28 @@ test('P1 and kernel chapters integrate diagrams, labs and review cards', async (
     await expect(page.getByText(l.solution, { exact: true })).not.toBeAttached()
     await page.getByRole('button', { name: 'Gợi ý 1/' }).click()
     await expect(page.getByText('Gợi ý 1 · ' + l.hints[0], { exact: true })).toBeVisible()
+    await page.goto('/#/bai/' + m.id)
+    await expect(page.locator('article a[href="#/lab/' + m.challenge.id + '"]')).toHaveCount(1)
+  }
+})
+
+test('T12–T14 expose full chapters, progressive hints and independent challenges', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 850 })
+  for (const m of published.filter((m) => ['t12', 't13', 't14'].includes(m.id))) {
+    await page.goto('/#/bai/' + m.id)
+    await expect(page.locator('article section > h2')).toHaveCount(26)
+    expect(await page.locator('.flowMap').count()).toBeGreaterThanOrEqual(3)
+    const flow = page.locator('.flowMap details').first()
+    await flow.locator('summary').click()
+    await expect(flow).not.toHaveAttribute('open', '')
+    await flow.locator('summary').click()
+    await expect(flow).toHaveAttribute('open', '')
+    const lab = m.labs[0]
+    await page.locator('article a[href="#/lab/' + lab.id + '"]').click()
+    await expect(page.locator('main h1')).toHaveText(lab.title)
+    await expect(page.getByText(lab.solution, { exact: true })).not.toBeAttached()
+    await page.getByRole('button', { name: 'Gợi ý 1/' }).click()
+    await expect(page.getByText('Gợi ý 1 · ' + lab.hints[0], { exact: true })).toBeVisible()
     await page.goto('/#/bai/' + m.id)
     await expect(page.locator('article a[href="#/lab/' + m.challenge.id + '"]')).toHaveCount(1)
   }

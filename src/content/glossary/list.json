@@ -781,5 +781,185 @@
     "example": "file_operations.owner ở T11.",
     "related": "Lifetime, Refcount",
     "lesson": "t10"
+  },
+  {
+    "term": "Residual",
+    "vi": "Số byte chưa sao chép",
+    "definition": "Giá trị uaccess trả về bằng số byte không chuyển thành công.",
+    "plain": "0 là thành công toàn bộ.",
+    "example": "n=12, residual=3 nghĩa copy 9 byte.",
+    "related": "uaccess, Short read",
+    "lesson": "t12"
+  },
+  {
+    "term": "Snapshot-at-open",
+    "vi": "Ảnh chụp tại lúc mở",
+    "definition": "Policy copy trạng thái valid vào private_data ở open và giữ immutable tới release.",
+    "plain": "Mỗi lần mở giữ một bản riêng.",
+    "example": "A mở ABCD, writer thay Z, A vẫn đọc ABCD.",
+    "related": "Open file description, private_data",
+    "lesson": "t12"
+  },
+  {
+    "term": "Record replacement",
+    "vi": "Thay nguyên bản ghi",
+    "definition": "Một write hợp lệ commit toàn payload thay vì ghi nối đuôi theo offset.",
+    "plain": "Ghi mới thay toàn bộ record cũ.",
+    "example": "Write 64 byte rồi 1 byte: len=1.",
+    "related": "ABI, Buffer",
+    "lesson": "t12"
+  },
+  {
+    "term": "Staging buffer",
+    "vi": "Bộ đệm trung gian",
+    "definition": "Vùng local độc lập dùng để validate/copy trước commit.",
+    "plain": "Nhận dữ liệu đủ trước khi sửa state chung.",
+    "example": "copy_from_user vào staged[64] trước mutex.",
+    "related": "uaccess, Ownership",
+    "lesson": "t12"
+  },
+  {
+    "term": "miscdevice",
+    "vi": "Thiết bị misc",
+    "definition": "Subsystem character device chia sẻ major, có thể cấp minor động, cung cấp fops.",
+    "plain": "Đăng ký char device gọn hơn cdev thủ công.",
+    "example": "misc_register(&rec_dev).",
+    "related": "Character device, cdev",
+    "lesson": "t12"
+  },
+  {
+    "term": "Linearization point",
+    "vi": "Điểm tuyến tính hóa",
+    "definition": "Thời điểm logic một operation concurrent có hiệu lực theo contract.",
+    "plain": "Chọn thời điểm thao tác được coi đã commit.",
+    "example": "rec_replace dưới data_lock.",
+    "related": "Mutex, Invariant",
+    "lesson": "t12"
+  },
+  {
+    "term": "UAPI",
+    "vi": "Giao diện kernel-user",
+    "definition": "Hợp đồng công khai giữa Linux kernel và userspace, gồm layout, number và semantics.",
+    "plain": "Giao diện mà ứng dụng đã phát hành phụ thuộc.",
+    "example": "rec_uapi.h chứa hai ioctl.",
+    "related": "ABI, ioctl",
+    "lesson": "t13"
+  },
+  {
+    "term": "ioctl encoding",
+    "vi": "Mã hóa request ioctl",
+    "definition": "Các macro _IO/_IOR/_IOW/_IOWR đóng gói type, nr, direction, size theo ABI.",
+    "plain": "Số command mang metadata về thao tác.",
+    "example": "_IOC_SIZE(REC_GET_STATS)==24.",
+    "related": "ioctl, UAPI",
+    "lesson": "t13"
+  },
+  {
+    "term": "Struct padding",
+    "vi": "Khoảng đệm cấu trúc",
+    "definition": "Byte compiler chèn để đáp ứng alignment; có thể khác giữa ABI.",
+    "plain": "Khe trống giữa field hay cuối struct.",
+    "example": "u32,u64,u32 có thể size24 hoặc16.",
+    "related": "ABI, UAPI",
+    "lesson": "t13"
+  },
+  {
+    "term": "compat_ioctl",
+    "vi": "Xử lý ioctl tương thích",
+    "definition": "Callback dùng khi process compat gọi ioctl trên kernel native hỗ trợ ABI khác.",
+    "plain": "Cầu nối app32 tới kernel64.",
+    "example": "compat_ptr_ioctl cho pointer struct compatible.",
+    "related": "ioctl, ABI",
+    "lesson": "t13"
+  },
+  {
+    "term": "Generation counter",
+    "vi": "Bộ đếm thế hệ",
+    "definition": "Counter thay đổi khi record được commit, kiểm equality để phát hiện stale request.",
+    "plain": "Nhãn phiên bản trạng thái.",
+    "example": "CLEAR expected9 khi gen10 báo EAGAIN.",
+    "related": "Invariant, ABI",
+    "lesson": "t13"
+  },
+  {
+    "term": "Compare-and-clear",
+    "vi": "Xóa có điều kiện",
+    "definition": "So expected_generation rồi clear trong một critical section nếu khớp.",
+    "plain": "Không xóa bản ghi mới ngoài ý định.",
+    "example": "GET gen7, writer gen8, clear7 bị từ chối.",
+    "related": "Generation counter, Mutex",
+    "lesson": "t13"
+  },
+  {
+    "term": "Atomic context",
+    "vi": "Ngữ cảnh không được ngủ",
+    "definition": "Đoạn kernel không được schedule/sleep theo quy tắc context và config.",
+    "plain": "Không gọi API có thể block ở đây.",
+    "example": "Hard IRQ không gọi copy_to_user.",
+    "related": "Interrupt, Mutex",
+    "lesson": "t14"
+  },
+  {
+    "term": "Spinlock",
+    "vi": "Khóa quay",
+    "definition": "Lock cho critical section ngắn theo context; semantics phụ thuộc PREEMPT_RT.",
+    "plain": "Không dùng để giữ qua thao tác chờ.",
+    "example": "spin_lock_irqsave khi chia sẻ với IRQ nếu phù hợp.",
+    "related": "Atomic context, Mutex",
+    "lesson": "t14"
+  },
+  {
+    "term": "Memory ordering",
+    "vi": "Thứ tự quan sát bộ nhớ",
+    "definition": "Ràng buộc compiler/CPU về thứ tự truy cập giữa các actor.",
+    "plain": "Flag ready không tự bảo đảm payload visible.",
+    "example": "Acquire/release cùng mutex bảo vệ slot.",
+    "related": "MMU, Mutex",
+    "lesson": "t14"
+  },
+  {
+    "term": "Predicate",
+    "vi": "Điều kiện tiến hành",
+    "definition": "Biểu thức trạng thái xác định task có thể tiếp tục, đánh giá lại khi thức.",
+    "plain": "Chờ điều kiện thật, không chờ một notification đơn lẻ.",
+    "example": "used!=0 || finished.",
+    "related": "Wait queue, Condition variable",
+    "lesson": "t14"
+  },
+  {
+    "term": "Lost wakeup",
+    "vi": "Đánh thức bị bỏ lỡ",
+    "definition": "Waiter ngủ khi condition đã true nhưng notification đã qua và không recheck đúng.",
+    "plain": "Có dữ liệu mà vẫn ngủ do race.",
+    "example": "Check empty, producer wake trước register, reader sleep sai.",
+    "related": "Wait queue, Predicate",
+    "lesson": "t14"
+  },
+  {
+    "term": "Readiness",
+    "vi": "Trạng thái sẵn sàng I/O",
+    "definition": "Bitmask poll gợi ý read/write có thể tiến ở một thời điểm, không reserve data.",
+    "plain": "Sẵn sàng không bảo đảm reader khác chưa lấy.",
+    "example": "POLLIN rồi read EAGAIN có thể hợp lệ.",
+    "related": "EAGAIN, Epoll",
+    "lesson": "t14"
+  },
+  {
+    "term": "Drain",
+    "vi": "Đọc hết dữ liệu còn lại",
+    "definition": "Tiếp tục dequeue sau khi nguồn kết thúc đến khi queue rỗng và read EOF.",
+    "plain": "Nguồn đã đóng nhưng dữ liệu còn trong queue.",
+    "example": "HUP và IN có thể cùng xuất hiện.",
+    "related": "FIFO, POLLHUP",
+    "lesson": "t14"
+  },
+  {
+    "term": "Lockdep",
+    "vi": "Kiểm phụ thuộc khóa",
+    "definition": "Kernel debug infrastructure theo dõi quan hệ lock và phát hiện khả năng deadlock.",
+    "plain": "Báo nguy cơ cycle thứ tự lock.",
+    "example": "A→B và B→A vi phạm order.",
+    "related": "Mutex, Spinlock",
+    "lesson": "t14"
   }
 ]

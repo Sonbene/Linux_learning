@@ -167,3 +167,15 @@ cd ../t11
 # Host-only: shared buffer policy and userspace-client compilation.
 # Never load a kernel module in the build/test host.
 make check client
+
+cd ../t12
+make check client
+cd ../t13
+make check client
+cd ../t14
+make check client
+for run in 1 2 3 4 5 6 7 8 9 10; do timeout 5s ./fifo_model; done
+# Force tight contention; do not modify the downloadable sources.
+sed -i 's/^#define FIFO_CAP 8$/#define FIFO_CAP 1/' fifo_uapi.h
+make check
+timeout 5s ./fifo_model

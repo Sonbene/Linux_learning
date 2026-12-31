@@ -136,3 +136,32 @@ it('publishes the contiguous first eleven chapters without changing later planne
       expect(flow[1].trim().split('\n').every((line) => /^.+\|.+$/.test(line))).toBe(true)
   }
 })
+
+it('completes T12–T14 in sequence with exact downloadable sources and assessment depth', () => {
+  expect(ready.slice(0, 14).map((w) => w.id)).toEqual(
+    Array.from({ length: 14 }, (_, i) => 't' + String(i + 1).padStart(2, '0')),
+  )
+  const fixtures = [
+    ['record.h', 'labrec.c', 'model.c', 'client.c', 'Makefile'],
+    ['rec_uapi.h', 'control.c', 'layout.c', 'client.c', 'Makefile'],
+    ['fifo_uapi.h', 'fifo.c', 'model.c', 'client.c', 'Makefile'],
+  ]
+  for (const [i, files] of fixtures.entries()) {
+    const id = 't' + String(i + 12)
+    const m = modules[id]!
+    const blocks = [...m.markdown.matchAll(/^\x60{3}(?:c|makefile)\n([\s\S]*?)^\x60{3}/gm)].map(
+      (match) => match[1].trim(),
+    )
+    for (const file of files)
+      expect(blocks, id + '/' + file).toContain(readFileSync('labs/' + id + '/' + file, 'utf8').trim())
+    expect(m.labs).toHaveLength(3)
+    expect(m.quiz).toHaveLength(21)
+    expect(m.cards).toHaveLength(21)
+    expect(m.interviews).toHaveLength(8)
+    const flows = [...m.markdown.matchAll(/^\x60{3}flow\n([\s\S]*?)^\x60{3}/gm)]
+    expect(flows.length).toBeGreaterThanOrEqual(3)
+    for (const flow of flows)
+      expect(flow[1].trim().split('\n').every((line) => /^.+\|.+$/.test(line))).toBe(true)
+  }
+  expect(readFileSync('labs/t13/record.h', 'utf8')).toBe(readFileSync('labs/t12/record.h', 'utf8'))
+})

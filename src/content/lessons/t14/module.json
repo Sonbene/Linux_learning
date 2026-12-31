@@ -1,0 +1,671 @@
+{
+  "id": "t14",
+  "summary": "26 phần về process/atomic context, lock, memory ordering, wait queue và poll. FIFO record 8x4 byte, blocking/nonblocking, explicit finish, model pthread và client hai reader 100 record.",
+  "objectives": [
+    "Chọn mutex, spinlock, atomic/refcount theo context, invariant và lifetime.",
+    "Vẽ interleaving, xác định lost wakeup, update-before-wake và recheck predicate.",
+    "Thiết kế bounded FIFO, O_NONBLOCK, poll/HUP, drain, EAGAIN và EOF.",
+    "Kiểm 100 record bằng histogram, timeout và cleanup; phân biệt model, guest và board."
+  ],
+  "diagram": [
+    [
+      "Producer",
+      "Stage record tại process context; đợi space hoặc -EAGAIN."
+    ],
+    [
+      "Mutex",
+      "Bảo vệ ring, head, used, finished trong critical section."
+    ],
+    [
+      "Wait queue",
+      "Chờ predicate; đăng ký và recheck; wake sau update."
+    ],
+    [
+      "Consumer",
+      "Acquire/recheck, copy thành công mới dequeue, wake writer."
+    ],
+    [
+      "poll",
+      "poll_wait trước lấy advisory mask; readiness không reserve slot."
+    ],
+    [
+      "Finish",
+      "Set finished, wake cả hai queue; drain tới EOF và write EPIPE."
+    ]
+  ],
+  "interviews": [
+    "Phân biệt process/atomic context và khi nào mutex hoặc spinlock phù hợp.",
+    "Atomic used++ vì sao chưa đủ cho FIFO?",
+    "Vì sao phải thả lock trước wait_event, kiểm predicate nhiều lần?",
+    "Vẽ lost wakeup khi wake trước thay đổi state; giải thích pattern đúng.",
+    "Hai reader thức cùng lúc, một record: điều gì xảy ra với reader còn lại?",
+    "Phân biệt EAGAIN, EOF, HUP và EPIPE; poll ready có bảo đảm read?",
+    "READ_ONCE/WRITE_ONCE có cung cấp full ordering không? Lock bảo vệ gì?",
+    "Thiết kế test 100 unique, timeout, signal, FINISH và lifetime; cần gì với IRQ thật?"
+  ],
+  "check": [
+    "Tự tính head/used/tail và hai lịch interleaving.",
+    "Giải thích wait queue vs ring, recheck, wake after update.",
+    "Chạy model 100 record, mỗi ID đúng một lần, join không treo.",
+    "Giải thích các đường O_NONBLOCK, poll readiness và shutdown.",
+    "Kiểm guest client hoặc ghi rõ chưa có runtime; không force unload.",
+    "Nêu trade-off copy_to_user dưới mutex, context IRQ và T15 lifetime."
+  ],
+  "ai": "AI nói atomic used++ đủ bảo vệ queue, wait_event trả thành công chắc có record, poll ready là reservation, spinlock quanh copy_to_user an toàn và close từ thread khác luôn hủy read. Hãy vẽ lịch phản ví dụ và đối chiếu docs/context.",
+  "resources": [
+    [
+      "Linux 6.12 · Driver API basics / wait queues",
+      "https://docs.kernel.org/6.12/driver-api/basics.html"
+    ],
+    [
+      "Linux 6.12 · Lock types and rules",
+      "https://docs.kernel.org/6.12/locking/locktypes.html"
+    ],
+    [
+      "Linux 6.12 · Memory barriers",
+      "https://docs.kernel.org/6.12/core-api/wrappers/memory-barriers.html"
+    ],
+    [
+      "Linux 6.12 · Lockdep design",
+      "https://docs.kernel.org/6.12/locking/lockdep-design.html"
+    ],
+    [
+      "Linux v6.12 · include/linux/wait.h",
+      "https://github.com/torvalds/linux/blob/v6.12/include/linux/wait.h"
+    ],
+    [
+      "Linux v6.12 · kernel/sched/wait.c",
+      "https://github.com/torvalds/linux/blob/v6.12/kernel/sched/wait.c"
+    ],
+    [
+      "Linux 6.12 · kselftest",
+      "https://docs.kernel.org/6.12/dev-tools/kselftest.html"
+    ],
+    [
+      "man-pages · poll(2)",
+      "https://man7.org/linux/man-pages/man2/poll.2.html"
+    ],
+    [
+      "man-pages · epoll(7)",
+      "https://man7.org/linux/man-pages/man7/epoll.7.html"
+    ],
+    [
+      "man-pages · pthread_cond_wait(3p)",
+      "https://man7.org/linux/man-pages/man3/pthread_cond_wait.3p.html"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t14-l1",
+      "title": "Mô hình FIFO 100 record, hai consumer",
+      "goal": "Kiểm empty/full, producer trước waiter, mỗi ID xuất hiện đúng một lần và finish.",
+      "minutes": 80,
+      "env": "Linux userspace (Ubuntu, WSL2 hoặc VM), thư mục lab đã giải nén. Không cần root.",
+      "tools": "GCC, Make, pthread, timeout",
+      "steps": [
+        "Vẽ invariant head/used/tail, dự đoán empty/full/finish.",
+        "Đọc model.c; build và chạy make check client.",
+        "Chạy lặp 20 lần có timeout; lưu PASS hoặc lỗi, không yêu cầu reader cân bằng.",
+        "Thử FIFO_CAP=1 trong thư mục copy, build lại và so kết quả."
+      ],
+      "commands": "make check client\nfor i in $(seq 1 20); do timeout 5s ./fifo_model || break; done",
+      "expected": "PASS: 100 unique records, two readers, full/empty/finish (model). Mỗi seen[i]==1, total=100; mọi thread join.",
+      "why": "Condition là state, pthread_cond_wait trả lại lock; while recheck khi reader khác consume.",
+      "pitfall": "Nhầm condvar với kernel wait queue hoặc chỉ đếm total; dùng if thay while.",
+      "debug": "Nếu hang, kiểm lock khi wait, broadcast finish và timeout; nếu duplicate xem head/used atomicity.",
+      "criteria": [
+        "Ghi bảng invariant và lịch producer chạy trước waiter.",
+        "Histogram check PASS; test lặp có timeout.",
+        "Không tuyên bố đã test wait queue kernel."
+      ],
+      "extra": "Test capacity1 trên bản sao, thêm lịch empty producer kết thúc mà không gửi record.",
+      "hints": [
+        "used=0 không có nghĩa finished.",
+        "Không cần fair 50/50; kiểm mọi ID đúng một lần."
+      ],
+      "solution": "Model giữ mutex qua chọn slot và update; wait loop, finish true và broadcast cả hai condition."
+    },
+    {
+      "id": "t14-l2",
+      "title": "Kernel FIFO: read/write và poll",
+      "goal": "Kiểm readiness, full, EAGAIN, hai reader, FINISH, EOF trên guest.",
+      "minutes": 120,
+      "env": "VM Linux disposable có snapshot, đúng kernel headers (đối chiếu 6.12), tài khoản quản trị lab riêng. Không nạp trên host/board production/terminal web.",
+      "tools": "GCC, pthread, kbuild, modinfo, timeout, poll",
+      "steps": [
+        "Snapshot, xác nhận headers kernel và build fifo.ko/client.",
+        "Nạp fresh module rồi xác nhận /dev/labfifo từ sysfs.",
+        "Dự đoán từng transition ở client, chạy timeout 15 giây.",
+        "Xem PASS hoặc assert fail; đóng fd và unload thường; run lần sau reload fresh."
+      ],
+      "commands": "make check client\nmake module\nmodinfo ./fifo.ko\nsudo insmod ./fifo.ko\ncat /sys/class/misc/labfifo/dev\nls -l /dev/labfifo\nsudo timeout 15s ./fifo_client\nsudo rmmod fifo",
+      "expected": "Dự kiến PASS: real FIFO, readiness and 100 unique records. HUP sau finish, read EOF, write EPIPE.",
+      "why": "Producer/consumer dùng mutex + wait queues; check poll rồi actual return; finish đánh thức cả hai phía.",
+      "pitfall": "Run hai lần không reload; force unload; dùng poll ready như reservation.",
+      "debug": "Trace used/finished và fops; timeout tránh chờ vô hạn, không nạp lỗi lên host.",
+      "criteria": [
+        "Client thực sự chạy trên node đúng, nếu thiếu VM nêu giới hạn.",
+        "100 ID đúng một lần và join.",
+        "Unload thường, không còn lab fd."
+      ],
+      "extra": "Thử debug config lockdep/KCSAN trong một VM riêng, không đánh đồng pass với chứng minh race-free.",
+      "hints": [
+        "Write chỉ 4 byte; read nhỏ EMSGSIZE.",
+        "HUP có thể cùng IN khi còn record."
+      ],
+      "solution": "Client cung cấp oracle exact ID, poll/EOF/EPIPE; finish explicit, no reset cho đến reload."
+    },
+    {
+      "id": "t14-l4",
+      "title": "Debug lost wakeup, recheck và timeout",
+      "goal": "Chứng minh điều kiện trước wake và lịch hai reader tranh một sample.",
+      "minutes": 75,
+      "env": "Linux userspace (Ubuntu, WSL2 hoặc VM), thư mục lab đã giải nén. Không cần root.",
+      "tools": "pthread, GCC, sơ đồ timeline, timeout; strace tùy guest",
+      "steps": [
+        "Vẽ timeline reader thấy empty, writer enqueue+wake, reader bắt đầu chờ sau.",
+        "Trên model pthread, prefill trước reader, kiểm pass. Sửa if/while trên bản copy, giải thích race có thể không tái hiện.",
+        "Vẽ lịch hai reader thức cùng một record, chỉ một consume; vẽ finish khi queue rỗng.",
+        "Nếu có guest, fresh load và trace client với timeout; tìm HUP/EOF."
+      ],
+      "commands": "make check client\n# Nếu đã load fresh module trong VM riêng:\nsudo strace -f -e trace=poll,read,write,ioctl,openat,close -o /tmp/fifo.trace timeout 15s ./fifo_client",
+      "expected": "Model PASS; lịch trace có thể khác giữa run. Nếu có lỗi chủ động model, assert hoặc timeout có thể xảy ra, không bắt buộc mỗi lần.",
+      "why": "Predicate giữ thông tin, wake không phải message; recheck dưới lock hiện tại.",
+      "pitfall": "Thêm sleep để sửa race; giữ mutex lúc wait; đếm log line thay vì histogram.",
+      "debug": "Vẽ owner của lock và task làm condition true; nếu giữ lock lúc chờ producer bị kẹt.",
+      "criteria": [
+        "Có hai timeline đúng.",
+        "Phân biệt spurious/competing wake với lost wakeup.",
+        "Mô tả timeout, cleanup và giới hạn quan sát."
+      ],
+      "extra": "Thiết kế barrier test để ép lịch cụ thể thay vì sleep; signal test chỉ guest riêng.",
+      "hints": [
+        "Writer phải update trước wake.",
+        "Wait event không tự cấp quyền dequeue."
+      ],
+      "solution": "Release lock, wait predicate, acquire rồi while recheck; update used/finished trước wake."
+    }
+  ],
+  "challenge": {
+    "id": "t14-l3",
+    "title": "Thi độc lập: shutdown khi không còn producer",
+    "goal": "Tự thiết kế test finish empty và full, 100 record và signal/timeout.",
+    "minutes": 100,
+    "env": "Linux userspace (Ubuntu, WSL2 hoặc VM), thư mục lab đã giải nén. Không cần root.",
+    "tools": "C11, pthread, assert, timeout; guest riêng tùy chọn",
+    "steps": [
+      "Vẽ state machine running/draining/ended và dự đoán reader/writer chờ.",
+      "Trong thư mục copy, viết model_shutdown.c hoặc biến thể model để finish trước reader start khi queue rỗng và khi có record.",
+      "Kiểm mọi thread join và EOF/EPIPE; thêm test capacity1, giữ oracle unique IDs.",
+      "Nếu có guest, tự viết client signal controlled, phân biệt EINTR/restart và ghi rõ chưa chạy nếu thiếu."
+    ],
+    "commands": "make check\n# Sau khi viết test độc lập:\ncc -std=c11 -Wall -Wextra -Werror -pthread model_shutdown.c -o model_shutdown\ntimeout 10s ./model_shutdown",
+    "expected": "Khi finished và rỗng, reader dừng; khi còn data, drain đủ rồi EOF; writer sau finish lỗi EPIPE.",
+    "why": "Finish broadcast cả read/write; predicate gồm finished.",
+    "pitfall": "Chờ mãi nếu chỉ wake reader mà writer vẫn đợi; coi close fd luôn cancel syscall.",
+    "debug": "Kiểm task nào chưa join và predicate; thêm test finite timeout, không force unload.",
+    "criteria": [
+      "Hai lịch shutdown với oracle.",
+      "100 record unique nếu có payload.",
+      "Giải thích signal/timeout và phạm vi model vs runtime."
+    ],
+    "extra": "Viết policy reset/reopen mới và giải thích lifetime/authorization trước khi thay kernel driver.",
+    "hints": [
+      "Terminal condition phải có trong cả hai predicate.",
+      "Wake không tự tiêu thụ record."
+    ],
+    "solution": "Mọi loop reread finished dưới mutex; finish=true rồi broadcast; pop drain queued trước EOF, push từ chối EPIPE."
+  },
+  "quiz": [
+    {
+      "id": "t14-q01",
+      "type": "Chọn một",
+      "topic": "context",
+      "prompt": "Trong hard IRQ trên kernel thường, primitive phù hợp cho critical section ngắn chia sẻ với process?",
+      "options": [
+        "Sleeping mutex",
+        "Spinlock đúng IRQ rules",
+        "wait_event",
+        "copy_to_user"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Hard IRQ không sleep; cần lock design phù hợp và tránh self-deadlock IRQ."
+    },
+    {
+      "id": "t14-q02",
+      "type": "Chọn nhiều",
+      "topic": "locking",
+      "prompt": "Mutex của FIFO bảo vệ gì?",
+      "options": [
+        "head/used",
+        "ring bytes",
+        "finished",
+        "Tất cả user virtual memory"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Invariant tích hợp; user memory do app sở hữu."
+    },
+    {
+      "id": "t14-q03",
+      "type": "Đúng / Sai",
+      "topic": "context",
+      "prompt": "Một core nghĩa là không thể có race.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Preemption/interrupt vẫn interleave."
+    },
+    {
+      "id": "t14-q04",
+      "type": "Đọc code",
+      "topic": "ring",
+      "prompt": "K=8, head=6,used=2. Tail enqueue?",
+      "options": [
+        "6",
+        "7",
+        "0",
+        "8"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "(6+2)%8=0."
+    },
+    {
+      "id": "t14-q05",
+      "type": "Dự đoán",
+      "topic": "wait",
+      "prompt": "Producer enqueue trước khi reader vào wait_event. Predicate true, reader?",
+      "options": [
+        "Phải đợi wake mới",
+        "Có thể return ngay và recheck lock",
+        "Always EPIPE",
+        "Mất record tất yếu"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Predicate, không notification tích trữ, quyết định chờ."
+    },
+    {
+      "id": "t14-q06",
+      "type": "Debug",
+      "topic": "deadlock",
+      "prompt": "Reader giữ mutex khi wait empty, writer treo ở mutex_lock. Sửa gốc?",
+      "options": [
+        "Sleep lâu hơn",
+        "Unlock trước wait, recheck sau lock",
+        "Tăng timeout vô hạn",
+        "Dùng volatile"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Writer cần lock để làm predicate true."
+    },
+    {
+      "id": "t14-q07",
+      "type": "Tự luận",
+      "topic": "race",
+      "prompt": "Vẽ hai reader thức vì 1 record và lịch consume hợp lệ.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: W update+wake; R1 acquire pop; R2 acquire sees empty, unlock/wait; không duplicate."
+    },
+    {
+      "id": "t14-q08",
+      "type": "Tình huống",
+      "topic": "readiness",
+      "prompt": "poll báo POLLIN nhưng read nonblock EAGAIN. Có hợp lệ?",
+      "options": [
+        "Có, record bị reader khác lấy",
+        "Không bao giờ",
+        "Phải EOF",
+        "Luôn bug ABI"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Readiness không reservation."
+    },
+    {
+      "id": "t14-q09",
+      "type": "Chọn một",
+      "topic": "contract",
+      "prompt": "Queue rỗng nhưng producer chưa finish, read O_NONBLOCK count4?",
+      "options": [
+        "0",
+        "-EAGAIN",
+        "-EPIPE",
+        "-ENOTTY"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Tạm hết data, không phải end."
+    },
+    {
+      "id": "t14-q10",
+      "type": "Chọn nhiều",
+      "topic": "shutdown",
+      "prompt": "Finish cần làm gì?",
+      "options": [
+        "Set finished dưới lock",
+        "Wake read waiters",
+        "Wake write waiters",
+        "Free ring ngay"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Cả hai phía cần terminal state; drain và lifetime trước free."
+    },
+    {
+      "id": "t14-q11",
+      "type": "Đúng / Sai",
+      "topic": "ordering",
+      "prompt": "READ_ONCE tự cung cấp full memory barrier và snapshot nhiều field.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Chỉ access đơn lẻ theo semantics; payload/invariant do lock."
+    },
+    {
+      "id": "t14-q12",
+      "type": "Đọc code",
+      "topic": "ring",
+      "prompt": "head=7, used=1, pop thành công. head/used?",
+      "options": [
+        "8/0",
+        "0/0",
+        "7/1",
+        "0/1"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Modulo và giảm used."
+    },
+    {
+      "id": "t14-q13",
+      "type": "Dự đoán",
+      "topic": "contract",
+      "prompt": "finished=true,used=2, read count4 ba lần?",
+      "options": [
+        "0,0,0",
+        "4,4,0",
+        "4,-1,0",
+        "-EAGAIN mãi"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Drain trước EOF."
+    },
+    {
+      "id": "t14-q14",
+      "type": "Debug",
+      "topic": "fault",
+      "prompt": "copy_to_user trả residual>0 trong FIFO read; driver làm gì?",
+      "options": [
+        "Consume và báo success",
+        "Giữ slot, EFAULT",
+        "Increment head hai lần",
+        "Zero toàn queue"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Policy no consume on fault; user buffer có thể bị đổi phần."
+    },
+    {
+      "id": "t14-q15",
+      "type": "Tình huống",
+      "topic": "design",
+      "prompt": "Cần mọi reader nhận mọi sample. FIFO competing phù hợp?",
+      "options": [
+        "Có tự broadcast",
+        "Không, cần per-reader cursor/queue và drop policy",
+        "Dùng larger mutex",
+        "Dùng atomic_t"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Competing consumers chỉ một reader nhận mỗi record."
+    },
+    {
+      "id": "t14-q16",
+      "type": "Chọn nhiều",
+      "topic": "testing",
+      "prompt": "Oracle 100 record tốt cần gì?",
+      "options": [
+        "total=100",
+        "seen từng ID=1",
+        "Join/timeout",
+        "Cả hai reader phải đúng 50"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Không cam kết fairness; total có thể che duplicate+loss."
+    },
+    {
+      "id": "t14-q17",
+      "type": "Chọn một",
+      "topic": "context",
+      "prompt": "O_NONBLOCK có đảm bảo syscall không bao giờ chờ mutex/page fault?",
+      "options": [
+        "Có",
+        "Không",
+        "Chỉ x86",
+        "Chỉ kernel64"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Chỉ không đợi data/space theo lab."
+    },
+    {
+      "id": "t14-q18",
+      "type": "Dự đoán",
+      "topic": "poll",
+      "prompt": "Finished, used>0. mask hợp lệ?",
+      "options": [
+        "IN+HUP",
+        "OUT only",
+        "Không event",
+        "EOF bất kể data"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "HUP và readable cùng tồn tại khi drain."
+    },
+    {
+      "id": "t14-q19",
+      "type": "Đúng / Sai",
+      "topic": "lifetime",
+      "prompt": ".owner giữ module nên mọi device hot-unplug có thể free dynamic state ngay.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Module lifetime khác object/resource lifetime; học T15."
+    },
+    {
+      "id": "t14-q20",
+      "type": "Tình huống",
+      "topic": "signal",
+      "prompt": "wait_event_interruptible bị signal trước commit có thể trả?",
+      "options": [
+        "-ERESTARTSYS",
+        "Số record âm tùy ý",
+        "-ENOTTY",
+        "Luôn EOF"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Syscall layer có thể restart hoặc user EINTR."
+    },
+    {
+      "id": "t14-q21",
+      "type": "Tự luận",
+      "topic": "engineering",
+      "prompt": "Thiết kế cách đưa IRQ producer thật vào FIFO và kiểm giới hạn.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: không sleep/copy user trong hard IRQ; sync theo context, publish-before-wake, buffer/drop/overrun, ownership/DMA, latency, teardown và bằng chứng hardware."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t14-f01",
+      "topic": "context",
+      "front": "Process context là gì?",
+      "back": "Task đang thực thi syscall/kernel, có thể sleep nếu không ở vùng atomic."
+    },
+    {
+      "id": "t14-f02",
+      "topic": "context",
+      "front": "Atomic context khác atomic operation?",
+      "back": "Vùng không được sleep; không nghĩa chỉ một instruction hoặc race-free."
+    },
+    {
+      "id": "t14-f03",
+      "topic": "locking",
+      "front": "Mutex bảo vệ cái gì?",
+      "back": "Invariant nhiều field/slot, một owner; chờ có thể sleep."
+    },
+    {
+      "id": "t14-f04",
+      "topic": "locking",
+      "front": "Spinlock hợp lý khi nào?",
+      "back": "Critical section ngắn context không sleep, theo config/IRQ ordering."
+    },
+    {
+      "id": "t14-f05",
+      "topic": "locking",
+      "front": "Atomic counter đủ cho ring?",
+      "back": "Không, head/slot/count cần invariant chung."
+    },
+    {
+      "id": "t14-f06",
+      "topic": "locking",
+      "front": "Refcount khác used?",
+      "back": "Reference lifetime của object, không phải queue occupancy."
+    },
+    {
+      "id": "t14-f07",
+      "topic": "ordering",
+      "front": "READ_ONCE/WRITE_ONCE?",
+      "back": "Access scalar có semantics compiler; không là full barrier hay lock."
+    },
+    {
+      "id": "t14-f08",
+      "topic": "ring",
+      "front": "tail công thức?",
+      "back": "(head+used)%capacity, chỉ enqueue nếu space."
+    },
+    {
+      "id": "t14-f09",
+      "topic": "ring",
+      "front": "Empty vs full?",
+      "back": "used==0 và used==CAP, head==tail một mình mơ hồ."
+    },
+    {
+      "id": "t14-f10",
+      "topic": "wait",
+      "front": "Wait queue lưu record?",
+      "back": "Không, lưu waiter/callback; ring chứa record."
+    },
+    {
+      "id": "t14-f11",
+      "topic": "wait",
+      "front": "Predicate là gì?",
+      "back": "Điều kiện dữ liệu/space/finish quyết định có thể tiến."
+    },
+    {
+      "id": "t14-f12",
+      "topic": "wait",
+      "front": "Wake trước update gây gì?",
+      "back": "Reader có thể thấy false, ngủ lại và không wake mới."
+    },
+    {
+      "id": "t14-f13",
+      "topic": "wait",
+      "front": "Tại sao while recheck?",
+      "back": "Reader khác có thể consume trước khi acquire lock."
+    },
+    {
+      "id": "t14-f14",
+      "topic": "contract",
+      "front": "EAGAIN vs EOF?",
+      "back": "Tạm chưa sẵn sàng vs kết thúc stream (count dương)."
+    },
+    {
+      "id": "t14-f15",
+      "topic": "contract",
+      "front": "FINISH và read?",
+      "back": "Drain còn record, rỗng mới EOF."
+    },
+    {
+      "id": "t14-f16",
+      "topic": "contract",
+      "front": "FINISH và write?",
+      "back": "EPIPE, cấm enqueue mới."
+    },
+    {
+      "id": "t14-f17",
+      "topic": "poll",
+      "front": "poll_wait?",
+      "back": "Đăng ký queue vào poll table; không trực tiếp sleep ở callback."
+    },
+    {
+      "id": "t14-f18",
+      "topic": "poll",
+      "front": "Readiness reservation?",
+      "back": "Không; actual read/write vẫn kiểm state."
+    },
+    {
+      "id": "t14-f19",
+      "topic": "poll",
+      "front": "HUP + IN?",
+      "back": "Có thể còn data khi nguồn finished, drain tới EOF."
+    },
+    {
+      "id": "t14-f20",
+      "topic": "testing",
+      "front": "100 unique kiểm thế nào?",
+      "back": "seen[id]==1, total100, join, timeout; không yêu cầu 50/50."
+    },
+    {
+      "id": "t14-f21",
+      "topic": "engineering",
+      "front": "Copy_to_user dưới mutex trade-off?",
+      "back": "Giữ slot khi fault, nhưng lock latency/deadlock risk qua fault; không dùng spinlock."
+    }
+  ]
+}
