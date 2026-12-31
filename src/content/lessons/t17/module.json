@@ -1,0 +1,633 @@
+{
+  "id": "t17",
+  "summary": "26 mục GPIO: từ controller/pad, điện, raw/logical tới descriptor, legacy và chardev v2; model mapping, inventory UAPI và hai gpio-sim chips.",
+  "objectives": [
+    "Lần theo schematic, pad, pinmux, chip/offset và line name.",
+    "Phân biệt legacy integer/sysfs, descriptor kernel, chardev v2.",
+    "Giải thích logical polarity, bias, output drive và owner.",
+    "Chạy model reorder/ambiguity, inventory và fixture sim nếu có guest."
+  ],
+  "diagram": [
+    [
+      "Circuit",
+      "Điện áp, pull, switch và tải theo schematic"
+    ],
+    [
+      "Pad / mux",
+      "Chọn chức năng GPIO, điện theo TRM"
+    ],
+    [
+      "Controller",
+      "gpio_chip và offsets"
+    ],
+    [
+      "gpiolib",
+      "Descriptor, map, logical polarity"
+    ],
+    [
+      "Chip fd",
+      "Query info; request lines"
+    ],
+    [
+      "Request fd",
+      "Ownership đến last close"
+    ]
+  ],
+  "interviews": [
+    "Phân biệt header pin, pad, legacy number, chip offset.",
+    "Vì sao gpiochipN có thể đổi qua boot?",
+    "gpiod_set_value và raw value khác gì?",
+    "Khi nào cần _cansleep?",
+    "Pull-up khác active-low thế nào?",
+    "Line info USED có bảo đảm request thành công không?",
+    "Chip fd và request fd giữ resource gì?",
+    "Tại sao GPIO sysfs legacy deprecate nhưng sysfs vẫn dùng được?"
+  ],
+  "check": [
+    "Vẽ mapping sáu namespace.",
+    "Tính bảng XOR polarity; phân biệt direction và bias.",
+    "Chạy model reorder/ambiguity và compile inventory.",
+    "Nếu VM đủ, tạo 2 chip, đúng tên, hủy sau close.",
+    "Đọc schematic board: ghi UNKNOWN khi thiếu tài liệu.",
+    "Giải thích ownership, EBUSY và electrical safety."
+  ],
+  "ai": "Yêu cầu AI đề xuất GPIO mapping; kiểm có đoán pinout/revision, hardcode gpiochipN, dùng sysfs export deprecated, đảo active-low hai lần hoặc cưỡng chiếm EBUSY. So source và docs, sim trước board.",
+  "resources": [
+    [
+      "Linux 6.12 · GPIO consumer",
+      "https://docs.kernel.org/6.12/driver-api/gpio/consumer.html"
+    ],
+    [
+      "Linux 6.12 · legacy GPIO",
+      "https://docs.kernel.org/6.12/driver-api/gpio/index.html"
+    ],
+    [
+      "Linux 6.12 · Chardev v2",
+      "https://docs.kernel.org/6.12/userspace-api/gpio/chardev.html"
+    ],
+    [
+      "Linux 6.12 · Chardev v1",
+      "https://docs.kernel.org/6.12/userspace-api/gpio/chardev_v1.html"
+    ],
+    [
+      "Linux 6.12 · GPIO simulator",
+      "https://docs.kernel.org/6.12/admin-guide/gpio/gpio-sim.html"
+    ],
+    [
+      "Linux 6.12 · pinctrl",
+      "https://docs.kernel.org/6.12/driver-api/pin-control.html"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t17-l1",
+      "title": "Mapping model",
+      "goal": "Kiểm reorder và polarity",
+      "minutes": 40,
+      "env": "Linux userspace (Ubuntu, WSL2 hoặc VM), thư mục lab đã giải nén. Không cần root.",
+      "tools": "cc, make",
+      "steps": [
+        "Dự đoán mapping A/B",
+        "Chạy model",
+        "Đọc ambiguity và XOR",
+        "Đọc inventory source"
+      ],
+      "commands": "cd labs/t17\nmake check",
+      "expected": "PASS model; inventory compile với v2 headers.",
+      "why": "Identity khác enumeration.",
+      "pitfall": "Hardcode chip0.",
+      "debug": "Compare expected name và offset; kiểm UAPI headers.",
+      "criteria": [
+        "Reorder pass",
+        "Ambiguity fail",
+        "Bảng raw/logical"
+      ],
+      "extra": "Đổi duplicate name trong bản sao.",
+      "hints": [
+        "Offset là local",
+        "Name có thể duplicate",
+        "XOR active-low."
+      ],
+      "solution": "Resolve unique identity; refuse duplicate; logical=raw XOR polarity."
+    },
+    {
+      "id": "t17-l2",
+      "title": "Hai chip gpio-sim",
+      "goal": "Khám phá chip thật tại runtime",
+      "minutes": 65,
+      "env": "VM Linux disposable có snapshot, đúng kernel headers (đối chiếu 6.12), tài khoản quản trị lab riêng. Không nạp trên host/board production/terminal web.",
+      "tools": "gpio-sim, configfs, inventory",
+      "steps": [
+        "Xác nhận configfs/kernel",
+        "Tạo a,b",
+        "Lấy chip path từ info",
+        "Query đúng/sai tên",
+        "Hủy fixture"
+      ],
+      "commands": "cd labs/t17\nsudo modprobe gpio-sim\nmountpoint /sys/kernel/config\nsudo sh sim.sh create a\nsudo sh sim.sh create b\nCHIP_A=$(sudo sh sim.sh info a | sed -n \"s/^chip=//p\")\nCHIP_B=$(sudo sh sim.sh info b | sed -n \"s/^chip=//p\")\nsudo ./inventory \"$CHIP_A\" elm-a-btn\nsudo ./inventory \"$CHIP_B\" elm-b-btn\nsudo sh sim.sh destroy b\nsudo sh sim.sh destroy a",
+      "expected": "Dự kiến hai chips, btn offset0 riêng; actual N phụ thuộc guest.",
+      "why": "Kernel fixture không có điện thật.",
+      "pitfall": "Đoán chip index, tác động physical line.",
+      "debug": "Kiểm mount/config và info path; dừng nếu thiếu.",
+      "criteria": [
+        "Hai unique match",
+        "Wrong chip fail",
+        "Cleanup"
+      ],
+      "extra": "Tạo fixture theo thứ tự ngược.",
+      "hints": [
+        "Chip name do kernel sinh",
+        "Info chưa request",
+        "Hủy sau release."
+      ],
+      "solution": "Dùng info a/b xác định path, inventory exact name; không đoán N."
+    },
+    {
+      "id": "t17-l4",
+      "title": "Đọc schematic",
+      "goal": "Mapping trước thao tác",
+      "minutes": 50,
+      "env": "Linux userspace (Ubuntu, WSL2 hoặc VM), thư mục lab đã giải nén. Không cần root.",
+      "tools": "Tài liệu board chính thức",
+      "steps": [
+        "Chọn net LED/BTN",
+        "Ghi header/pad/offset, mux/polarity",
+        "Xác định voltage/domain, owner",
+        "Ghi UNKNOWN nếu thiếu"
+      ],
+      "commands": "cd labs/t17\ncat inventory.c",
+      "expected": "Bảng mapping có nguồn và assumptions; không nối dây.",
+      "why": "Tách pad namespace khỏi GPIO.",
+      "pitfall": "Suy 5V tolerance hoặc pinout từ số.",
+      "debug": "Đối chiếu schematic/TRM/DT và consumer.",
+      "criteria": [
+        "Board/revision rõ",
+        "Không đoán điện",
+        "Mapping và policy"
+      ],
+      "extra": "Pinctrl sleep/default.",
+      "hints": [
+        "Net name chưa phải offset",
+        "Binding giải thích cells",
+        "Không biết thì UNKNOWN."
+      ],
+      "solution": "Từ schematic tới TRM/pinctrl/DT rồi xác nhận inventory; an toàn trước output."
+    }
+  ],
+  "challenge": {
+    "id": "t17-l3",
+    "title": "Resolver chống ambiguity",
+    "goal": "Thiết kế mapping robust",
+    "minutes": 60,
+    "env": "Linux userspace (Ubuntu, WSL2 hoặc VM), thư mục lab đã giải nén. Không cần root.",
+    "tools": "C, model",
+    "steps": [
+      "Tạo fixture reorder, duplicate, missing",
+      "Code resolver explicit identity",
+      "Test fail closed",
+      "Review polarity riêng"
+    ],
+    "commands": "cd labs/t17\nmake check",
+    "expected": "Resolve đúng khi reorder, fail khi thiếu/duplicate.",
+    "why": "Không tự chuyển hardware endpoint.",
+    "pitfall": "Fallback offset0.",
+    "debug": "Test từng namespace và ambiguous names.",
+    "criteria": [
+      "4 cases",
+      "Explicit expected identity",
+      "No fallback"
+    ],
+    "extra": "Multi-line bit index.",
+    "hints": [
+      "Tên không unique toàn hệ",
+      "Chip number biến đổi",
+      "Polarity là contract khác."
+    ],
+    "solution": "Dùng chip identity + unique line name, reject UNKNOWN; xác nhận ngpio/polarity."
+  },
+  "quiz": [
+    {
+      "id": "t17-q01",
+      "type": "Chọn một",
+      "topic": "Mapping",
+      "prompt": "Offset 0 trên chipA và chipB là cùng GPIO?",
+      "options": [
+        "Có",
+        "Không"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Offsets local."
+    },
+    {
+      "id": "t17-q02",
+      "type": "Chọn nhiều",
+      "topic": "Mapping",
+      "prompt": "Nguồn xác minh pin thật?",
+      "options": [
+        "Schematic/revision",
+        "TRM/pinmux",
+        "DT và inventory",
+        "Chỉ gpiochip0"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Tách namespace."
+    },
+    {
+      "id": "t17-q03",
+      "type": "Đúng / Sai",
+      "topic": "Polarity",
+      "prompt": "Active-low thay đổi direction input/output.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Polarity khác direction."
+    },
+    {
+      "id": "t17-q04",
+      "type": "Đọc code",
+      "topic": "Polarity",
+      "prompt": "raw=0, active_low=1, logical=raw XOR low. Kết quả?",
+      "options": [
+        "0",
+        "1"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Assert logical."
+    },
+    {
+      "id": "t17-q05",
+      "type": "Dự đoán",
+      "topic": "Mask",
+      "prompt": "Offsets [3,1], muốn line offset1. Mask?",
+      "options": [
+        "1",
+        "2",
+        "8"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Index1 là bit1."
+    },
+    {
+      "id": "t17-q06",
+      "type": "Debug",
+      "topic": "GPIO",
+      "prompt": "Input floating có thể đổi ngẫu nhiên. Kiểm trước?",
+      "options": [
+        "Bias/schematic/mux",
+        "Tăng CPU clock",
+        "Force output"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Floating cần điều kiện điện."
+    },
+    {
+      "id": "t17-q07",
+      "type": "Tình huống",
+      "topic": "Owner",
+      "prompt": "Request EBUSY trên reset line thuộc driver. Làm gì?",
+      "options": [
+        "Force unload",
+        "Xác định owner, không chiếm",
+        "chmod777"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Ownership tránh tác động hardware."
+    },
+    {
+      "id": "t17-q08",
+      "type": "Tự luận",
+      "topic": "Mapping",
+      "prompt": "Vẽ đường từ net button tới request fd, gồm đủ namespace.",
+      "options": [],
+      "correct": [],
+      "explanation": "Net → pad/mux → controller/offset/name → chip → request."
+    },
+    {
+      "id": "t17-q09",
+      "type": "Chọn một",
+      "topic": "API",
+      "prompt": "API kernel mới dùng gì?",
+      "options": [
+        "Global int luôn",
+        "gpiod descriptor"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Mapping firmware/device."
+    },
+    {
+      "id": "t17-q10",
+      "type": "Chọn một",
+      "topic": "API",
+      "prompt": "GPIOD_OUT_LOW active-low nghĩa?",
+      "options": [
+        "Logical inactive",
+        "Raw low luôn"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Logical descriptor."
+    },
+    {
+      "id": "t17-q11",
+      "type": "Chọn nhiều",
+      "topic": "Electrical",
+      "prompt": "Open-drain phù hợp khi?",
+      "options": [
+        "Drive low/release",
+        "External pull-up phù hợp",
+        "Drive high mạnh luôn"
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Không push-pull hai chiều."
+    },
+    {
+      "id": "t17-q12",
+      "type": "Đúng / Sai",
+      "topic": "Legacy",
+      "prompt": "GPIO sysfs export là interface khuyến nghị mới.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Đã deprecate."
+    },
+    {
+      "id": "t17-q13",
+      "type": "Chọn một",
+      "topic": "Context",
+      "prompt": "GPIO expander I2C có thể sleep; accessor?",
+      "options": [
+        "_cansleep phù hợp context",
+        "Hard IRQ sleep"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Bus transaction."
+    },
+    {
+      "id": "t17-q14",
+      "type": "Dự đoán",
+      "topic": "Lifetime",
+      "prompt": "Close chip fd sau request thành công, request còn?",
+      "options": [
+        "Có đến last close",
+        "Không"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Fd riêng."
+    },
+    {
+      "id": "t17-q15",
+      "type": "Debug",
+      "topic": "Inventory",
+      "prompt": "Query USED=0 nhưng request EBUSY?",
+      "options": [
+        "Race với consumer khác",
+        "Kernel sai chắc chắn"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Query không reserve."
+    },
+    {
+      "id": "t17-q16",
+      "type": "Chọn một",
+      "topic": "ABI",
+      "prompt": "GPIO v2 request trả gì?",
+      "options": [
+        "Anonymous request fd",
+        "Global pin number"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Access/ownership."
+    },
+    {
+      "id": "t17-q17",
+      "type": "Chọn nhiều",
+      "topic": "Simulator",
+      "prompt": "gpio-sim kiểm gì?",
+      "options": [
+        "Actual kernel ABI",
+        "Synthetic input",
+        "Voltage/bounce thật"
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Không có hardware điện."
+    },
+    {
+      "id": "t17-q18",
+      "type": "Tình huống",
+      "topic": "Electrical",
+      "prompt": "Board chưa biết tolerance, nối 5V?",
+      "options": [
+        "Không, đọc datasheet",
+        "Có vì GPIO"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Tránh damage."
+    },
+    {
+      "id": "t17-q19",
+      "type": "Chọn một",
+      "topic": "Mux",
+      "prompt": "Pinmux khác GPIO direction?",
+      "options": [
+        "Chọn chức năng pad",
+        "Đổi logical polarity"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Mux routing."
+    },
+    {
+      "id": "t17-q20",
+      "type": "Debug",
+      "topic": "Mapping",
+      "prompt": "Kernel update chip order đổi. Fix?",
+      "options": [
+        "Hardcode N khác",
+        "Resolve identity, fail ambiguity"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Không phụ thuộc order."
+    },
+    {
+      "id": "t17-q21",
+      "type": "Tự luận",
+      "topic": "Design",
+      "prompt": "Giải thích initial output inactive không cam kết safe level lúc boot/close.",
+      "options": [],
+      "correct": [],
+      "explanation": "Các giai đoạn owner và pinctrl/circuit khác, cần design fail-safe."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t17-f01",
+      "topic": "Mapping",
+      "front": "Header pin?",
+      "back": "Vị trí connector vật lý theo schematic."
+    },
+    {
+      "id": "t17-f02",
+      "topic": "Mapping",
+      "front": "Pad?",
+      "back": "Chân silicon/pad có mux và điện configuration."
+    },
+    {
+      "id": "t17-f03",
+      "topic": "Mapping",
+      "front": "GPIO chip?",
+      "back": "Controller gpiolib, nhiều line offsets."
+    },
+    {
+      "id": "t17-f04",
+      "topic": "Mapping",
+      "front": "Line offset?",
+      "back": "Index local 0..ngpio-1, không phải global number."
+    },
+    {
+      "id": "t17-f05",
+      "topic": "Mapping",
+      "front": "Line name?",
+      "back": "Tên optional, có thể duplicate/empty."
+    },
+    {
+      "id": "t17-f06",
+      "topic": "Mapping",
+      "front": "Consumer label?",
+      "back": "Label của current requester."
+    },
+    {
+      "id": "t17-f07",
+      "topic": "Polarity",
+      "front": "Active-low?",
+      "back": "Electrical low nghĩa logical active."
+    },
+    {
+      "id": "t17-f08",
+      "topic": "Polarity",
+      "front": "Logical từ raw?",
+      "back": "raw XOR active_low trong mô hình."
+    },
+    {
+      "id": "t17-f09",
+      "topic": "Electrical",
+      "front": "Pull-up/down?",
+      "back": "Bias xác định mức khi không drive."
+    },
+    {
+      "id": "t17-f10",
+      "topic": "Electrical",
+      "front": "Floating input?",
+      "back": "Input thiếu mức xác định, dễ noise."
+    },
+    {
+      "id": "t17-f11",
+      "topic": "Electrical",
+      "front": "Open-drain?",
+      "back": "Drive low hoặc release, pull-up tạo high."
+    },
+    {
+      "id": "t17-f12",
+      "topic": "Electrical",
+      "front": "Pinmux?",
+      "back": "Chọn block hardware nối với pad."
+    },
+    {
+      "id": "t17-f13",
+      "topic": "API",
+      "front": "Descriptor API?",
+      "back": "Kernel consumer gpiod_* theo device/mapping."
+    },
+    {
+      "id": "t17-f14",
+      "topic": "API",
+      "front": "_cansleep?",
+      "back": "Accessor cho controller có thể sleep, context phù hợp."
+    },
+    {
+      "id": "t17-f15",
+      "topic": "Legacy",
+      "front": "GPIO sysfs export?",
+      "back": "Legacy ABI deprecated cho app mới."
+    },
+    {
+      "id": "t17-f16",
+      "topic": "ABI",
+      "front": "Chip fd?",
+      "back": "Inventory và request ioctl."
+    },
+    {
+      "id": "t17-f17",
+      "topic": "ABI",
+      "front": "Request fd?",
+      "back": "Ownership/value/events đến last close."
+    },
+    {
+      "id": "t17-f18",
+      "topic": "Ownership",
+      "front": "EBUSY?",
+      "back": "Line đang được sở hữu tại request time."
+    },
+    {
+      "id": "t17-f19",
+      "topic": "Ownership",
+      "front": "USED flag đủ reserve?",
+      "back": "Không, snapshot có race."
+    },
+    {
+      "id": "t17-f20",
+      "topic": "Simulator",
+      "front": "gpio-sim?",
+      "back": "Kernel simulated chip qua configfs."
+    },
+    {
+      "id": "t17-f21",
+      "topic": "Safety",
+      "front": "Model vs board?",
+      "back": "Model/ABI không chứng minh điện và pin routing."
+    }
+  ]
+}

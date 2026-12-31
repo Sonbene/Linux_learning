@@ -1,0 +1,644 @@
+{
+  "id": "t19",
+  "summary": "26 mục sysfs: kobject/kernfs, show/store, text ABI, count validation, mutex snapshot, group lifecycle; threshold.ko, 13 parser cases và runtime client.",
+  "objectives": [
+    "Phân biệt kobject/device attributes với VFS regular files.",
+    "Thiết kế text ABI một scalar với unit/range, syntax và permission.",
+    "Validate bytes theo count, commit dưới mutex, failure giữ state.",
+    "Chọn sysfs vs ioctl/chardev/debugfs/configfs, review remove và test."
+  ],
+  "diagram": [
+    [
+      "Kobject",
+      "Tạo object dưới kernel_kobj"
+    ],
+    [
+      "Attribute group",
+      "Publish name/mode/callbacks"
+    ],
+    [
+      "Show",
+      "Snapshot dưới mutex, sysfs_emit"
+    ],
+    [
+      "Store",
+      "Parse count, validate, commit local candidate"
+    ],
+    [
+      "Failure",
+      "Negative errno, không mutate"
+    ],
+    [
+      "Remove",
+      "Gỡ group, kobject_put sau callback lifecycle"
+    ]
+  ],
+  "interviews": [
+    "Vì sao sysfs read không giống file ext4?",
+    "struct kobj_attribute và device_attribute khác gì?",
+    "Tại sao dùng sysfs_emit thay sprintf?",
+    "count khác strlen khi có embedded NUL thế nào?",
+    "Store success trả gì? EINVAL/ERANGE khác gì?",
+    "Mutex mỗi store có tạo transaction nhiều file không?",
+    "Gỡ attribute có thể race callback; giải quyết ra sao?",
+    "Khi nào chọn debugfs, configfs, ioctl hoặc standard subsystem?"
+  ],
+  "check": [
+    "Vẽ hierarchy kobject/attribute/kernfs.",
+    "Viết ABI threshold với grammar và error.",
+    "Chạy 13 cases và giải thích sentinel.",
+    "Review show/store lock và rollback init.",
+    "Nếu VM có, kiểm default50, readback, invalid và concurrent.",
+    "Giải thích sysfs GPIO legacy khác custom attribute."
+  ],
+  "ai": "Yêu cầu AI generate sysfs show/store, kiểm sprintf/atoi/strlen, copy_from_user sai context, return0 sai, commit trước validation hoặc chmod777. Tự tạo NUL/case range, xem docs lifecycle, review hardware state vs cached.",
+  "resources": [
+    [
+      "Linux 6.12 · sysfs",
+      "https://docs.kernel.org/6.12/filesystems/sysfs.html"
+    ],
+    [
+      "Linux 6.12 · kobject",
+      "https://docs.kernel.org/6.12/core-api/kobject.html"
+    ],
+    [
+      "Linux 6.12 · driver model",
+      "https://docs.kernel.org/6.12/driver-api/driver-model/index.html"
+    ],
+    [
+      "Linux 6.12 · debugfs",
+      "https://docs.kernel.org/6.12/filesystems/debugfs.html"
+    ],
+    [
+      "Linux 6.12 · configfs",
+      "https://docs.kernel.org/6.12/filesystems/configfs.html"
+    ],
+    [
+      "Linux v6.12 · sample kobject",
+      "https://github.com/torvalds/linux/blob/v6.12/samples/kobject/kobject-example.c"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t19-l1",
+      "title": "Parser 13 cases",
+      "goal": "Chứng minh syntax và bounds",
+      "minutes": 45,
+      "env": "Linux userspace (Ubuntu, WSL2 hoặc VM), thư mục lab đã giải nén. Không cần root.",
+      "tools": "cc, make",
+      "steps": [
+        "Dự đoán count và grammar",
+        "Run model/client build",
+        "Thêm double newline/NUL case",
+        "Review sentinel"
+      ],
+      "commands": "cd labs/t19\nmake check client",
+      "expected": "PASS 13 parser cases; invalid input preserves output.",
+      "why": "Length explicit và candidate local.",
+      "pitfall": "strlen hoặc cập nhật out trước range.",
+      "debug": "Check exact bytes, n, expected errno.",
+      "criteria": [
+        "13 cases pass",
+        "Explain EINVAL/ERANGE",
+        "Sentinel giữ"
+      ],
+      "extra": "Signed parser challenge.",
+      "hints": [
+        "Optional newline cuối duy nhất",
+        "Limit 3 digits",
+        "Out chỉ ghi sau success."
+      ],
+      "solution": "Count-aware digit loop, range <=100; output unchanged failure."
+    },
+    {
+      "id": "t19-l2",
+      "title": "Attribute runtime",
+      "goal": "Kiểm actual sysfs",
+      "minutes": 65,
+      "env": "VM Linux disposable có snapshot, đúng kernel headers (đối chiếu 6.12), tài khoản quản trị lab riêng. Không nạp trên host/board production/terminal web.",
+      "tools": "make, modinfo, tee, client",
+      "steps": [
+        "Build đúng headers",
+        "Load module",
+        "Đọc default, tee42",
+        "Chạy client invalid/readback",
+        "Unload"
+      ],
+      "commands": "cd labs/t19\nmake module client\nsudo insmod ./threshold.ko\ncat /sys/kernel/elm_threshold/threshold\nprintf \"42\\n\" | sudo tee /sys/kernel/elm_threshold/threshold\nsudo ./client\ncat /sys/kernel/elm_threshold/threshold\nsudo rmmod threshold",
+      "expected": "Dự kiến default50, readback42, client PASS, final7; node mất sau unload.",
+      "why": "Callback tạo text, VFS permission và errno thật.",
+      "pitfall": "sudo echo redirect; force unload.",
+      "debug": "Kiểm path/mode, module release, dmesg.",
+      "criteria": [
+        "Client exit0",
+        "Invalid không đổi42",
+        "Node removed"
+      ],
+      "extra": "Test user thường write bị deny.",
+      "hints": [
+        "tee mở file với quyền sudo",
+        "Store trả count",
+        "Không test zero-write callback."
+      ],
+      "solution": "Fresh open/read; client kiểm bytes, errno, readback; cleanup thường."
+    },
+    {
+      "id": "t19-l4",
+      "title": "Concurrent sysfs",
+      "goal": "Snapshot và last commit",
+      "minutes": 50,
+      "env": "VM Linux disposable có snapshot, đúng kernel headers (đối chiếu 6.12), tài khoản quản trị lab riêng. Không nạp trên host/board production/terminal web.",
+      "tools": "2 writers, reader, shell",
+      "steps": [
+        "Set12",
+        "Hai writer 12/98 loop như mục21",
+        "Reader fresh cat và validate",
+        "Wait và review statuses",
+        "Unload sau hết access"
+      ],
+      "commands": "P=/sys/kernel/elm_threshold/threshold\nprintf \"12\\n\" | sudo tee \"$P\" >/dev/null\n# Dùng hai writer và reader ở mục 21\ncat \"$P\"",
+      "expected": "Reader chỉ 12 hoặc98 sau setup; final không cố định.",
+      "why": "Lock bảo vệ snapshot, không order theo command start.",
+      "pitfall": "Suy state sai từ log start; bỏ wait errors.",
+      "debug": "Tách concurrent writer khỏi invalid atomicity test.",
+      "criteria": [
+        "Kiểm mọi read",
+        "Wait processes",
+        "Ghi actual status"
+      ],
+      "extra": "Viết runner verdict như T16.",
+      "hints": [
+        "Reader snapshot có thể cũ",
+        "Fresh open",
+        "Last commit wins."
+      ],
+      "solution": "Mutex snapshot local; verify 12/98 và all statuses; không force unload."
+    }
+  ],
+  "challenge": {
+    "id": "t19-l3",
+    "title": "Calibration ABI",
+    "goal": "Thiết kế signed grammar và multi-value",
+    "minutes": 60,
+    "env": "Linux userspace (Ubuntu, WSL2 hoặc VM), thư mục lab đã giải nén. Không cần root.",
+    "tools": "C, Markdown",
+    "steps": [
+      "Xác định unit/range -500..500",
+      "Viết parser/tests 6 biên, NUL",
+      "Mô tả canonical/errno",
+      "Nêu two-attribute transaction"
+    ],
+    "commands": "cd labs/t19\nmake check",
+    "expected": "Bộ test riêng, invalid preserves, contract rõ.",
+    "why": "Text ABI ổn định và atomicity theo operation.",
+    "pitfall": "Copy threshold rồi đổi max mà bỏ sign.",
+    "debug": "Kiểm negative, overflow, embedded NUL.",
+    "criteria": [
+      "6 boundary",
+      "Explicit grammar/unit",
+      "Transaction analysis"
+    ],
+    "extra": "So kstrtoint và grammar.",
+    "hints": [
+      "Dấu âm hợp lệ có điều kiện",
+      "Validate count",
+      "Hai writes không atomic."
+    ],
+    "solution": "Định nghĩa signed grammar, range validation, local candidate, commit một lần; choose ioctl nếu atomic pair."
+  },
+  "quiz": [
+    {
+      "id": "t19-q01",
+      "type": "Chọn một",
+      "topic": "Sysfs",
+      "prompt": "show nhận buffer ở đâu?",
+      "options": [
+        "User pointer",
+        "Kernel buffer do sysfs cung cấp",
+        "MMIO"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Không dùng copy_to_user."
+    },
+    {
+      "id": "t19-q02",
+      "type": "Chọn nhiều",
+      "topic": "ABI",
+      "prompt": "Hợp đồng threshold gồm?",
+      "options": [
+        "Unit/range",
+        "Syntax và newline",
+        "Error semantics",
+        "Địa chỉ RAM"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Stable text ABI."
+    },
+    {
+      "id": "t19-q03",
+      "type": "Đúng / Sai",
+      "topic": "Sysfs",
+      "prompt": "sysfs GPIO legacy deprecated nghĩa mọi sysfs deprecated.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Specific ABI."
+    },
+    {
+      "id": "t19-q04",
+      "type": "Đọc code",
+      "topic": "Parser",
+      "prompt": "Input bytes \"1 NUL x\", count3. Kết quả?",
+      "options": [
+        "1 success",
+        "EINVAL",
+        "ERANGE"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Embedded NUL invalid."
+    },
+    {
+      "id": "t19-q05",
+      "type": "Dự đoán",
+      "topic": "Parser",
+      "prompt": "Input 101 count3. Result?",
+      "options": [
+        "EINVAL",
+        "ERANGE",
+        "Success"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Syntax đúng, vượt range."
+    },
+    {
+      "id": "t19-q06",
+      "type": "Debug",
+      "topic": "Failure",
+      "prompt": "Store returns ERANGE nhưng state đổi101. Fix?",
+      "options": [
+        "Parse local rồi commit sau validate",
+        "Return0",
+        "chmod"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Failure atomicity."
+    },
+    {
+      "id": "t19-q07",
+      "type": "Tình huống",
+      "topic": "Permission",
+      "prompt": "sudo echo 42 > attribute fail EACCES. Vì sao?",
+      "options": [
+        "Shell mở file trước sudo echo",
+        "Parser range sai",
+        "Kernel module unload"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Redirection context."
+    },
+    {
+      "id": "t19-q08",
+      "type": "Tự luận",
+      "topic": "Design",
+      "prompt": "Viết ABI description threshold (unit, grammar, success/error).",
+      "options": [],
+      "correct": [],
+      "explanation": "0..100, 1..3 digits, optional newline, count success, EINVAL/ERANGE."
+    },
+    {
+      "id": "t19-q09",
+      "type": "Chọn một",
+      "topic": "Show",
+      "prompt": "Helper format khuyến nghị?",
+      "options": [
+        "sprintf",
+        "sysfs_emit",
+        "strlen"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Bounded PAGE_SIZE."
+    },
+    {
+      "id": "t19-q10",
+      "type": "Chọn một",
+      "topic": "Store",
+      "prompt": "Valid write \"07 + newline\" count3 returns?",
+      "options": [
+        "0",
+        "1",
+        "3"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Count input; show canonical7 newline."
+    },
+    {
+      "id": "t19-q11",
+      "type": "Chọn nhiều",
+      "topic": "Lifecycle",
+      "prompt": "Init create_group fail, cần?",
+      "options": [
+        "kobject_put owner",
+        "Return rc",
+        "Giữ dangling pointer",
+        "kfree node thô"
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Unwind acquired resource."
+    },
+    {
+      "id": "t19-q12",
+      "type": "Đúng / Sai",
+      "topic": "Locking",
+      "prompt": "Mutex từng store làm atomic transaction hai sysfs files.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Hai syscall độc lập."
+    },
+    {
+      "id": "t19-q13",
+      "type": "Dự đoán",
+      "topic": "Snapshot",
+      "prompt": "R snapshot50, W commit80, R format sau W. R có thể trả?",
+      "options": [
+        "50",
+        "Không hợp lệ",
+        "Chỉ80"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Linearization ở snapshot."
+    },
+    {
+      "id": "t19-q14",
+      "type": "Chọn một",
+      "topic": "Interface",
+      "prompt": "Large binary stream nên dùng?",
+      "options": [
+        "sysfs text",
+        "Chardev/read hoặc subsystem buffer"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Không nhét stream vào attribute."
+    },
+    {
+      "id": "t19-q15",
+      "type": "Debug",
+      "topic": "Read",
+      "prompt": "Read lần 2 trên same fd trả0. Nghi?",
+      "options": [
+        "EOF/file position",
+        "Hardware chắc hỏng"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Reopen/seek theo semantics."
+    },
+    {
+      "id": "t19-q16",
+      "type": "Chọn một",
+      "topic": "Mode",
+      "prompt": "0644 cho phép other write mặc định?",
+      "options": [
+        "Có",
+        "Không"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Owner write, group/other read."
+    },
+    {
+      "id": "t19-q17",
+      "type": "Chọn nhiều",
+      "topic": "Interface",
+      "prompt": "Chọn đúng?",
+      "options": [
+        "debugfs debug không stable promise",
+        "configfs tạo objects",
+        "sysfs scalar",
+        "ioctl structured ABI"
+      ],
+      "correct": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "explanation": "Khác semantics."
+    },
+    {
+      "id": "t19-q18",
+      "type": "Đọc code",
+      "topic": "Parser",
+      "prompt": "\"1000\" count4 trả?",
+      "options": [
+        "ERANGE",
+        "EINVAL",
+        "100"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Vượt grammar length trước parse."
+    },
+    {
+      "id": "t19-q19",
+      "type": "Tình huống",
+      "topic": "Hardware",
+      "prompt": "Threshold RAM50 có xác nhận register ADC50?",
+      "options": [
+        "Có",
+        "Không, cần mapping/unit/hardware evidence"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Model không hardware."
+    },
+    {
+      "id": "t19-q20",
+      "type": "Debug",
+      "topic": "Remove",
+      "prompt": "Gỡ attribute rồi free private state cần xem?",
+      "options": [
+        "Active callback/async lifetime",
+        "Chỉ node name"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Không UAF."
+    },
+    {
+      "id": "t19-q21",
+      "type": "Tự luận",
+      "topic": "Design",
+      "prompt": "Hai fields low<=high cần đổi atomically; interface nào và vì sao?",
+      "options": [],
+      "correct": [],
+      "explanation": "Hai sysfs stores không transaction; structured atomic operation/subsystem convention."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t19-f01",
+      "topic": "Sysfs",
+      "front": "sysfs?",
+      "back": "Virtual representation các kernel objects/attributes."
+    },
+    {
+      "id": "t19-f02",
+      "topic": "Sysfs",
+      "front": "Kernfs?",
+      "back": "Core node/lifecycle nền tảng sysfs."
+    },
+    {
+      "id": "t19-f03",
+      "topic": "Kobject",
+      "front": "kobject?",
+      "back": "Kernel object hierarchy, naming, lifetime."
+    },
+    {
+      "id": "t19-f04",
+      "topic": "Kobject",
+      "front": "kset?",
+      "back": "Nhóm kobjects và liên quan uevent."
+    },
+    {
+      "id": "t19-f05",
+      "topic": "Attr",
+      "front": "kobj_attribute?",
+      "back": "Attribute + callbacks cho kobject."
+    },
+    {
+      "id": "t19-f06",
+      "topic": "Attr",
+      "front": "device_attribute?",
+      "back": "Callbacks nhận struct device."
+    },
+    {
+      "id": "t19-f07",
+      "topic": "Show",
+      "front": "show buffer?",
+      "back": "PAGE_SIZE kernel buffer, format với sysfs_emit."
+    },
+    {
+      "id": "t19-f08",
+      "topic": "Show",
+      "front": "show return?",
+      "back": "Content length, không tính terminator."
+    },
+    {
+      "id": "t19-f09",
+      "topic": "Store",
+      "front": "store return?",
+      "back": "Count thành công hoặc negative errno."
+    },
+    {
+      "id": "t19-f10",
+      "topic": "Store",
+      "front": "count vs strlen?",
+      "back": "Count bao gồm embedded NUL; strlen dừng sớm."
+    },
+    {
+      "id": "t19-f11",
+      "topic": "Parser",
+      "front": "EINVAL?",
+      "back": "Syntax/rule không hợp lệ."
+    },
+    {
+      "id": "t19-f12",
+      "topic": "Parser",
+      "front": "ERANGE?",
+      "back": "Numeric value vượt range."
+    },
+    {
+      "id": "t19-f13",
+      "topic": "Parser",
+      "front": "Candidate local?",
+      "back": "Giữ state đến sau validation."
+    },
+    {
+      "id": "t19-f14",
+      "topic": "Locking",
+      "front": "Snapshot lock?",
+      "back": "Copy consistent state rồi format ngoài lock."
+    },
+    {
+      "id": "t19-f15",
+      "topic": "Locking",
+      "front": "Hai stores atomic với nhau?",
+      "back": "Không, cần transaction riêng."
+    },
+    {
+      "id": "t19-f16",
+      "topic": "Permission",
+      "front": "0644?",
+      "back": "Owner rw, group/other r."
+    },
+    {
+      "id": "t19-f17",
+      "topic": "Permission",
+      "front": "sudo tee?",
+      "back": "Tee process mở node bằng quyền đã cấp trong guest."
+    },
+    {
+      "id": "t19-f18",
+      "topic": "Lifecycle",
+      "front": "create_group fail?",
+      "back": "Put kobject và return lỗi."
+    },
+    {
+      "id": "t19-f19",
+      "topic": "Lifecycle",
+      "front": "Remove group trước put?",
+      "back": "Dừng attribute access và active callbacks theo framework."
+    },
+    {
+      "id": "t19-f20",
+      "topic": "Interface",
+      "front": "debugfs vs sysfs?",
+      "back": "Debug không stable ABI; sysfs attribute documented."
+    },
+    {
+      "id": "t19-f21",
+      "topic": "Interface",
+      "front": "configfs?",
+      "back": "Userspace quản creation/configuration objects theo subsystem."
+    }
+  ]
+}

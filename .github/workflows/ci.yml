@@ -39,7 +39,7 @@ jobs:
           test -n "$kdir"
           tmp=$(mktemp -d)
           trap 'rm -rf "$tmp"' EXIT
-          for lab in t10 t11 t12 t13 t14; do
+          for lab in t10 t11 t12 t13 t14 t15 t19; do
             mkdir "$tmp/$lab"
             cp -R "labs/$lab/." "$tmp/$lab/"
             make -C "$tmp/$lab" module KDIR="$kdir"
@@ -49,6 +49,8 @@ jobs:
           test -s "$tmp/t12/labrec.ko"
           test -s "$tmp/t13/control.ko"
           test -s "$tmp/t14/fifo.ko"
+          test -s "$tmp/t15/p2.ko"
+          test -s "$tmp/t19/threshold.ko"
       - name: Check TypeScript and lesson metadata, build PWA
         run: npm run build
       - run: npx playwright install --with-deps chromium

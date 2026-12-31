@@ -165,3 +165,36 @@ it('completes T12–T14 in sequence with exact downloadable sources and assessme
   }
   expect(readFileSync('labs/t13/record.h', 'utf8')).toBe(readFileSync('labs/t12/record.h', 'utf8'))
 })
+
+it('completes T15–T20 with source-identical labs and intact sequential curriculum', () => {
+  expect(ready.slice(0, 20).map((w) => w.id)).toEqual(
+    Array.from({ length: 20 }, (_, i) => 't' + String(i + 1).padStart(2, '0')),
+  )
+  const fixtures = [
+    ['record.h', 'rec_uapi.h', 'p2_uapi.h', 'p2.c', 'model.c', 'client.c', 'Makefile'],
+    ['contract.c', 'bisect_demo.sh', 'run_guest.sh', 'Makefile'],
+    ['map_model.c', 'inventory.c', 'sim.sh', 'Makefile'],
+    ['event_policy.h', 'events.c', 'raw_capture.c', 'model.c', 'Makefile'],
+    ['threshold.h', 'threshold.c', 'model.c', 'client.c', 'Makefile'],
+    ['debounce.c', 'test_debounce.py', 'Makefile'],
+  ]
+  for (const [i, files] of fixtures.entries()) {
+    const id = 't' + String(i + 15)
+    const m = modules[id]!
+    const blocks = [...m.markdown.matchAll(/^\x60{3}(?:c|makefile|python|bash)\n([\s\S]*?)^\x60{3}/gm)].map(
+      (match) => match[1].trim(),
+    )
+    for (const file of files)
+      expect(blocks, id + '/' + file).toContain(readFileSync('labs/' + id + '/' + file, 'utf8').trim())
+    expect(m.labs).toHaveLength(3)
+    expect(m.quiz).toHaveLength(21)
+    expect(m.cards).toHaveLength(21)
+    expect(m.interviews).toHaveLength(8)
+    const flows = [...m.markdown.matchAll(/^\x60{3}flow\n([\s\S]*?)^\x60{3}/gm)]
+    expect(flows.length).toBeGreaterThanOrEqual(3)
+    for (const flow of flows)
+      expect(flow[1].trim().split('\n').every((line) => /^.+\|.+$/.test(line))).toBe(true)
+  }
+  expect(readFileSync('labs/t15/record.h', 'utf8')).toBe(readFileSync('labs/t12/record.h', 'utf8'))
+  expect(readFileSync('labs/t15/rec_uapi.h', 'utf8')).toBe(readFileSync('labs/t13/rec_uapi.h', 'utf8'))
+})

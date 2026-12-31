@@ -1,0 +1,642 @@
+{
+  "id": "t18",
+  "summary": "26 mục GPIO event: libgpiod 2.x và raw v2, request lifecycle, clock monotonic, seq gap, queue, contention và trace CSV 20 edges.",
+  "objectives": [
+    "Phân biệt libgpiod 1.x/2.x và kernel UAPI.",
+    "Thiết kế line request input, logical edges và cleanup.",
+    "Phân tích timestamps, line/global seqno, buffering và recovery.",
+    "Capture 20 slow edges trong sim nếu hỗ trợ, kiểm integrity và metadata."
+  ],
+  "diagram": [
+    [
+      "GPIO edge",
+      "Electrical transition được chuyển thành logical"
+    ],
+    [
+      "Request fd",
+      "Kernel event queue và line owner"
+    ],
+    [
+      "Wait",
+      "poll hoặc libgpiod ns timeout"
+    ],
+    [
+      "Read",
+      "Struct event với offset, sequence, timestamp"
+    ],
+    [
+      "Validate",
+      "Continuity, nondecreasing ns, alternating level"
+    ],
+    [
+      "Trace",
+      "CSV và end marker; reject partial"
+    ]
+  ],
+  "interviews": [
+    "Vì sao periodic read bỏ lỡ pulse?",
+    "Kernel UAPI v2 khác libgpiod 2.x thế nào?",
+    "Giải thích request ownership và buffer object lifetime.",
+    "Physical falling với active-low là edge nào?",
+    "Line_seqno vs global seqno?",
+    "Clock monotonic dùng để đo delta thế nào?",
+    "Queue overflow, poll và batching liên quan gì?",
+    "Khi gap hoặc timeout, phục hồi epoch ra sao?"
+  ],
+  "check": [
+    "Đọc installed gpiod.h và version, không trộn 1.x/2.x.",
+    "Chạy model và compile raw client; lib SDK riêng.",
+    "Tính polarity và time unit, phân biệt read time.",
+    "Nếu guest capture 20 edges, verify CSV end, sequence, counts.",
+    "Thử second request EBUSY và active-low, cleanup.",
+    "Mô tả gap recovery, không bịa missing events."
+  ],
+  "ai": "Yêu cầu AI viết libgpiod 2.x; kiểm installed headers, wait timeout ns, event pointer lifetime, active-low, cleanup và gaps; thử phản ví dụ missing 2 edges nhưng final level giống. Không suy hardware từ sim.",
+  "resources": [
+    [
+      "Linux 6.12 · GPIO chardev v2",
+      "https://docs.kernel.org/6.12/userspace-api/gpio/chardev.html"
+    ],
+    [
+      "Linux 6.12 · GPIO sim",
+      "https://docs.kernel.org/6.12/admin-guide/gpio/gpio-sim.html"
+    ],
+    [
+      "libgpiod · C API",
+      "https://libgpiod.readthedocs.io/en/latest/"
+    ],
+    [
+      "libgpiod · line settings",
+      "https://libgpiod.readthedocs.io/en/latest/core_line_settings.html"
+    ],
+    [
+      "libgpiod · line request",
+      "https://libgpiod.readthedocs.io/en/latest/core_line_request.html"
+    ],
+    [
+      "man-pages · poll",
+      "https://man7.org/linux/man-pages/man2/poll.2.html"
+    ],
+    [
+      "Linux v6.12 · gpio.h",
+      "https://github.com/torvalds/linux/blob/v6.12/include/uapi/linux/gpio.h"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t18-l1",
+      "title": "Trace model và version",
+      "goal": "Kiểm validation host",
+      "minutes": 45,
+      "env": "Linux userspace (Ubuntu, WSL2 hoặc VM), thư mục lab đã giải nén. Không cần root.",
+      "tools": "make, cc, pkg-config",
+      "steps": [
+        "Chạy model/raw compile",
+        "Kiểm SDK version",
+        "Nếu >=2 make lib",
+        "Thêm invalid fixture"
+      ],
+      "commands": "cd labs/t18\nmake check\npkg-config --modversion libgpiod\n# Chỉ khi SDK >=2: make lib",
+      "expected": "PASS model; raw compile. Library build chỉ nếu SDK đủ.",
+      "why": "Policy và ABI/runtime là tầng riêng.",
+      "pitfall": "Trộn API 1.x, báo lib pass chưa compile.",
+      "debug": "Kiểm installed header và time unit.",
+      "criteria": [
+        "Model PASS",
+        "Raw compile",
+        "SDK status rõ"
+      ],
+      "extra": "Multi-line seq.",
+      "hints": [
+        "Sequence bắt đầu 1",
+        "Monotonic có thể equality",
+        "Sai level không mutate."
+      ],
+      "solution": "Validator reject gap/time/duplicate; SDK missing dùng raw path."
+    },
+    {
+      "id": "t18-l2",
+      "title": "20 slow edges",
+      "goal": "Capture actual sim",
+      "minutes": 70,
+      "env": "VM Linux disposable có snapshot, đúng kernel headers (đối chiếu 6.12), tài khoản quản trị lab riêng. Không nạp trên host/board production/terminal web.",
+      "tools": "gpio-sim, raw_capture hoặc events",
+      "steps": [
+        "Tạo a theo T17",
+        "Terminal A inactive pull-down và capture",
+        "Terminal B sau READY 10 cycles",
+        "Kiểm exit và CSV",
+        "Release/destroy"
+      ],
+      "commands": "cd labs/t18\nCHIP=$(sudo sh ../t17/sim.sh info a | sed -n \"s/^chip=//p\")\nsudo sh ../t17/sim.sh pull a pull-down\nsudo timeout 30s ./raw_capture \"$CHIP\" 0 >trace.csv\n# Terminal B sau READY:\nfor i in $(seq 1 10); do sudo sh ../t17/sim.sh pull a pull-up; sleep .15; sudo sh ../t17/sim.sh pull a pull-down; sleep .15; done\nwc -l trace.csv",
+      "expected": "Dự kiến 20 edge rows + end, 10 logical rising/falling.",
+      "why": "Event queue, timestamps thực của sim.",
+      "pitfall": "Kích trước READY, không check exit.",
+      "debug": "Kiểm chip name, permissions, sequence và stage timeout.",
+      "criteria": [
+        "21 rows khi pass",
+        "Seq 1..20, logical alternation",
+        "End valid, close"
+      ],
+      "extra": "So lib vs raw ở lần chạy riêng.",
+      "hints": [
+        "Hai terminal",
+        "Set inactive trước request",
+        "Trace prefix không hợp lệ."
+      ],
+      "solution": "Stimulus sau READY, 10 cycles, validate end; lưu metadata rồi destroy."
+    },
+    {
+      "id": "t18-l4",
+      "title": "Contention và active-low",
+      "goal": "Kiểm ownership và polarity",
+      "minutes": 55,
+      "env": "VM Linux disposable có snapshot, đúng kernel headers (đối chiếu 6.12), tài khoản quản trị lab riêng. Không nạp trên host/board production/terminal web.",
+      "tools": "2 terminals, gpio-sim",
+      "steps": [
+        "Tạo a, set pull-up",
+        "A start active-low",
+        "B request cùng line trước timeout",
+        "B stimulus pull-down/up",
+        "Close và destroy"
+      ],
+      "commands": "cd labs/t18\nCHIP=$(sudo sh ../t17/sim.sh info a | sed -n \"s/^chip=//p\")\nsudo sh ../t17/sim.sh pull a pull-up\nsudo timeout 30s ./raw_capture \"$CHIP\" 0 active-low >trace-low.csv\n# B: thử request cùng chip/offset, rồi phát stimulus ngược\nsudo sh ../t17/sim.sh destroy a",
+      "expected": "Request B dự kiến EBUSY; A rising logical từ pull-down.",
+      "why": "Exclusive request và active-low.",
+      "pitfall": "Nhầm error ở parse/open với contention; destroy khi busy.",
+      "debug": "Kiểm request stage, first owner, thời gian READY.",
+      "criteria": [
+        "EBUSY đúng stage",
+        "10 cycles logical",
+        "Release trước destroy"
+      ],
+      "extra": "Thử request lại sau release.",
+      "hints": [
+        "Inactive physical high",
+        "Rising logical physical falling",
+        "Wait timeout 3s."
+      ],
+      "solution": "Giữ A active khi B request, release trước cleanup; polarity đảo stimulus."
+    }
+  ],
+  "challenge": {
+    "id": "t18-l3",
+    "title": "Multi-line audit",
+    "goal": "Thiết kế validator hai counters",
+    "minutes": 60,
+    "env": "Linux userspace (Ubuntu, WSL2 hoặc VM), thư mục lab đã giải nén. Không cần root.",
+    "tools": "C/Python, giấy",
+    "steps": [
+      "Gán global 1:A,2:B,3:A",
+      "Kiểm local counters",
+      "Tạo global gap",
+      "Thiết kế resync epoch"
+    ],
+    "commands": "cd labs/t18\nmake check",
+    "expected": "Table global/local sequence, gap detected, recovery không dựng lại history.",
+    "why": "Interleaving khác missing.",
+    "pitfall": "Dùng global jump per-line như loss.",
+    "debug": "So request counters và per-line.",
+    "criteria": [
+      "4 cases",
+      "Gap reject",
+      "Resync metadata"
+    ],
+    "extra": "Thêm wrap policy.",
+    "hints": [
+      "Global qua tất cả lines",
+      "Local theo line",
+      "Gap không khôi phục histories."
+    ],
+    "solution": "Track global và each line counter; on loss stop/invalidate, read baseline và epoch mới."
+  },
+  "quiz": [
+    {
+      "id": "t18-q01",
+      "type": "Chọn một",
+      "topic": "API",
+      "prompt": "libgpiod 2.x abstraction chính?",
+      "options": [
+        "gpiod_line_request + settings/config",
+        "Chỉ gpiod_line 1.x",
+        "sysfs export"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "API khác version."
+    },
+    {
+      "id": "t18-q02",
+      "type": "Chọn nhiều",
+      "topic": "Lifecycle",
+      "prompt": "Object nào dùng read edges?",
+      "options": [
+        "Request handle",
+        "Event buffer",
+        "GPIO chip chỉ query/request",
+        "Sysfs value"
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Request đọc vào buffer; chip không đọc event trực tiếp."
+    },
+    {
+      "id": "t18-q03",
+      "type": "Đúng / Sai",
+      "topic": "Ownership",
+      "prompt": "Close chip fd luôn giải phóng request fd.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Request độc lập."
+    },
+    {
+      "id": "t18-q04",
+      "type": "Đọc code",
+      "topic": "Clock",
+      "prompt": "wait timeout 3000000000 ns là?",
+      "options": [
+        "3ms",
+        "3s",
+        "3000s"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "1e9 ns/s."
+    },
+    {
+      "id": "t18-q05",
+      "type": "Dự đoán",
+      "topic": "Polarity",
+      "prompt": "Active-low, raw high→low là?",
+      "options": [
+        "Logical rising",
+        "Logical falling"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Inactive→active."
+    },
+    {
+      "id": "t18-q06",
+      "type": "Debug",
+      "topic": "Integrity",
+      "prompt": "Seq1,2,7,8 nhưng levels alternating. Kết luận?",
+      "options": [
+        "Trace đầy đủ",
+        "Gap, invalid history"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Missing records dù final state đúng."
+    },
+    {
+      "id": "t18-q07",
+      "type": "Tình huống",
+      "topic": "Buffers",
+      "prompt": "Producer nhanh, ring đầy. Chọn?",
+      "options": [
+        "Tăng user buffer đủ mọi trường hợp",
+        "Kiểm gap, batch, bounded recovery",
+        "Bỏ seq"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Kernel queue riêng."
+    },
+    {
+      "id": "t18-q08",
+      "type": "Tự luận",
+      "topic": "Design",
+      "prompt": "Mô tả start epoch khi không biết baseline.",
+      "options": [],
+      "correct": [],
+      "explanation": "Sample/policy, warmup, metadata, không giả history."
+    },
+    {
+      "id": "t18-q09",
+      "type": "Chọn một",
+      "topic": "Clock",
+      "prompt": "CLOCK_REALTIME phù hợp debounce delta luôn?",
+      "options": [
+        "Có",
+        "Không"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Có thể chỉnh wall time."
+    },
+    {
+      "id": "t18-q10",
+      "type": "Chọn một",
+      "topic": "Event",
+      "prompt": "Timestamp edge khác thời điểm app read?",
+      "options": [
+        "Có",
+        "Không"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Scheduling/queue latency."
+    },
+    {
+      "id": "t18-q11",
+      "type": "Chọn nhiều",
+      "topic": "Sequence",
+      "prompt": "Multi-line request gồm A,B. Counters?",
+      "options": [
+        "Global tất cả edges",
+        "Local riêng từng line",
+        "Offset là seq"
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Hai phạm vi."
+    },
+    {
+      "id": "t18-q12",
+      "type": "Dự đoán",
+      "topic": "Trace",
+      "prompt": "20 alternating edges start inactive. Rising count?",
+      "options": [
+        "20",
+        "10",
+        "0"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Không đồng nghĩa physical presses."
+    },
+    {
+      "id": "t18-q13",
+      "type": "Đúng / Sai",
+      "topic": "Readiness",
+      "prompt": "poll readable bảo đảm consumer đã reserve event cho thread riêng.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Readiness không reservation."
+    },
+    {
+      "id": "t18-q14",
+      "type": "Chọn một",
+      "topic": "Error",
+      "prompt": "Second request line occupied thường lỗi?",
+      "options": [
+        "EBUSY",
+        "ESPIPE",
+        "EOF"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Ownership conflict."
+    },
+    {
+      "id": "t18-q15",
+      "type": "Debug",
+      "topic": "Version",
+      "prompt": "SDK 1.x không có gpiod_chip_request_lines. Fix?",
+      "options": [
+        "Đoán prototype",
+        "Dùng SDK2 đúng hoặc raw client"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Header/library match."
+    },
+    {
+      "id": "t18-q16",
+      "type": "Đọc code",
+      "topic": "Trace",
+      "prompt": "End timestamp < last event. Validator?",
+      "options": [
+        "Reject",
+        "Sort",
+        "Subtract unsigned"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Monotonic rollback invalid."
+    },
+    {
+      "id": "t18-q17",
+      "type": "Chọn nhiều",
+      "topic": "Capture",
+      "prompt": "Metadata ngoài trace nên có?",
+      "options": [
+        "Chip/offset",
+        "Active-low/clock",
+        "Kernel/library version",
+        "Secret token"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Provenance."
+    },
+    {
+      "id": "t18-q18",
+      "type": "Chọn một",
+      "topic": "Buffer",
+      "prompt": "Pointer event từ buffer sống bao lâu?",
+      "options": [
+        "Vô hạn",
+        "Tới buffer thay/free; copy fields nếu cần"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Ownership."
+    },
+    {
+      "id": "t18-q19",
+      "type": "Tình huống",
+      "topic": "Recovery",
+      "prompt": "Sau gap, có thể đọc current level để biết tất cả lịch sử mất?",
+      "options": [
+        "Có",
+        "Không, chỉ baseline epoch mới"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "History unknown."
+    },
+    {
+      "id": "t18-q20",
+      "type": "Debug",
+      "topic": "Timing",
+      "prompt": "Output CSV chỉ prefix, command exit1. Dùng debounce?",
+      "options": [
+        "Không",
+        "Có vì 10 dòng đủ"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Incomplete observation."
+    },
+    {
+      "id": "t18-q21",
+      "type": "Tự luận",
+      "topic": "Test",
+      "prompt": "Thiết kế contention test tránh false fail/permission.",
+      "options": [],
+      "correct": [],
+      "explanation": "Cùng chip offset/settings, A READY và held, B fail request EBUSY, close rồi retry."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t18-f01",
+      "topic": "Version",
+      "front": "libgpiod 1.x vs 2.x?",
+      "back": "API/C CLI khác nhau; 2.x settings/config/request."
+    },
+    {
+      "id": "t18-f02",
+      "topic": "Version",
+      "front": "Kernel UAPI vs SDK?",
+      "back": "Independent compatibility layers."
+    },
+    {
+      "id": "t18-f03",
+      "topic": "Request",
+      "front": "Line request?",
+      "back": "Exclusive ownership theo fd/handle."
+    },
+    {
+      "id": "t18-f04",
+      "topic": "Request",
+      "front": "Mask index?",
+      "back": "Bit vị trí trong offsets array."
+    },
+    {
+      "id": "t18-f05",
+      "topic": "Polarity",
+      "front": "Active-low edge?",
+      "back": "Physical falling là logical rising."
+    },
+    {
+      "id": "t18-f06",
+      "topic": "Event",
+      "front": "State vs edge?",
+      "back": "Giá trị hiện tại vs transition history."
+    },
+    {
+      "id": "t18-f07",
+      "topic": "Event",
+      "front": "Event timestamp?",
+      "back": "Nguồn timestamp kernel/controller, không read-time."
+    },
+    {
+      "id": "t18-f08",
+      "topic": "Clock",
+      "front": "Monotonic?",
+      "back": "Clock duration không nhảy do chỉnh realtime."
+    },
+    {
+      "id": "t18-f09",
+      "topic": "Clock",
+      "front": "1ms bao nhiêu ns?",
+      "back": "1,000,000."
+    },
+    {
+      "id": "t18-f10",
+      "topic": "Clock",
+      "front": "Library wait unit?",
+      "back": "Nanoseconds, raw poll milliseconds."
+    },
+    {
+      "id": "t18-f11",
+      "topic": "Sequence",
+      "front": "Line seqno?",
+      "back": "Counter của một line trong request."
+    },
+    {
+      "id": "t18-f12",
+      "topic": "Sequence",
+      "front": "Global seqno?",
+      "back": "Counter toàn request."
+    },
+    {
+      "id": "t18-f13",
+      "topic": "Buffers",
+      "front": "Kernel queue vs user buffer?",
+      "back": "Hai vùng capacity khác nhau."
+    },
+    {
+      "id": "t18-f14",
+      "topic": "Buffers",
+      "front": "Event pointer lifetime?",
+      "back": "Thuộc buffer; copy trước reuse/free."
+    },
+    {
+      "id": "t18-f15",
+      "topic": "Integrity",
+      "front": "Sequence gap?",
+      "back": "Missing event evidence; không suy lịch sử."
+    },
+    {
+      "id": "t18-f16",
+      "topic": "Integrity",
+      "front": "Baseline?",
+      "back": "State đầu được xác nhận trước stimulus."
+    },
+    {
+      "id": "t18-f17",
+      "topic": "Integrity",
+      "front": "End row?",
+      "back": "Mốc capture quan sát tới, không phải edge."
+    },
+    {
+      "id": "t18-f18",
+      "topic": "Ownership",
+      "front": "EBUSY?",
+      "back": "Request line đang bị chiếm."
+    },
+    {
+      "id": "t18-f19",
+      "topic": "Cleanup",
+      "front": "Release request?",
+      "back": "Close ownership, rồi free configs/buffers/chip."
+    },
+    {
+      "id": "t18-f20",
+      "topic": "Evidence",
+      "front": "Synthetic vs physical?",
+      "back": "Sim chạy kernel ABI, không đo waveform."
+    },
+    {
+      "id": "t18-f21",
+      "topic": "Recovery",
+      "front": "Resync?",
+      "back": "Mở epoch mới với baseline, ghi unknown interval."
+    }
+  ]
+}

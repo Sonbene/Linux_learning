@@ -1,0 +1,644 @@
+{
+  "id": "t20",
+  "summary": "26 mục P3: bounce/noise, stable-candidate FSM, monotonic deadline, trace integrity, false positive/negative, 100 clusters và exact-boundary regression; pipeline T18.",
+  "objectives": [
+    "Giải thích bounce, noise, raw/logical và an toàn phần cứng.",
+    "Thiết kế FSM stable/candidate theo thời gian monotonic, end/timer.",
+    "Validate trace trước publish, phân biệt gap với bounce.",
+    "Chạy 100 clusters, exact-boundary, invalid cases; đối chiếu trace sim nếu có."
+  ],
+  "diagram": [
+    [
+      "Button / circuit",
+      "Raw transitions, pull/polarity"
+    ],
+    [
+      "Capture",
+      "Event ns, sequence, baseline và end"
+    ],
+    [
+      "Verify",
+      "Reject missing, rollback, malformed"
+    ],
+    [
+      "Candidate",
+      "Latest level và since; reset khi edge đảo"
+    ],
+    [
+      "Settle",
+      "Dwell >= W thì commit stable, press/release"
+    ],
+    [
+      "Report",
+      "Chỉ publish sau complete valid trace"
+    ]
+  ],
+  "interviews": [
+    "Bounce khác noise và event loss ra sao?",
+    "Tại sao W20 không phù hợp mọi button?",
+    "Stable, candidate, since khác nhau thế nào?",
+    "Tại sao settle trước apply edge?",
+    "Khi no edge tiếp theo, timer/end làm gì?",
+    "Giải thích monotonic và unsigned underflow.",
+    "False positive/negative đo thế nào?",
+    "Khi nào dùng gpio-keys/input subsystem thay userspace?"
+  ],
+  "check": [
+    "Vẽ waveform logic và tính deadline bằng tay.",
+    "Chứng minh 19/20ms boundary, stable/candidate invariant.",
+    "Chạy 100 synthetic clusters và six invalid cases.",
+    "Nếu có guest, filter trace 20 slow edges, ghi actual.",
+    "Thiết kế live timer/queue shutdown và gap recovery.",
+    "Nêu hardware measurement pending, không coi model là board."
+  ],
+  "ai": "Yêu cầu AI review debounce và tạo phản ví dụ: exact20ms, long hold không next edge, timestamp rollback, gap, double invert, changing W. Xác minh deadline và oracle bằng fixture; không chấp nhận W universal hoặc claim hardware pass.",
+  "resources": [
+    [
+      "Linux 6.12 · GPIO chardev v2",
+      "https://docs.kernel.org/6.12/userspace-api/gpio/chardev.html"
+    ],
+    [
+      "Linux 6.12 · GPIO consumer",
+      "https://docs.kernel.org/6.12/driver-api/gpio/consumer.html"
+    ],
+    [
+      "libgpiod · C API",
+      "https://libgpiod.readthedocs.io/en/latest/"
+    ],
+    [
+      "Linux v6.12 · gpio-keys binding",
+      "https://github.com/torvalds/linux/blob/v6.12/Documentation/devicetree/bindings/input/gpio-keys.yaml"
+    ],
+    [
+      "Linux v6.12 · gpio_keys.c",
+      "https://github.com/torvalds/linux/blob/v6.12/drivers/input/keyboard/gpio_keys.c"
+    ],
+    [
+      "man-pages · clock_gettime",
+      "https://man7.org/linux/man-pages/man2/clock_gettime.2.html"
+    ],
+    [
+      "man-pages · timerfd_create",
+      "https://man7.org/linux/man-pages/man2/timerfd_create.2.html"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t20-l1",
+      "title": "100 cụm bounce",
+      "goal": "Đối chiếu oracle exact output",
+      "minutes": 45,
+      "env": "Linux userspace (Ubuntu, WSL2 hoặc VM), thư mục lab đã giải nén. Không cần root.",
+      "tools": "cc, make, Python 3",
+      "steps": [
+        "Tính cluster đầu",
+        "Run make check",
+        "Review exact20/19",
+        "Thử W khác trong bản sao"
+      ],
+      "commands": "cd labs/t20\nmake check",
+      "expected": "PASS 100 bounce clusters, exact boundary, short pulse, six invalid traces.",
+      "why": "Fixture ground truth và deadlines độc lập.",
+      "pitfall": "Coi W universal, chỉ check count.",
+      "debug": "So exact lines, time conversion và boundary.",
+      "criteria": [
+        "100 press/100 release",
+        "Boundary correct",
+        "Invalid stdout empty"
+      ],
+      "extra": "Thêm end19/20.",
+      "hints": [
+        "Last rise+W",
+        "Settle trước edge",
+        "ns integer."
+      ],
+      "solution": "Press start+27ms, release start+88ms; 19 pulse bỏ, exact20 accept."
+    },
+    {
+      "id": "t20-l2",
+      "title": "Trace tay và lỗi",
+      "goal": "Parse CSV và debug gap",
+      "minutes": 40,
+      "env": "Linux userspace (Ubuntu, WSL2 hoặc VM), thư mục lab đã giải nén. Không cần root.",
+      "tools": "printf, debounce",
+      "steps": [
+        "Tạo one.csv theo mục18",
+        "Run filter",
+        "Tạo gap.csv",
+        "Kiểm rc/stdout"
+      ],
+      "commands": "cd labs/t20\nmake check\nprintf \"1,100000000,1\\n2,103000000,0\\n3,107000000,1\\n4,160000000,0\\n5,164000000,1\\n6,168000000,0\\nend,200000000\\n\" >one.csv\n./debounce <one.csv\nprintf \"1,0,1\\n3,30000000,0\\nend,60000000\\n\" >gap.csv\n./debounce <gap.csv",
+      "expected": "one: press127000000/release188000000; gap reject, empty stdout.",
+      "why": "Validation trước publish tránh prefix sai.",
+      "pitfall": "Sort timestamps hoặc bù lost edge.",
+      "debug": "Kiểm seq, clock, baseline, end.",
+      "criteria": [
+        "Exact deadlines",
+        "rc1 gap",
+        "No output invalid"
+      ],
+      "extra": "Timestamp rollback.",
+      "hints": [
+        "1ms=1e6ns",
+        "End phải đủ duration",
+        "Gap invalid history."
+      ],
+      "solution": "Last candidate stable 20ms; reject gap trước emit hoàn chỉnh."
+    },
+    {
+      "id": "t20-l4",
+      "title": "Pipeline GPIO sim",
+      "goal": "Filter trace T18",
+      "minutes": 55,
+      "env": "VM Linux disposable có snapshot, đúng kernel headers (đối chiếu 6.12), tài khoản quản trị lab riêng. Không nạp trên host/board production/terminal web.",
+      "tools": "gpio-sim, T18 capture, debounce",
+      "steps": [
+        "Capture theo T18 và exit0",
+        "Copy trace giữ metadata",
+        "Run filter",
+        "So counts/deadlines",
+        "Cleanup fixture"
+      ],
+      "commands": "cd labs/t20\nmake check\n./debounce <../t18/trace.csv >filtered.csv\nwc -l filtered.csv\nhead filtered.csv",
+      "expected": "Dự kiến 20 actions nếu 20 slow edges, quiet tail và intervals >=20ms.",
+      "why": "Sim actual ABI cộng offline policy, chưa đo hardware.",
+      "pitfall": "Dùng incomplete CSV; đếm raw edge = physical press.",
+      "debug": "Kiểm capture status, seq/times, end, polarity.",
+      "criteria": [
+        "Trace actual hợp lệ nếu VM hỗ trợ",
+        "10 press/10 release dự kiến",
+        "Ghi pending HW"
+      ],
+      "extra": "Dùng trace active-low T18.",
+      "hints": [
+        "Logical polarity đã áp dụng",
+        "Quiet tail end",
+        "Không board claim."
+      ],
+      "solution": "Validate capture, filter; nếu delta >=W thì 20 actions; nếu khác điều tra actual evidence."
+    }
+  ],
+  "challenge": {
+    "id": "t20-l3",
+    "title": "Hai loại button",
+    "goal": "Tự thiết kế window/requirements",
+    "minutes": 75,
+    "env": "Linux userspace (Ubuntu, WSL2 hoặc VM), thư mục lab đã giải nén. Không cần root.",
+    "tools": "C, Python, giấy",
+    "steps": [
+      "Chọn W cho valid tap>=15ms và bounce<=8ms",
+      "Thiết kế 10 fixtures",
+      "Phân tích changing W",
+      "Vẽ poll+timerfd shutdown"
+    ],
+    "commands": "cd labs/t20\nmake check",
+    "expected": "Model riêng có configurable window, test và trade-off.",
+    "why": "Requirement khác dẫn đến policy khác.",
+    "pitfall": "Chọn W bất kỳ, bỏ timer hold.",
+    "debug": "Check deadline order, false pos/neg và integrity.",
+    "criteria": [
+      "10 fixtures",
+      "Explicit unit/range",
+      "Live design"
+    ],
+    "extra": "Asymmetric press/release windows.",
+    "hints": [
+      "W cần vượt bounce nhưng không loại valid tap",
+      "Live timer khi no next edge",
+      "Gap invalid."
+    ],
+    "solution": "Ví dụ W10ms cho giả định UI; 50ms cho switch khác; test boundaries, document config transition."
+  },
+  "quiz": [
+    {
+      "id": "t20-q01",
+      "type": "Chọn một",
+      "topic": "Bounce",
+      "prompt": "Mỗi rising edge là một physical press?",
+      "options": [
+        "Có",
+        "Không, bounce/noise"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Raw edge không action."
+    },
+    {
+      "id": "t20-q02",
+      "type": "Chọn nhiều",
+      "topic": "Electrical",
+      "prompt": "Điều kiện cần trước nối nút?",
+      "options": [
+        "Schematic/revision",
+        "Voltage domain/tolerance",
+        "Input bias",
+        "5V bất kỳ"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Không đoán hardware."
+    },
+    {
+      "id": "t20-q03",
+      "type": "Đúng / Sai",
+      "topic": "Polarity",
+      "prompt": "FSM nhận logical T18 phải XOR active-low lần nữa.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Đã áp polarity."
+    },
+    {
+      "id": "t20-q04",
+      "type": "Đọc code",
+      "topic": "FSM",
+      "prompt": "Stable0, candidate1 từ107ms, now127ms, W20. Output?",
+      "options": [
+        "press127",
+        "Không",
+        "release127"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Duration đạt W."
+    },
+    {
+      "id": "t20-q05",
+      "type": "Dự đoán",
+      "topic": "Boundary",
+      "prompt": "Rise0, fall19, end50, W20. Press count?",
+      "options": [
+        "0",
+        "1",
+        "2"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Candidate chưa ổn đủ."
+    },
+    {
+      "id": "t20-q06",
+      "type": "Debug",
+      "topic": "FSM",
+      "prompt": "Apply event trước settle ở exact deadline. Lỗi?",
+      "options": [
+        "Có thể mất valid pulse",
+        "Chỉ performance",
+        "Không lỗi"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Mất prior candidate."
+    },
+    {
+      "id": "t20-q07",
+      "type": "Tình huống",
+      "topic": "Time",
+      "prompt": "Timestamp rollback trước subtract unsigned. Xử lý?",
+      "options": [
+        "Reject trace",
+        "Wrap và accept",
+        "Sort"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Clock integrity."
+    },
+    {
+      "id": "t20-q08",
+      "type": "Tự luận",
+      "topic": "Design",
+      "prompt": "Vẽ FSM long hold không có next edge, online timer ra sao?",
+      "options": [],
+      "correct": [],
+      "explanation": "Arm monotonic deadline, drain earlier queued edges, settle at/after; cleanup."
+    },
+    {
+      "id": "t20-q09",
+      "type": "Chọn một",
+      "topic": "Window",
+      "prompt": "W20 universal cho mọi nút?",
+      "options": [
+        "Có",
+        "Không, tùy measurement/requirement"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Trade-off."
+    },
+    {
+      "id": "t20-q10",
+      "type": "Dự đoán",
+      "topic": "Trace",
+      "prompt": "Rise0, end19 với W20. Output?",
+      "options": [
+        "Press",
+        "Không"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Chưa đủ observation."
+    },
+    {
+      "id": "t20-q11",
+      "type": "Chọn nhiều",
+      "topic": "Integrity",
+      "prompt": "Trace reject khi?",
+      "options": [
+        "Gap",
+        "Rollback",
+        "Malformed/NUL",
+        "Missing end"
+      ],
+      "correct": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "explanation": "Không đủ dữ kiện."
+    },
+    {
+      "id": "t20-q12",
+      "type": "Đúng / Sai",
+      "topic": "Loss",
+      "prompt": "Debounce có thể suy lại chính xác mọi lost edges từ final value.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "History unknown."
+    },
+    {
+      "id": "t20-q13",
+      "type": "Đọc code",
+      "topic": "Deadline",
+      "prompt": "Rise0, fall20, end40. Output?",
+      "options": [
+        "press20, release40",
+        "Không",
+        "press0"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Settle trước edge, >=W."
+    },
+    {
+      "id": "t20-q14",
+      "type": "Chọn một",
+      "topic": "Metrics",
+      "prompt": "False negative nghĩa?",
+      "options": [
+        "Action không thuộc valid stimulus",
+        "Valid tap bị bỏ"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Miss ground truth."
+    },
+    {
+      "id": "t20-q15",
+      "type": "Debug",
+      "topic": "Timing",
+      "prompt": "Live action báo sau release khi hold5s. Nghi?",
+      "options": [
+        "Chỉ settle khi next edge, thiếu timer",
+        "Window luôn sai"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Online cần timeout."
+    },
+    {
+      "id": "t20-q16",
+      "type": "Tình huống",
+      "topic": "Subsystem",
+      "prompt": "Button line do gpio-keys giữ. App nên?",
+      "options": [
+        "Force GPIO request",
+        "Dùng input/evdev phù hợp"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Tôn trọng owner."
+    },
+    {
+      "id": "t20-q17",
+      "type": "Chọn một",
+      "topic": "Clock",
+      "prompt": "20ms bao nhiêu ns?",
+      "options": [
+        "20000",
+        "20000000",
+        "2000000000"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "1ms=1e6ns."
+    },
+    {
+      "id": "t20-q18",
+      "type": "Chọn nhiều",
+      "topic": "Evidence",
+      "prompt": "Fixture100 clusters chứng minh?",
+      "options": [
+        "Policy với input đã định nghĩa",
+        "Exact oracle và boundary",
+        "Hardware mọi switch"
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Không board measurement."
+    },
+    {
+      "id": "t20-q19",
+      "type": "Dự đoán",
+      "topic": "Output",
+      "prompt": "Trace valid kết thúc held active, press-release count có thể?",
+      "options": [
+        "Press=release+1",
+        "Bắt buộc bằng nhau",
+        "Release nhiều hơn press"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Baseline inactive, incomplete action pair hợp lệ."
+    },
+    {
+      "id": "t20-q20",
+      "type": "Debug",
+      "topic": "Publish",
+      "prompt": "Gap sau valid prefix; output policy?",
+      "options": [
+        "Publish prefix như pass",
+        "Reject toàn trace, stdout empty"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Offline validation transaction."
+    },
+    {
+      "id": "t20-q21",
+      "type": "Tự luận",
+      "topic": "Review",
+      "prompt": "So lockout và stability window về latency/false positive, chọn theo requirement.",
+      "options": [],
+      "correct": [],
+      "explanation": "First edge nhanh nhưng noise risk; stability trì hoãn, test min tap và bounce."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t20-f01",
+      "topic": "Bounce",
+      "front": "Mechanical bounce?",
+      "back": "Nhiều transitions do tiếp điểm đóng/mở chập chờn."
+    },
+    {
+      "id": "t20-f02",
+      "topic": "Bounce",
+      "front": "Noise khác bounce?",
+      "back": "Noise có thể xuất hiện không gắn một thao tác cơ khí."
+    },
+    {
+      "id": "t20-f03",
+      "topic": "Polarity",
+      "front": "Raw logical edge?",
+      "back": "Event chưa filter nhưng đã áp polarity."
+    },
+    {
+      "id": "t20-f04",
+      "topic": "FSM",
+      "front": "Stable?",
+      "back": "Level đã publish sau đủ dwell."
+    },
+    {
+      "id": "t20-f05",
+      "topic": "FSM",
+      "front": "Candidate?",
+      "back": "Latest observed level chưa chắc stable."
+    },
+    {
+      "id": "t20-f06",
+      "topic": "FSM",
+      "front": "Since?",
+      "back": "Timestamp bắt đầu candidate."
+    },
+    {
+      "id": "t20-f07",
+      "topic": "FSM",
+      "front": "Settle?",
+      "back": "Commit chỉ nếu candidate!=stable và dwell>=W."
+    },
+    {
+      "id": "t20-f08",
+      "topic": "FSM",
+      "front": "Order event handling?",
+      "back": "Settle prior candidate trước apply new edge."
+    },
+    {
+      "id": "t20-f09",
+      "topic": "Time",
+      "front": "Window 20ms?",
+      "back": "20,000,000 monotonic ns trong fixture."
+    },
+    {
+      "id": "t20-f10",
+      "topic": "Time",
+      "front": "Boundary >=W?",
+      "back": "Pulse đúng W được accept."
+    },
+    {
+      "id": "t20-f11",
+      "topic": "Time",
+      "front": "No next edge online?",
+      "back": "Arm timer/timeout monotonic, xử lý pending edges trước commit."
+    },
+    {
+      "id": "t20-f12",
+      "topic": "Time",
+      "front": "End marker?",
+      "back": "Mốc observed through, không artificial edge."
+    },
+    {
+      "id": "t20-f13",
+      "topic": "Integrity",
+      "front": "Missing seq?",
+      "back": "Reject/invalidate history; resync epoch mới nếu live."
+    },
+    {
+      "id": "t20-f14",
+      "topic": "Integrity",
+      "front": "Rollback?",
+      "back": "Reject trước unsigned subtraction."
+    },
+    {
+      "id": "t20-f15",
+      "topic": "Integrity",
+      "front": "Output khi invalid?",
+      "back": "Offline parser không publish partial valid prefix."
+    },
+    {
+      "id": "t20-f16",
+      "topic": "Metrics",
+      "front": "False positive?",
+      "back": "Action không khớp valid ground truth."
+    },
+    {
+      "id": "t20-f17",
+      "topic": "Metrics",
+      "front": "False negative?",
+      "back": "Valid action bị bỏ lỡ."
+    },
+    {
+      "id": "t20-f18",
+      "topic": "Metrics",
+      "front": "Deadline vs actual latency?",
+      "back": "Deadline logical; actual scheduling có thể trễ."
+    },
+    {
+      "id": "t20-f19",
+      "topic": "Testing",
+      "front": "100 cluster oracle?",
+      "back": "600 raw edges, 100 presses/100 releases exact times."
+    },
+    {
+      "id": "t20-f20",
+      "topic": "Hardware",
+      "front": "gpio-keys?",
+      "back": "Kernel input subsystem driver hỗ trợ button/debounce theo binding."
+    },
+    {
+      "id": "t20-f21",
+      "topic": "Safety",
+      "front": "SIM vs HW?",
+      "back": "Simulator và fixture không chứng minh voltage, bounce thật hay latency board."
+    }
+  ]
+}

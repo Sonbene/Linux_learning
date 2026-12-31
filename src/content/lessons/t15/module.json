@@ -1,0 +1,643 @@
+{
+  "id": "t15",
+  "summary": "26 mục hoàn thiện P2 finite record: tách module/device/session lifetime, reference ownership, unpublish, drain work, STOP/restart và held-fd client.",
+  "objectives": [
+    "Phân biệt lifetime module, heap instance, fd và node.",
+    "Chứng minh lookup/get, put cuối và lock ordering không tạo UAF.",
+    "Thiết kế offline semantics, drain worker và wake waiter ở biến thể FIFO.",
+    "Chạy model và client P2 với binary ABI, held fd, 100 opens; tách build/runtime."
+  ],
+  "diagram": [
+    [
+      "START",
+      "Init kref, lock, work, record và publish owner"
+    ],
+    [
+      "Open",
+      "Gate giữ lookup + get; session snapshot riêng"
+    ],
+    [
+      "STOP",
+      "Offline và detach; deregister node; cấm enqueue mới"
+    ],
+    [
+      "Drain",
+      "cancel_work_sync ngoài state lock"
+    ],
+    [
+      "Old fd",
+      "Giữ RAM, từ chối I/O hợp lệ với ENODEV"
+    ],
+    [
+      "Last release",
+      "Drop cuối, destroy đúng một lần"
+    ]
+  ],
+  "interviews": [
+    "Tại sao .owner không đủ khi driver bị unbind?",
+    "Giải thích lookup + kref_get race với hai CPU.",
+    "Vì sao deregister node không thu hồi fd đang mở?",
+    "Vẽ lock order của open, write, worker, STOP.",
+    "Tại sao cancel_work_sync dưới lock có thể deadlock?",
+    "Read admit trước STOP và read sau STOP khác nhau thế nào?",
+    "Thiết kế wake blocked FIFO readers/writers khi remove.",
+    "Phân biệt tài nguyên devm và instance do fd sở hữu."
+  ],
+  "check": [
+    "Vẽ bảng ref của hai open và restart.",
+    "Giải thích offline và error precedence.",
+    "Chứng minh model PASS và exactly two frees.",
+    "Review worker drain và lock order không vòng chờ.",
+    "Nếu có VM chạy client thật, 100 opens và unload thường.",
+    "Mô tả teardown FIFO và hardware riêng, không suy từ RAM."
+  ],
+  "ai": "Yêu cầu AI review open/STOP theo timeline hai CPU, chứng minh kref_get hợp lệ, kiểm lock inversion với misc core và cancel_work_sync. Tự bác đề xuất atomic pointer, NULL check hay force unload; dựng test held fd.",
+  "resources": [
+    [
+      "Linux 6.12 · kref",
+      "https://docs.kernel.org/6.12/core-api/kref.html"
+    ],
+    [
+      "Linux 6.12 · workqueue",
+      "https://docs.kernel.org/6.12/core-api/workqueue.html"
+    ],
+    [
+      "Linux 6.12 · VFS",
+      "https://docs.kernel.org/6.12/filesystems/vfs.html"
+    ],
+    [
+      "Linux 6.12 · misc devices",
+      "https://docs.kernel.org/6.12/driver-api/misc_devices.html"
+    ],
+    [
+      "Linux v6.12 · misc.c",
+      "https://github.com/torvalds/linux/blob/v6.12/drivers/char/misc.c"
+    ],
+    [
+      "Linux v6.12 · kref.h",
+      "https://github.com/torvalds/linux/blob/v6.12/include/linux/kref.h"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t15-l1",
+      "title": "Ownership model",
+      "goal": "Dự đoán hai lifetime độc lập",
+      "minutes": 45,
+      "env": "Linux userspace (Ubuntu, WSL2 hoặc VM), thư mục lab đã giải nén. Không cần root.",
+      "tools": "cc, pthread, make",
+      "steps": [
+        "Vẽ ref table A và B",
+        "Chạy model, đọc assert",
+        "Thử biến thể thiếu get trong bản sao"
+      ],
+      "commands": "cd labs/t15\nmake check client",
+      "expected": "PASS model: held lifetime, restart, 100 opens, exactly two frees.",
+      "why": "Model kiểm logic ownership chứ không gọi kernel.",
+      "pitfall": "Coi model là actual runtime.",
+      "debug": "So ref table và assertion đầu tiên.",
+      "criteria": [
+        "Exactly two frees",
+        "Giải thích owner và session",
+        "Không nạp biến thể lỗi"
+      ],
+      "extra": "Vẽ dup/fork.",
+      "hints": [
+        "Ai giữ reference đầu?",
+        "STOP drop reference nào?",
+        "Gate bảo vệ lookup + get."
+      ],
+      "solution": "A còn held sau STOP; free khi put cuối. B riêng, 100 get/put không làm A sống lại."
+    },
+    {
+      "id": "t15-l2",
+      "title": "STOP/restart trong guest",
+      "goal": "Kiểm P2 syscall và teardown",
+      "minutes": 75,
+      "env": "VM Linux disposable có snapshot, đúng kernel headers (đối chiếu 6.12), tài khoản quản trị lab riêng. Không nạp trên host/board production/terminal web.",
+      "tools": "make, modinfo, timeout, dmesg",
+      "steps": [
+        "Xác minh headers/guest",
+        "Build module/client, inspect",
+        "Load, chạy client vào node thật",
+        "Đóng process rồi unload"
+      ],
+      "commands": "cd labs/t15\nmake module client\nmodinfo ./p2.ko\nsudo insmod ./p2.ko\nsudo timeout 15s ./p2_client\nsudo dmesg | tail -n 40\nsudo rmmod p2",
+      "expected": "Dự kiến PASS P2 finite ABI, held fd, restart, 100 opens.",
+      "why": "Client kiểm errno, bytes, stale version, old/new instances.",
+      "pitfall": "Force unload hoặc bỏ qua timeout.",
+      "debug": "Kiểm devtmpfs, uname, modinfo, log; snapshot nếu treo.",
+      "criteria": [
+        "Client exit0 nếu VM hỗ trợ",
+        "Không còn module sau unload",
+        "Ghi log mới và giới hạn"
+      ],
+      "extra": "Thử hold fd và rmmod thường, đóng rồi retry.",
+      "hints": [
+        "Node ctl có chưa?",
+        "Đọc client từng assert",
+        "Old fd yêu cầu hợp lệ sau STOP là ENODEV."
+      ],
+      "solution": "Client tự START/STOP; nếu fail giữ evidence và phục hồi VM."
+    },
+    {
+      "id": "t15-l4",
+      "title": "Review interleavings",
+      "goal": "Lập proof teardown",
+      "minutes": 55,
+      "env": "Linux userspace (Ubuntu, WSL2 hoặc VM), thư mục lab đã giải nén. Không cần root.",
+      "tools": "Giấy, mã p2.c",
+      "steps": [
+        "Liệt kê lock và resource",
+        "Vẽ open thắng/thua STOP",
+        "Vẽ write staging và worker",
+        "Đánh dấu linearization"
+      ],
+      "commands": "cd labs/t15\ngrep -n -E \"mutex_lock|kref_|cancel_work\" p2.c",
+      "expected": "3 timelines và không vòng lock.",
+      "why": "Lock protection khác lifetime.",
+      "pitfall": "Giữ gate qua misc deregister.",
+      "debug": "Tìm lock ordering và mọi producer.",
+      "criteria": [
+        "Ba lịch hợp lệ",
+        "Giải thích error",
+        "Nêu work coalescing"
+      ],
+      "extra": "Thêm IRQ giả định.",
+      "hints": [
+        "misc core có lock riêng",
+        "Worker cần d->lock",
+        "STOP cấm enqueue trước cancel."
+      ],
+      "solution": "control_lock quản lifecycle; gate rồi d->lock; cancel ngoài lock; session bảo vệ RAM."
+    }
+  ],
+  "challenge": {
+    "id": "t15-l3",
+    "title": "Remove FIFO có waiter",
+    "goal": "Chuyển proof sang nhánh T14",
+    "minutes": 60,
+    "env": "Linux userspace (Ubuntu, WSL2 hoặc VM), thư mục lab đã giải nén. Không cần root.",
+    "tools": "Sơ đồ, T14 fifo.c",
+    "steps": [
+      "Tự liệt kê producers và refs",
+      "Viết pseudocode STOP",
+      "Dự đoán reader/writer/poll",
+      "Vẽ deadlock sai"
+    ],
+    "commands": "cd labs/t14\ngrep -n -E \"wait_event|wake_up|poll\" fifo.c",
+    "expected": "Pseudocode terminal state, wake, drain và free.",
+    "why": "Predicate phải chứa offline.",
+    "pitfall": "Wake trước state update hoặc chờ dưới lock.",
+    "debug": "Mô hình hai waiter và worker.",
+    "criteria": [
+      "5 invariant",
+      "Nêu errno/hangup policy",
+      "Không nạp code lỗi"
+    ],
+    "extra": "Thêm timer/IRQ/DMA dependency.",
+    "hints": [
+      "Waiter thức rồi kiểm gì?",
+      "Cờ offline được publish chưa?",
+      "Producer mới có thể requeue không?"
+    ],
+    "solution": "Set offline dưới lock; wake cả hai queue; disable producer; drain ngoài lock; free last put."
+  },
+  "quiz": [
+    {
+      "id": "t15-q01",
+      "type": "Chọn một",
+      "topic": "Lifetime",
+      "prompt": "Node bị deregister, fd R còn mở. Điều gì đúng?",
+      "options": [
+        "R tự đóng",
+        "R vẫn tồn tại",
+        "Module bị free ngay",
+        "R tự trỏ B"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Node lookup và open description khác nhau."
+    },
+    {
+      "id": "t15-q02",
+      "type": "Chọn nhiều",
+      "topic": "Ownership",
+      "prompt": "Ai có thể giữ ref instance A?",
+      "options": [
+        "Published owner",
+        "Session mở A",
+        "Node path string",
+        "Session mở B"
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "A có owner + session của chính A."
+    },
+    {
+      "id": "t15-q03",
+      "type": "Đúng / Sai",
+      "topic": "Lifetime",
+      "prompt": ".owner tự bảo vệ MMIO đã unmap sau unbind.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Module text không bảo vệ resource device."
+    },
+    {
+      "id": "t15-q04",
+      "type": "Đọc code",
+      "topic": "Kref",
+      "prompt": "d=active; kref_get(d) không lock có lỗi nào?",
+      "options": [
+        "UAF giữa lookup/get",
+        "Chỉ memory leak",
+        "Không lỗi vì atomic"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Pointer phải còn sống trước get."
+    },
+    {
+      "id": "t15-q05",
+      "type": "Dự đoán",
+      "topic": "Ownership",
+      "prompt": "START, open 2 session, STOP drain. Ref A?",
+      "options": [
+        "0",
+        "1",
+        "2",
+        "3"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Drop owner còn hai."
+    },
+    {
+      "id": "t15-q06",
+      "type": "Debug",
+      "topic": "Locking",
+      "prompt": "Worker lấy lock L; STOP giữ L và cancel_work_sync. Lỗi?",
+      "options": [
+        "Deadlock",
+        "Short read",
+        "ENOTTY"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Hai phía chờ nhau."
+    },
+    {
+      "id": "t15-q07",
+      "type": "Tình huống",
+      "topic": "Lifecycle",
+      "prompt": "STOP xong START mới; read fd cũ hợp lệ trả?",
+      "options": [
+        "Data B",
+        "EOF luôn",
+        "ENODEV"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Fd gắn instance A offline."
+    },
+    {
+      "id": "t15-q08",
+      "type": "Tự luận",
+      "topic": "Teardown",
+      "prompt": "Tự vẽ thứ tự detach, quiesce, drain, put. Giải thích vì sao đổi thứ tự sai.",
+      "options": [],
+      "correct": [],
+      "explanation": "Cửa vào và producers đóng trước drain; owner drop sau drain; session cuối free."
+    },
+    {
+      "id": "t15-q09",
+      "type": "Chọn một",
+      "topic": "I/O",
+      "prompt": "Read admit trước STOP có thể hoàn thành copy snapshot?",
+      "options": [
+        "Có theo contract",
+        "Không bao giờ",
+        "Phải đọc B"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Immutable RAM còn reference."
+    },
+    {
+      "id": "t15-q10",
+      "type": "Chọn nhiều",
+      "topic": "Workqueue",
+      "prompt": "Điều cần trước cancel_work_sync?",
+      "options": [
+        "Ngăn enqueue mới",
+        "Không giữ lock worker cần",
+        "Free work struct",
+        "Force unload"
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Drain sau quiesce và ngoài lock."
+    },
+    {
+      "id": "t15-q11",
+      "type": "Dự đoán",
+      "topic": "Reference",
+      "prompt": "dup(R) gọi open thêm một session không?",
+      "options": [
+        "Có",
+        "Không"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Chung description, release sau last fd."
+    },
+    {
+      "id": "t15-q12",
+      "type": "Chọn một",
+      "topic": "ABI",
+      "prompt": "Write 65 bytes P2 trả?",
+      "options": [
+        "EAGAIN",
+        "EMSGSIZE",
+        "ENOTTY"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Vượt 64 byte trước commit."
+    },
+    {
+      "id": "t15-q13",
+      "type": "Debug",
+      "topic": "Race",
+      "prompt": "Writer stage trước STOP, lock sau STOP. Kết quả?",
+      "options": [
+        "Commit mới",
+        "ENODEV với input hợp lệ",
+        "Bắt buộc crash"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Offline check ở commit."
+    },
+    {
+      "id": "t15-q14",
+      "type": "Đúng / Sai",
+      "topic": "Workqueue",
+      "prompt": "schedule_work mỗi lần luôn chạy callback riêng.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Có thể coalesce."
+    },
+    {
+      "id": "t15-q15",
+      "type": "Chọn một",
+      "topic": "Locking",
+      "prompt": "Gate bảo vệ?",
+      "options": [
+        "Active lookup/get",
+        "User buffer contents",
+        "Module ABI size"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Instance lock bảo vệ record/offline."
+    },
+    {
+      "id": "t15-q16",
+      "type": "Tình huống",
+      "topic": "Waitqueue",
+      "prompt": "FIFO reader chờ empty, STOP. Predicate cần gì?",
+      "options": [
+        "Chỉ data>0",
+        "Data hoặc offline",
+        "Chỉ signal"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Terminal state phải đánh thức và thoát."
+    },
+    {
+      "id": "t15-q17",
+      "type": "Chọn nhiều",
+      "topic": "Hardware",
+      "prompt": "Những việc cần review remove thật?",
+      "options": [
+        "Disable IRQ",
+        "Drain timer/work",
+        "Stop DMA",
+        "Chỉ kfree ngay"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Dependency theo subsystem."
+    },
+    {
+      "id": "t15-q18",
+      "type": "Dự đoán",
+      "topic": "Generation",
+      "prompt": "B mới có generation bắt đầu lại; fd A có được truy cập B?",
+      "options": [
+        "Có nếu same node",
+        "Không"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Instance lifetime tách record version."
+    },
+    {
+      "id": "t15-q19",
+      "type": "Đọc code",
+      "topic": "Lifetime",
+      "prompt": "kref_put gọi destroy lúc nào?",
+      "options": [
+        "Mỗi close",
+        "Last reference",
+        "Mỗi STOP"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Zero reference mới release."
+    },
+    {
+      "id": "t15-q20",
+      "type": "Debug",
+      "topic": "Evidence",
+      "prompt": "Model host pass, không có guest. Kết luận?",
+      "options": [
+        "Kernel remove đã chứng minh",
+        "Policy model pass, runtime pending"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Tách evidence."
+    },
+    {
+      "id": "t15-q21",
+      "type": "Tự luận",
+      "topic": "Design",
+      "prompt": "Viết contract cho FIFO STOP có dữ liệu còn tồn: drain hay từ chối? Nêu trade-off.",
+      "options": [],
+      "correct": [],
+      "explanation": "Chọn explicit policy, wake waiter/poll và kiểm state trước/after."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t15-f01",
+      "topic": "Lifetime",
+      "front": "Module text và instance heap khác gì?",
+      "back": ".owner giữ mã module; kref giữ object device."
+    },
+    {
+      "id": "t15-f02",
+      "topic": "Lifetime",
+      "front": "Deregister node làm gì?",
+      "back": "Ngăn lookup/open mới; không thu hồi open descriptions."
+    },
+    {
+      "id": "t15-f03",
+      "topic": "Kref",
+      "front": "kref_init tạo bao nhiêu owner?",
+      "back": "Một reference ban đầu."
+    },
+    {
+      "id": "t15-f04",
+      "topic": "Kref",
+      "front": "Khi nào kref_get hợp lệ?",
+      "back": "Caller giữ ref hoặc lookup/get được bảo vệ khỏi last put."
+    },
+    {
+      "id": "t15-f05",
+      "topic": "Kref",
+      "front": "Last kref_put?",
+      "back": "Gọi release callback duy nhất khi count zero."
+    },
+    {
+      "id": "t15-f06",
+      "topic": "Ownership",
+      "front": "Session reference được lấy ở đâu?",
+      "back": "data_open dưới gate, put ở release."
+    },
+    {
+      "id": "t15-f07",
+      "topic": "Ownership",
+      "front": "dup ảnh hưởng session count?",
+      "back": "Không open mới; giữ cùng description."
+    },
+    {
+      "id": "t15-f08",
+      "topic": "Lifecycle",
+      "front": "Offline nghĩa gì?",
+      "back": "Không nhận I/O mới theo contract nhưng RAM có thể còn sống."
+    },
+    {
+      "id": "t15-f09",
+      "topic": "Lifecycle",
+      "front": "START mới dùng object cũ?",
+      "back": "Không, cấp object riêng tránh fd cũ đổi identity."
+    },
+    {
+      "id": "t15-f10",
+      "topic": "Locking",
+      "front": "control_lock?",
+      "back": "Tuần tự hóa START/STOP."
+    },
+    {
+      "id": "t15-f11",
+      "topic": "Locking",
+      "front": "gate?",
+      "back": "Bảo vệ active và lấy reference atomically."
+    },
+    {
+      "id": "t15-f12",
+      "topic": "Locking",
+      "front": "instance lock?",
+      "back": "Bảo vệ state offline, latest và generation."
+    },
+    {
+      "id": "t15-f13",
+      "topic": "Locking",
+      "front": "Lock order?",
+      "back": "gate trước instance lock; không giữ gate qua misc core registration."
+    },
+    {
+      "id": "t15-f14",
+      "topic": "Workqueue",
+      "front": "cancel_work_sync?",
+      "back": "Hủy/chờ work pending/running sau cấm enqueue mới."
+    },
+    {
+      "id": "t15-f15",
+      "topic": "Workqueue",
+      "front": "Tại sao không cancel dưới lock?",
+      "back": "Worker có thể đang chờ lock đó."
+    },
+    {
+      "id": "t15-f16",
+      "topic": "Workqueue",
+      "front": "Mỗi schedule tương ứng mỗi callback?",
+      "back": "Không; coalescing có thể xảy ra."
+    },
+    {
+      "id": "t15-f17",
+      "topic": "I/O",
+      "front": "Held fd read sau STOP?",
+      "back": "ENODEV với request hợp lệ; read đã admit có thể xong."
+    },
+    {
+      "id": "t15-f18",
+      "topic": "Waitqueue",
+      "front": "STOP với blocked reader?",
+      "back": "Set terminal state, wake, predicate gồm offline."
+    },
+    {
+      "id": "t15-f19",
+      "topic": "Hardware",
+      "front": "devm thay cho fd lifetime?",
+      "back": "Không, resource devm theo device lifecycle."
+    },
+    {
+      "id": "t15-f20",
+      "topic": "Hardware",
+      "front": "DMA teardown?",
+      "back": "Dừng và xác nhận hardware không còn truy cập trước free."
+    },
+    {
+      "id": "t15-f21",
+      "topic": "Evidence",
+      "front": "Host model chứng minh gì?",
+      "back": "Ownership logic; kernel runtime và board vẫn riêng."
+    }
+  ]
+}

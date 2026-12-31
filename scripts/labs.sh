@@ -179,3 +179,21 @@ for run in 1 2 3 4 5 6 7 8 9 10; do timeout 5s ./fifo_model; done
 sed -i 's/^#define FIFO_CAP 8$/#define FIFO_CAP 1/' fifo_uapi.h
 make check
 timeout 5s ./fifo_model
+
+cd ../t15
+make check client
+cd ../t16
+make check
+cd ../t17
+make check
+cd ../t18
+make check
+if pkg-config --atleast-version=2.0 libgpiod 2>/dev/null; then
+    make lib
+else
+    echo 'SKIP libgpiod 2.x SDK (raw v2 capture client compiled)'
+fi
+cd ../t19
+make check client
+cd ../t20
+make check

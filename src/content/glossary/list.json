@@ -961,5 +961,221 @@
     "example": "A→B và B→A vi phạm order.",
     "related": "Mutex, Spinlock",
     "lesson": "t14"
+  },
+  {
+    "term": "Kref",
+    "vi": "Tham chiếu object",
+    "definition": "API đếm tham chiếu, release khi last put.",
+    "plain": "Giữ RAM object tới người cuối dùng.",
+    "example": "kref_get, kref_put",
+    "related": "Lifetime, Reference count",
+    "lesson": "t15"
+  },
+  {
+    "term": "Unpublish",
+    "vi": "Bỏ công bố",
+    "definition": "Gỡ đường lookup tới instance trước khi drain/free.",
+    "plain": "Không mở thêm phiên qua object đã detach.",
+    "example": "active = NULL",
+    "related": "Teardown, Kref",
+    "lesson": "t15"
+  },
+  {
+    "term": "Quiesce",
+    "vi": "Dừng nguồn công việc",
+    "definition": "Ngăn producer mới và chờ công việc đang chạy hoàn tất.",
+    "plain": "Đóng cửa trước khi dọn.",
+    "example": "offline rồi cancel_work_sync",
+    "related": "Workqueue, Teardown",
+    "lesson": "t15"
+  },
+  {
+    "term": "Work coalescing",
+    "vi": "Gộp công việc",
+    "definition": "Một work đã pending có thể hợp nhất nhiều enqueue requests.",
+    "plain": "Không coi mỗi schedule là một lần callback.",
+    "example": "schedule_work",
+    "related": "Workqueue",
+    "lesson": "t15"
+  },
+  {
+    "term": "Test oracle",
+    "vi": "Chuẩn kiểm thử",
+    "definition": "Expected độc lập dùng quyết định pass/fail.",
+    "plain": "So byte, errno và state với hợp đồng.",
+    "example": "memcmp binary payload",
+    "related": "Regression, Boundary value",
+    "lesson": "t16"
+  },
+  {
+    "term": "Regression test",
+    "vi": "Kiểm hồi quy",
+    "definition": "Ca test tái hiện lỗi để ngăn lỗi xuất hiện lại.",
+    "plain": "Fail bản lỗi, pass bản sửa.",
+    "example": "make check",
+    "related": "Test oracle",
+    "lesson": "t16"
+  },
+  {
+    "term": "KUnit",
+    "vi": "Unit test kernel",
+    "definition": "Framework test code trong kernel context.",
+    "plain": "Kiểm policy và primitives internal.",
+    "example": "KUNIT_EXPECT_EQ",
+    "related": "kselftest",
+    "lesson": "t16"
+  },
+  {
+    "term": "Git bisect",
+    "vi": "Chia đôi lịch sử",
+    "definition": "Dùng good/bad predicate tìm revision gây regression.",
+    "plain": "Thu hẹp commit đầu tiên có lỗi.",
+    "example": "git bisect run",
+    "related": "Regression test",
+    "lesson": "t16"
+  },
+  {
+    "term": "GPIO line offset",
+    "vi": "Chỉ số line nội bộ",
+    "definition": "Index tương đối trên một GPIO chip.",
+    "plain": "Offset0 mỗi chip là hai line khác nhau.",
+    "example": "gpiochipN offset0",
+    "related": "GPIO chip",
+    "lesson": "t17"
+  },
+  {
+    "term": "Active-low (T17)",
+    "vi": "Tích cực mức thấp",
+    "definition": "Electrical low tương ứng logical active.",
+    "plain": "Nhấn button kéo xuống low nhưng logical1.",
+    "example": "GPIO_V2_LINE_FLAG_ACTIVE_LOW",
+    "related": "Polarity, GPIO",
+    "lesson": "t17"
+  },
+  {
+    "term": "Open-drain",
+    "vi": "Ngõ ra cực máng hở",
+    "definition": "Drive low hoặc release để pull-up đưa high.",
+    "plain": "Không chủ động drive cả hai mức.",
+    "example": "Bus với pull-up phù hợp",
+    "related": "GPIO, Bias",
+    "lesson": "t17"
+  },
+  {
+    "term": "GPIO line request",
+    "vi": "Yêu cầu sở hữu line",
+    "definition": "Acquire một hoặc nhiều lines, cấp request fd riêng.",
+    "plain": "Last close giải phóng ownership.",
+    "example": "GPIO_V2_GET_LINE_IOCTL",
+    "related": "GPIO chip, File descriptor",
+    "lesson": "t17"
+  },
+  {
+    "term": "Line sequence number",
+    "vi": "Số thứ tự theo line",
+    "definition": "Counter event của line trong một request epoch.",
+    "plain": "Gap cho thấy mất record trong stream.",
+    "example": "line_seqno",
+    "related": "Event queue",
+    "lesson": "t18"
+  },
+  {
+    "term": "Kernel event queue",
+    "vi": "Hàng đợi event kernel",
+    "definition": "Buffer hữu hạn chứa events chưa đọc của request.",
+    "plain": "Producer quá nhanh có thể overflow.",
+    "example": "poll rồi read",
+    "related": "Overflow, GPIO line request",
+    "lesson": "t18"
+  },
+  {
+    "term": "Monotonic timestamp",
+    "vi": "Dấu thời gian đơn điệu",
+    "definition": "Timestamp dùng clock monotonic, đo interval trong cùng domain.",
+    "plain": "Không nhảy theo chỉnh ngày giờ.",
+    "example": "CLOCK_MONOTONIC",
+    "related": "Debounce, Event",
+    "lesson": "t18"
+  },
+  {
+    "term": "Trace epoch",
+    "vi": "Phiên quan sát trace",
+    "definition": "Một sequence/baseline/clock context liên tục.",
+    "plain": "Sau loss mở epoch mới, không dựng lịch sử.",
+    "example": "seq=1 lúc request mới",
+    "related": "Line sequence number",
+    "lesson": "t18"
+  },
+  {
+    "term": "Kobject",
+    "vi": "Đối tượng kernel",
+    "definition": "Hạ tầng naming, hierarchy và lifetime dùng bởi device model.",
+    "plain": "Object có thể xuất hiện qua sysfs.",
+    "example": "kobject_create_and_add",
+    "related": "Sysfs, Device model",
+    "lesson": "t19"
+  },
+  {
+    "term": "Sysfs attribute",
+    "vi": "Thuộc tính sysfs",
+    "definition": "Node text gắn object với show/store callback.",
+    "plain": "Đọc tạo snapshot, ghi có validation.",
+    "example": "threshold 0..100",
+    "related": "Kobject",
+    "lesson": "t19"
+  },
+  {
+    "term": "Sysfs emit",
+    "vi": "Format sysfs buffer",
+    "definition": "Helper format vào PAGE_SIZE buffer của show.",
+    "plain": "Không dùng sprintf không cận.",
+    "example": "sysfs_emit(buf, fmt, value)",
+    "related": "Sysfs attribute",
+    "lesson": "t19"
+  },
+  {
+    "term": "Failure atomicity",
+    "vi": "Tính nguyên tử khi lỗi",
+    "definition": "Failed operation không commit state ngoài hợp đồng.",
+    "plain": "Parse local trước update.",
+    "example": "-ERANGE giữ threshold cũ",
+    "related": "Validation",
+    "lesson": "t19"
+  },
+  {
+    "term": "Mechanical bounce",
+    "vi": "Dội tiếp điểm",
+    "definition": "Nhiều chuyển mức khi cơ khí đóng/mở tiếp điểm.",
+    "plain": "Một lần nhấn có thể nhiều cạnh.",
+    "example": "rise, fall, rise",
+    "related": "Debounce",
+    "lesson": "t20"
+  },
+  {
+    "term": "Stability window",
+    "vi": "Cửa sổ ổn định",
+    "definition": "Duration candidate phải giữ trước commit stable.",
+    "plain": "Đợi đủ 20ms trong fixture.",
+    "example": "now - since >= W",
+    "related": "Debounce, Monotonic timestamp",
+    "lesson": "t20"
+  },
+  {
+    "term": "Candidate state",
+    "vi": "Trạng thái ứng viên",
+    "definition": "Level quan sát mới nhất, chưa được publish là stable.",
+    "plain": "Cạnh đảo reset since.",
+    "example": "candidate != stable",
+    "related": "Finite state machine",
+    "lesson": "t20"
+  },
+  {
+    "term": "False negative",
+    "vi": "Bỏ sót đúng",
+    "definition": "Thao tác hợp lệ theo ground truth không tạo action.",
+    "plain": "Tap 19ms bị W20 filter nếu tap hợp lệ.",
+    "example": "Expected press thiếu",
+    "related": "False positive, Debounce",
+    "lesson": "t20"
   }
 ]

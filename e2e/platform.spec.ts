@@ -468,8 +468,8 @@ test('out-of-order character device sample, inline flow and prerequisite links',
   await page.getByRole('button', { name: /16 · Mã nguồn hoàn chỉnh/ }).click()
   await expect(page.locator('article h2').filter({ hasText: '16 · Mã nguồn hoàn chỉnh' })).toBeVisible()
   await expect(page.locator('article pre').filter({ hasText: 'module_init(vchar_init)' })).toHaveCount(1)
-  await page.goto('/#/lo-trinh/t15')
-  await expect(page.locator('#t15').getByText('Coming Soon', { exact: true })).toBeVisible()
+  await page.goto('/#/lo-trinh/t21')
+  await expect(page.locator('#t21').getByText('Coming Soon', { exact: true })).toBeVisible()
   await expect(page.locator('#t11').getByText('Bài mẫu chuyên sâu · mở trước')).toBeVisible()
 })
 
@@ -573,3 +573,21 @@ test('T13 ioctl table is readable, scrollable and complete on mobile in both the
     await wrapper.screenshot({ path: '/tmp/elm-table-mobile.png' })
   }
 })
+
+for (const m of published.filter((m) => ['t15', 't16', 't17', 't18', 't19', 't20'].includes(m.id))) {
+  test(m.id + ' renders the full textbook, lab and hidden hints', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 850 })
+    await page.goto('/#/bai/' + m.id)
+    await expect(page.locator('article section > h2')).toHaveCount(26)
+    expect(await page.locator('.flowMap').count()).toBeGreaterThanOrEqual(3)
+    expect(await page.locator('article table').count()).toBeGreaterThan(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    await expect(page.locator('article a[href="#/lab/' + m.challenge.id + '"]')).toHaveCount(1)
+    const lab = m.labs[0]
+    await page.locator('article a[href="#/lab/' + lab.id + '"]').click()
+    await expect(page.locator('main h1')).toHaveText(lab.title)
+    await expect(page.getByText(lab.solution, { exact: true })).not.toBeAttached()
+    await page.getByRole('button', { name: 'Gợi ý 1/' }).click()
+    await expect(page.getByText('Gợi ý 1 · ' + lab.hints[0], { exact: true })).toBeVisible()
+  })
+}

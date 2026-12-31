@@ -74,3 +74,12 @@
 - [x] Thêm remark-gfm cho MD dùng chung bài học/sổ tay; table semantic, viền/hàng xen kẽ theo theme, khung cuộn ngang focus được.
 - [x] Playwright so số hàng/cột với source ở cả bốn viewport và offline; ca T13 kiểm header/cell, cuộn phím và hai theme; sổ tay kiểm inline code trong bảng.
 - [x] 14 Vitest, TypeScript, lint, production build và 35 Playwright PASS; Linux lab suite PASS với ASan/UBSan detect_leaks=0 (GDB/Valgrind thiếu, strace giới hạn như trước). Không thay đổi driver/lab.
+
+## Hoàn thành T15–T20 (P2 và P3)
+
+- [x] 6 chương, 156 mục H2, hơn 30.000 từ kể cả mã, 18 lab hướng dẫn, 6 thử thách, 126 quiz, 126 flashcard, 48 câu phỏng vấn và 24 thuật ngữ; giữ nguyên T01–T14 và schema tiến độ.
+- [x] T15 P2 finite snapshot với kref, offline STOP/restart, drain work và held-fd client; T16 host red/green, bisect 4 commits và runner guest 100 vòng.
+- [x] T17 model mapping và gpio-sim, T18 raw v2 + libgpiod 2.x clients và 20-event validation, T19 threshold sysfs parser 13 cases/module/client, T20 FSM 100 cụm bounce và 6 trace lỗi.
+- [x] Gói ZIP khớp source, Linux lab suite PASS (ASan/UBSan detect_leaks=0; GDB/Valgrind/strace và libgpiod 2.x SDK chưa chạy tại host), TypeScript, lint, 15 Vitest, production build và 47 Playwright PASS trên 360/390/768/1440 px, bảng, quiz, hints, offline, import và dữ liệu cũ.
+- [x] CI mở rộng build-only T15/T19; không có matching kernel headers/VM tại host nên .ko runtime, gpio-sim actual capture, libgpiod SDK build và HW chưa được xác nhận. Không nạp module lên host/CI.
+- [x] Đồng bộ README, ROADMAP, CURRICULUM_RESEARCH. T21–T48 Coming Soon.

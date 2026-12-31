@@ -1,0 +1,645 @@
+{
+  "id": "t16",
+  "summary": "26 mục kiểm thử P2: oracle độc lập, boundary/failure/concurrency, regression đỏ/xanh, git bisect, KUnit/kselftest, sanitizer và guest soak 100 vòng.",
+  "objectives": [
+    "Lập test matrix theo contract, precondition, oracle và cleanup.",
+    "Phân biệt host policy, module build, guest syscall và hardware evidence.",
+    "Tái lập regression binary NUL và tìm first bad qua Git.",
+    "Thiết kế release dossier có version/hash/log, đánh giá WARN, SKIP và giới hạn."
+  ],
+  "diagram": [
+    [
+      "Contract",
+      "Invariant và preconditions rõ"
+    ],
+    [
+      "Fixture",
+      "Input và interleaving có kiểm soát"
+    ],
+    [
+      "Oracle",
+      "Expected bytes, errno, state độc lập"
+    ],
+    [
+      "Run",
+      "Exit status, logs, artifact hash"
+    ],
+    [
+      "Investigate",
+      "Minimal reproduction và bisect"
+    ],
+    [
+      "Release",
+      "Review ABI, cleanup; phân loại pending"
+    ]
+  ],
+  "interviews": [
+    "Vì sao strlen không phải oracle cho binary payload?",
+    "Phân biệt false pass và false fail; lấy ví dụ ENOENT.",
+    "Boundary count 0/64/65 kiểm những nhánh nào?",
+    "Thiết kế barrier cho snapshot concurrent reader.",
+    "KUnit khác kselftest thế nào?",
+    "KASAN, KCSAN và lockdep hỗ trợ lỗi nào?",
+    "git bisect code 125 nghĩa gì, khi nào không đáng tin?",
+    "Tại sao 100 pass không chứng minh không có race?"
+  ],
+  "check": [
+    "Tạo bảng 12 case và oracle độc lập.",
+    "Chạy make check có red/green và bisect.",
+    "Đọc source runner, giải thích status và log prefix.",
+    "Lập metadata release/ABI, phân biệt build với runtime.",
+    "Nếu có VM chạy 100 vòng, giữ first failure hoặc PASS và review log.",
+    "Ghi RCA có reproduction, hypothesis, fix và regression."
+  ],
+  "ai": "Yêu cầu AI tạo test matrix P2; kiểm oracle độc lập, negative test có state verify, barrier thay sleep, SKIP khác PASS. Review patch bằng red/green và ABI cũ, không tin claim thread-safe chỉ vì 100 run.",
+  "resources": [
+    [
+      "Linux 6.12 · KUnit",
+      "https://docs.kernel.org/6.12/dev-tools/kunit/index.html"
+    ],
+    [
+      "Linux 6.12 · kselftest",
+      "https://docs.kernel.org/6.12/dev-tools/kselftest.html"
+    ],
+    [
+      "Linux 6.12 · KASAN",
+      "https://docs.kernel.org/6.12/dev-tools/kasan.html"
+    ],
+    [
+      "Linux 6.12 · KCSAN",
+      "https://docs.kernel.org/6.12/dev-tools/kcsan.html"
+    ],
+    [
+      "Linux 6.12 · lockdep design",
+      "https://docs.kernel.org/6.12/locking/lockdep-design.html"
+    ],
+    [
+      "Git · bisect",
+      "https://git-scm.com/docs/git-bisect"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t16-l1",
+      "title": "Regression đỏ/xanh",
+      "goal": "Phát hiện NUL regression",
+      "minutes": 45,
+      "env": "Linux userspace (Ubuntu, WSL2 hoặc VM), thư mục lab đã giải nén. Không cần root.",
+      "tools": "make, cc",
+      "steps": [
+        "Dự đoán lỗi BUG",
+        "Chạy normal/broken",
+        "Sửa bản sao thêm binary case",
+        "Kiểm restore state"
+      ],
+      "commands": "cd labs/t16\nmake check",
+      "expected": "Normal PASS; biến thể BUG fail có chủ đích; bisect xác định first bad.",
+      "why": "Oracle length/bytes độc lập với code lỗi.",
+      "pitfall": "Coi mọi nonzero là regression đúng.",
+      "debug": "Đọc assertion, compile status và exit.",
+      "criteria": [
+        "Normal PASS",
+        "BUG fail đúng nguyên nhân",
+        "Không mất state khi error"
+      ],
+      "extra": "Thêm NUL cuối/giữa.",
+      "hints": [
+        "Length là bytes",
+        "Payload bắt đầu 0",
+        "So memcmp."
+      ],
+      "solution": "Explicit n thay C string, validate trước rec_replace."
+    },
+    {
+      "id": "t16-l2",
+      "title": "Git bisect tái lập",
+      "goal": "Khoanh revision đầu tiên",
+      "minutes": 45,
+      "env": "Linux userspace (Ubuntu, WSL2 hoặc VM), thư mục lab đã giải nén. Không cần root.",
+      "tools": "git, sh",
+      "steps": [
+        "Đọc bốn commit fixture",
+        "Dự đoán first bad",
+        "Chạy script trong tmp",
+        "Giải thích 0/1/125"
+      ],
+      "commands": "cd labs/t16\nsh bisect_demo.sh",
+      "expected": "First bad version3 trong repo tạm.",
+      "why": "Predicate ổn định giúp chia đôi lịch sử.",
+      "pitfall": "Thay test giữa revisions hoặc commit vào repo thật.",
+      "debug": "Kiểm known good/bad và skip.",
+      "criteria": [
+        "First bad đúng",
+        "Không đổi worktree",
+        "Đọc diff"
+      ],
+      "extra": "Thêm revision skip trong repo tạm.",
+      "hints": [
+        "Bắt đầu good/bad",
+        "125 skip",
+        "Bisect không phải RCA."
+      ],
+      "solution": "Kiểm cùng predicate, khoanh version3, đọc diff và test fix."
+    },
+    {
+      "id": "t16-l4",
+      "title": "Guest soak P2",
+      "goal": "Thu evidence 100 vòng",
+      "minutes": 90,
+      "env": "VM Linux disposable có snapshot, đúng kernel headers (đối chiếu 6.12), tài khoản quản trị lab riêng. Không nạp trên host/board production/terminal web.",
+      "tools": "p2.ko, p2_client, timeout, Python, dmesg",
+      "steps": [
+        "Build và load P2 theo T15",
+        "Chạy client smoke",
+        "Runner với report mới",
+        "Review logs và cleanup"
+      ],
+      "commands": "cd labs/t15\nmake module client\nsudo insmod ./p2.ko\nsudo timeout 15s ./p2_client\ncd ../t16\nsudo sh run_guest.sh --guest \"$(realpath ../t15/p2_client)\" \"$PWD/report-$(date +%s)\"\nsudo rmmod p2",
+      "expected": "Dự kiến 100 status0, report và manual review; chưa có guest thì pending.",
+      "why": "Giữ baseline, log mới, hash và timeout.",
+      "pitfall": "Bỏ qua log wrap; force unload.",
+      "debug": "First bad round, exit124, trace/locks trong VM.",
+      "criteria": [
+        "100 rounds nếu VM hỗ trợ",
+        "Không WARN chưa giải thích",
+        "Metadata và log riêng"
+      ],
+      "extra": "So debug kernel và release kernel.",
+      "hints": [
+        "Runner không nạp module",
+        "Status 124 là timeout",
+        "Prefix mất là inconclusive."
+      ],
+      "solution": "Chỉ đánh runtime PASS khi report đủ và review diagnostics; fail giữ first evidence."
+    }
+  ],
+  "challenge": {
+    "id": "t16-l3",
+    "title": "Release dossier P2",
+    "goal": "Tự thiết kế matrix và RCA",
+    "minutes": 75,
+    "env": "Linux userspace (Ubuntu, WSL2 hoặc VM), thư mục lab đã giải nén. Không cần root.",
+    "tools": "Markdown, git, C compiler",
+    "steps": [
+      "Liệt kê 12 case",
+      "Nêu oracle từng tầng",
+      "Tạo test mới và red/green",
+      "Ghi RCA/tag repo riêng"
+    ],
+    "commands": "cd labs/t16\nmake check",
+    "expected": "Report có observed, inferred, NOT RUN, hash/config; regression test.",
+    "why": "Reproduction quan trọng hơn report đẹp.",
+    "pitfall": "Ghi PASS cho SKIP hoặc suy cause từ timeout.",
+    "debug": "Thu nhỏ testcase và tách environment.",
+    "criteria": [
+      "12 case",
+      "1 regression",
+      "1 candidate root cause có evidence"
+    ],
+    "extra": "ABI client cũ.",
+    "hints": [
+      "Count0/64/65",
+      "Negative verify state",
+      "Barrier."
+    ],
+    "solution": "Matrix gồm setup, action, expected, actual, cleanup; test fail cũ pass fix; guest pending nếu thiếu."
+  },
+  "quiz": [
+    {
+      "id": "t16-q01",
+      "type": "Chọn một",
+      "topic": "Oracle",
+      "prompt": "Oracle binary payload 00 ff 41 7f length?",
+      "options": [
+        "0",
+        "4",
+        "strlen bất kỳ"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Length bytes explicit."
+    },
+    {
+      "id": "t16-q02",
+      "type": "Chọn nhiều",
+      "topic": "Test matrix",
+      "prompt": "Negative write cần kiểm gì?",
+      "options": [
+        "Return/errno",
+        "State trước/sau",
+        "Chỉ không crash",
+        "Correct setup"
+      ],
+      "correct": [
+        0,
+        1,
+        3
+      ],
+      "explanation": "Failure atomicity và stage."
+    },
+    {
+      "id": "t16-q03",
+      "type": "Đúng / Sai",
+      "topic": "Evidence",
+      "prompt": "Host model pass chứng minh module runtime.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Không gọi kernel callback."
+    },
+    {
+      "id": "t16-q04",
+      "type": "Đọc code",
+      "topic": "Regression",
+      "prompt": "BUG loop dừng ở byte 0 đầu. n trở thành?",
+      "options": [
+        "0",
+        "1",
+        "4"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "C string semantics sai."
+    },
+    {
+      "id": "t16-q05",
+      "type": "Dự đoán",
+      "topic": "Boundary",
+      "prompt": "max64, first invalid count là?",
+      "options": [
+        "63",
+        "64",
+        "65"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Sát biên beyond capacity."
+    },
+    {
+      "id": "t16-q06",
+      "type": "Debug",
+      "topic": "Oracle",
+      "prompt": "Open node đã mất trả ENOENT; test đòi ENODEV. Có thể?",
+      "options": [
+        "False fail do layer",
+        "Driver chắc chắn crash",
+        "Permission"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Path lookup khác callback."
+    },
+    {
+      "id": "t16-q07",
+      "type": "Tình huống",
+      "topic": "Concurrency",
+      "prompt": "Muốn R mở A trước W ghi B, dùng gì?",
+      "options": [
+        "Sleep ngẫu nhiên",
+        "Barrier/handshake",
+        "Tăng log"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Deterministic precondition."
+    },
+    {
+      "id": "t16-q08",
+      "type": "Tự luận",
+      "topic": "Evidence",
+      "prompt": "Viết test failed CLEAR chứng minh version/record giữ nguyên.",
+      "options": [],
+      "correct": [],
+      "explanation": "Snapshot trước, stale request, EAGAIN, compare latest."
+    },
+    {
+      "id": "t16-q09",
+      "type": "Chọn một",
+      "topic": "KUnit",
+      "prompt": "KUnit chạy ở đâu?",
+      "options": [
+        "Kernel context/UML phù hợp",
+        "Chỉ browser",
+        "Board analog"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "In-kernel test."
+    },
+    {
+      "id": "t16-q10",
+      "type": "Chọn một",
+      "topic": "kselftest",
+      "prompt": "kselftest thường quan sát gì?",
+      "options": [
+        "Userspace ABI",
+        "Voltage trực tiếp",
+        "Màu code"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Syscall interface."
+    },
+    {
+      "id": "t16-q11",
+      "type": "Chọn nhiều",
+      "topic": "Sanitizer",
+      "prompt": "Công cụ và vai trò hợp lý?",
+      "options": [
+        "KASAN memory access",
+        "KCSAN race sampling",
+        "lockdep ordering",
+        "Proof tuyệt đối"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Instrumentation không cover hết."
+    },
+    {
+      "id": "t16-q12",
+      "type": "Dự đoán",
+      "topic": "Bisect",
+      "prompt": "Test return125 nghĩa?",
+      "options": [
+        "Good",
+        "Bad",
+        "Skip"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Không thể test revision đó."
+    },
+    {
+      "id": "t16-q13",
+      "type": "Đúng / Sai",
+      "topic": "Build",
+      "prompt": "Kernel release host bằng board luôn.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Target riêng."
+    },
+    {
+      "id": "t16-q14",
+      "type": "Chọn một",
+      "topic": "Build",
+      "prompt": "Module.symvers quan trọng khi?",
+      "options": [
+        "CONFIG_MODVERSIONS",
+        "Chỉ frontend",
+        "Không bao giờ"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Symbol version info."
+    },
+    {
+      "id": "t16-q15",
+      "type": "Debug",
+      "topic": "Runner",
+      "prompt": "dmesg.after mất prefix baseline, grep rỗng. Verdict?",
+      "options": [
+        "PASS",
+        "Inconclusive",
+        "Force unload"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Có thể log wrap."
+    },
+    {
+      "id": "t16-q16",
+      "type": "Tình huống",
+      "topic": "Debug",
+      "prompt": "Round37 timeout. Bước tốt nhất?",
+      "options": [
+        "Giữ evidence, isolate stage",
+        "Tăng timeout rồi bỏ",
+        "Xóa log"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Chưa biết root cause."
+    },
+    {
+      "id": "t16-q17",
+      "type": "Đọc code",
+      "topic": "Runner",
+      "prompt": "timeout client return124 thường nghĩa?",
+      "options": [
+        "Pass",
+        "Deadline timeout",
+        "ABI compile"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Điều tra stage, không suy deadlock ngay."
+    },
+    {
+      "id": "t16-q18",
+      "type": "Chọn nhiều",
+      "topic": "Release",
+      "prompt": "Thông tin report cần?",
+      "options": [
+        "Commit/hash",
+        "Kernel release/config",
+        "Expected/actual/exit",
+        "Credentials"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Evidence tái lập, không leak secret."
+    },
+    {
+      "id": "t16-q19",
+      "type": "Chọn một",
+      "topic": "ABI",
+      "prompt": "Test compatibility mạnh hơn?",
+      "options": [
+        "Rebuild cả hai cùng header mới",
+        "Chạy client cũ trên kernel mới"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Giữ artifact ABI cũ."
+    },
+    {
+      "id": "t16-q20",
+      "type": "Dự đoán",
+      "topic": "Probability",
+      "prompt": "p=0.01 độc lập, 100 lần có thể bỏ lỡ?",
+      "options": [
+        "Không",
+        "Có khoảng 36.6%"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Không crash không proof."
+    },
+    {
+      "id": "t16-q21",
+      "type": "Tự luận",
+      "topic": "RCA",
+      "prompt": "Viết observed/inferred cho timeout và thí nghiệm kế tiếp.",
+      "options": [],
+      "correct": [],
+      "explanation": "Ghi status, stage, hypothesis; kiểm stack/log/barrier, chưa khẳng định cause."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t16-f01",
+      "topic": "Test",
+      "front": "Oracle là gì?",
+      "back": "Tiêu chuẩn expected độc lập tương đối với implementation."
+    },
+    {
+      "id": "t16-f02",
+      "topic": "Test",
+      "front": "False pass?",
+      "back": "Test báo đúng khi code sai."
+    },
+    {
+      "id": "t16-f03",
+      "topic": "Test",
+      "front": "False fail?",
+      "back": "Test báo sai khi code đúng."
+    },
+    {
+      "id": "t16-f04",
+      "topic": "Test",
+      "front": "Boundary max64?",
+      "back": "0,1,63,64,65 và các lớp payload."
+    },
+    {
+      "id": "t16-f05",
+      "topic": "Test",
+      "front": "Negative atomicity?",
+      "back": "Lỗi không commit partial state ngoài contract."
+    },
+    {
+      "id": "t16-f06",
+      "topic": "Concurrency",
+      "front": "Barrier test?",
+      "back": "Điều khiển interleaving bằng handshake thay sleep ngẫu nhiên."
+    },
+    {
+      "id": "t16-f07",
+      "topic": "Concurrency",
+      "front": "Stress pass có proof race-free?",
+      "back": "Không, chỉ các schedule đã gặp."
+    },
+    {
+      "id": "t16-f08",
+      "topic": "Evidence",
+      "front": "Host policy vs guest?",
+      "back": "Host pure logic; guest actual ABI callbacks."
+    },
+    {
+      "id": "t16-f09",
+      "topic": "Build",
+      "front": "Build-only chứng minh gì?",
+      "back": "Compile/link/modpost; không load/runtime."
+    },
+    {
+      "id": "t16-f10",
+      "topic": "Build",
+      "front": "Vermagic?",
+      "back": "Module metadata liên quan kernel/version/config compatibility."
+    },
+    {
+      "id": "t16-f11",
+      "topic": "Build",
+      "front": "Module.symvers?",
+      "back": "Exported symbols/version CRC thông tin build."
+    },
+    {
+      "id": "t16-f12",
+      "topic": "KUnit",
+      "front": "KUnit?",
+      "back": "In-kernel unit test framework."
+    },
+    {
+      "id": "t16-f13",
+      "topic": "KUnit",
+      "front": "EXPECT vs ASSERT?",
+      "back": "EXPECT tiếp tục test; ASSERT dừng case khi fail."
+    },
+    {
+      "id": "t16-f14",
+      "topic": "kselftest",
+      "front": "kselftest?",
+      "back": "Tests kernel interfaces, thường từ userspace."
+    },
+    {
+      "id": "t16-f15",
+      "topic": "Sanitizer",
+      "front": "KASAN?",
+      "back": "Instrumentation phát hiện một số lỗi truy cập memory."
+    },
+    {
+      "id": "t16-f16",
+      "topic": "Sanitizer",
+      "front": "KCSAN?",
+      "back": "Sampling phát hiện data races, có thể miss."
+    },
+    {
+      "id": "t16-f17",
+      "topic": "Sanitizer",
+      "front": "lockdep?",
+      "back": "Phân tích dependencies/contexts của locks."
+    },
+    {
+      "id": "t16-f18",
+      "topic": "Bisect",
+      "front": "git bisect 125?",
+      "back": "Skip revision không test được."
+    },
+    {
+      "id": "t16-f19",
+      "topic": "Regression",
+      "front": "Red/green?",
+      "back": "Test fail bản lỗi, pass bản fix với cùng oracle."
+    },
+    {
+      "id": "t16-f20",
+      "topic": "Runner",
+      "front": "Log prefix mất?",
+      "back": "Inconclusive; có thể ring wrap."
+    },
+    {
+      "id": "t16-f21",
+      "topic": "RCA",
+      "front": "Observed vs inferred?",
+      "back": "Observed evidence thật; inferred hypothesis cần kiểm."
+    }
+  ]
+}
