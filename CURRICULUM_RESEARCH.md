@@ -29,7 +29,7 @@ Sách xuất bản ở thời điểm khác nhau có thể chứa API, cấu hì
 7. So sánh thiết kế, ngộ nhận, debug và bài thực hành. Từ ví dụ đơn giản đến ca lỗi thực tế, có bài làm độc lập, test biên, kiểm chứng không cần AI và review gợi ý của AI.
 8. Tổng kết và đánh giá. Mục tiêu, quiz, flashcard, câu phỏng vấn và checklist phải phủ cả lý thuyết lẫn kỹ năng. Quiz có tình huống và phản ví dụ, không chỉ hỏi định nghĩa. Nói rõ phần nâng cao nào học ở tuần sau.
 
-Mỗi chương đã phát hành cần ít nhất 10 phần cấp 2, các tiểu mục cấp 3 khi có khái niệm nhiều tầng và tối thiểu khoảng 1.500 từ phân cách bằng khoảng trắng tiếng Việt làm tín hiệu sơ bộ về chiều sâu (không thay thế review). Mỗi nhóm trong knowledge phải thực sự được giải thích. Nếu một chủ đề quá rộng, tăng thời gian đọc hoặc tổ chức các phần nhỏ trong chương, không cắt bỏ nguyên lý cốt lõi để vừa số từ.
+Theo chuẩn T11 được người học chấp nhận và áp dụng lại T01–T06, chương đầy đủ có ít nhất 20 phần cấp 2, các tiểu mục cấp 3, mục tiêu tối thiểu khoảng 5.000 từ phân cách bằng khoảng trắng tiếng Việt làm sàn sơ bộ, nhiều sơ đồ luồng, code hoàn chỉnh có walkthrough và lab thực hành có bằng chứng (không thay thế review). Mỗi nhóm trong knowledge phải thực sự được giải thích. Nếu một chủ đề quá rộng, tăng thời gian đọc hoặc tổ chức các phần nhỏ trong chương, không cắt bỏ nguyên lý cốt lõi để vừa số từ.
 
 ## Cấu trúc 48 tuần và mức độ cần đạt
 

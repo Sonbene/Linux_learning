@@ -430,5 +430,131 @@
     "example": "make -C KDIR M=PWD modules",
     "related": "Dependency, ELF, ABI",
     "lesson": "t11"
+  },
+  {
+    "term": "Hard link",
+    "vi": "Liên kết cứng",
+    "definition": "Tên bổ sung tới cùng inode trong filesystem.",
+    "plain": "Hai tên, một file object.",
+    "example": "ln original alias; stat kiểm cùng st_dev và st_ino.",
+    "related": "Inode, unlink",
+    "lesson": "t01"
+  },
+  {
+    "term": "umask",
+    "vi": "Mặt nạ quyền tạo file",
+    "definition": "Loại các permission bits khi tạo object (có ngoại lệ ACL).",
+    "plain": "Giảm quyền mới, không chmod file cũ.",
+    "example": "0666 & ~0027 = 0640 khi không default ACL.",
+    "related": "Permission, open",
+    "lesson": "t01"
+  },
+  {
+    "term": "Integer promotion",
+    "vi": "Nâng kiểu số nguyên",
+    "definition": "Chuyển kiểu số hẹp thành int hoặc unsigned int theo quy tắc trước nhiều phép toán.",
+    "plain": "Byte arithmetic thường không còn là 8 bit.",
+    "example": "uint8_t 250 + 10 thành int 260 trên int32.",
+    "related": "Signed, unsigned, ABI",
+    "lesson": "t02"
+  },
+  {
+    "term": "One-past pointer",
+    "vi": "Con trỏ ngay sau mảng",
+    "definition": "Vị trí hợp lệ để tạo pointer và tính khoảng cách trong cùng array, không dereference.",
+    "plain": "Đánh dấu hết mảng chứ không phải phần tử mới.",
+    "example": "int a[4]; a+4 là one-past.",
+    "related": "Array, Lifetime",
+    "lesson": "t02"
+  },
+  {
+    "term": "Backpressure",
+    "vi": "Áp lực ngược",
+    "definition": "Cơ chế producer bị giới hạn/chờ khi consumer không theo kịp tài nguyên hữu hạn.",
+    "plain": "Queue đầy thì không cứ ghi thêm.",
+    "example": "Thread producer chờ not_full khi count=CAP.",
+    "related": "Ring buffer, FIFO",
+    "lesson": "t03"
+  },
+  {
+    "term": "Condition variable",
+    "vi": "Biến điều kiện",
+    "definition": "Cơ chế chờ state change với mutex, cần kiểm lại predicate sau wake.",
+    "plain": "Signal báo có thể làm tiếp, không mang dữ liệu.",
+    "example": "while (empty && !closed) pthread_cond_wait(...).",
+    "related": "Mutex, FIFO",
+    "lesson": "t03"
+  },
+  {
+    "term": "Copy-on-write",
+    "vi": "Sao chép khi ghi",
+    "definition": "Kỹ thuật trì hoãn tách bản sao page private tới khi có write hợp lệ.",
+    "plain": "Hai process có thể chia physical page trước write.",
+    "example": "fork + MAP_PRIVATE: child ghi99, parent vẫn42.",
+    "related": "MMU, Page fault",
+    "lesson": "t04"
+  },
+  {
+    "term": "VMA",
+    "vi": "Vùng địa chỉ ảo",
+    "definition": "Range VA có policy/permission/backing do memory manager quản lý.",
+    "plain": "Bản đồ phạm vi process, không phải PA.",
+    "example": "/proc/self/maps hiển thị ranges và perms.",
+    "related": "MMU, ELF, TLB",
+    "lesson": "t04"
+  },
+  {
+    "term": "W1C",
+    "vi": "Ghi 1 để xóa cờ",
+    "definition": "Register semantics: bit ghi1 clear status bit tương ứng theo spec.",
+    "plain": "Không dùng RMW như register RW thông thường.",
+    "example": "STATUS 1011; write0010 clear bit1.",
+    "related": "MMIO, GPIO",
+    "lesson": "t04"
+  },
+  {
+    "term": "DWARF",
+    "vi": "Thông tin debug",
+    "definition": "Format ghi type, source mapping, variable location và unwind info cho debugger.",
+    "plain": "Giúp nối instruction với source.",
+    "example": "cc -g; inspect readelf -SW.",
+    "related": "Debug symbols, GDB",
+    "lesson": "t05"
+  },
+  {
+    "term": "Failure injection",
+    "vi": "Chủ động tạo đường lỗi",
+    "definition": "Kỹ thuật ép một stage fail theo thiết kế để kiểm cleanup và state.",
+    "plain": "Tạo lỗi có kiểm soát thay vì đợi máy thật thiếu RAM.",
+    "example": "unwind.c fail_after=1,2,3.",
+    "related": "RCA, Ownership",
+    "lesson": "t05"
+  },
+  {
+    "term": "FD_CLOEXEC",
+    "vi": "Đóng descriptor khi exec",
+    "definition": "Cờ của từng fd entry khiến nó được đóng khi exec thành công.",
+    "plain": "Ngăn file descriptor vô tình truyền sang program mới.",
+    "example": "open(..., O_CLOEXEC) đặt atomically.",
+    "related": "File descriptor, fork, exec",
+    "lesson": "t06"
+  },
+  {
+    "term": "POLLHUP",
+    "vi": "Sự kiện hangup",
+    "definition": "Poll báo trạng thái disconnect theo loại fd; pipe có thể còn dữ liệu cùng POLLIN.",
+    "plain": "Không tự đồng nghĩa buffer rỗng.",
+    "example": "events.c đọc BCD với IN|HUP trước EOF.",
+    "related": "Pipe, EOF, Short read",
+    "lesson": "t06"
+  },
+  {
+    "term": "Epoll",
+    "vi": "Cơ chế chờ nhiều fd",
+    "definition": "Linux API interest/ready list hỗ trợ level-trigger và edge-trigger.",
+    "plain": "Chờ readiness chứ không đọc thay app.",
+    "example": "ET nonblocking drain đến EAGAIN theo policy.",
+    "related": "EAGAIN, poll",
+    "lesson": "t06"
   }
 ]

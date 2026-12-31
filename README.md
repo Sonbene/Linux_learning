@@ -10,21 +10,21 @@ Không gian tự học Embedded Linux bằng tiếng Việt cho kỹ sư mới �
 4. Terminal web chỉ mô phỏng 18 lệnh, file văn bản, pipe, quyền đơn giản và chuyển hướng. Học theo năm thử thách hoặc tra mục **Lệnh Linux**. GCC, GDB, strace và phần cứng cần Linux thật.
 5. Nhấn Ctrl+K hoặc biểu tượng kính lúp để tra cứu. Lưu ghi chú Markdown, log điều tra và dấu trang. Mỗi bài có quiz ngẫu nhiên, làm lại câu sai, flashcard và checklist. Mở **Thống kê** để xem cách tính điểm.
 
-Đã phát hành **7/48 tuần (T01–T06 và bài mẫu mở trước T11)**, gồm 14 lab hướng dẫn, 7 thử thách độc lập, 120 câu hỏi, 122 thẻ và 40 câu phỏng vấn. 41 tuần còn lại có phạm vi kiến thức chi tiết, kế hoạch và đầu ra trong lộ trình, mang nhãn **Coming Soon**.
+Đã phát hành **7/48 tuần (T01–T06 và bài mẫu mở trước T11)**, gồm 20 lab hướng dẫn, 7 thử thách độc lập, 150 câu hỏi, 152 thẻ và 58 câu phỏng vấn. 41 tuần còn lại có phạm vi kiến thức chi tiết, kế hoạch và đầu ra trong lộ trình, mang nhãn **Coming Soon**.
 
 | Bài | Kết quả cần chứng minh | Mã thí nghiệm |
 |---|---|---|
-| [T01 · Linux nền tảng và file I/O](src/content/lessons/t01/lesson.md) | Kiến trúc Linux, shell, filesystem, quyền, process, file I/O | [intro_io.c, offset.c và shared.c](labs/t01/) |
-| [T02 · C nâng cao và lifetime](src/content/lessons/t02/lesson.md) | So sánh view với bản sao, xử lý biên gói | [borrow.c và packet.c](labs/t02/) |
-| [T03 · Hàng đợi và build](src/content/lessons/t03/lesson.md) | Kiểm tra FIFO, dependency và rebuild | [queue và Makefile](labs/t03/) |
-| [T04 · CPU, MMU và tín hiệu](src/content/lessons/t04/lesson.md) | Xác định năm mapping, kiểm tra mask, rà sơ đồ LED trên giấy | [maps.c và bank.c](labs/t04/) |
-| [T05 · GDB và dấu vết bộ nhớ](src/content/lessons/t05/lesson.md) | Tách lỗi heartbeat khỏi leak tại nhánh thoát sớm | [decoder.c và inspect.gdb](labs/t05/) |
-| [T06 · Syscall và VFS](src/content/lessons/t06/lesson.md) | Đo offset, xử lý short read, trạng thái chờ và EOF | [offsets.c và stream.c](labs/t06/) |
+| [T01 · Linux nền tảng và file I/O](src/content/lessons/t01/lesson.md) | Kiến trúc Linux, shell, filesystem, quyền, process, file I/O | [intro_io.c, offset.c, shared.c, names.c](labs/t01/) |
+| [T02 · C nâng cao và lifetime](src/content/lessons/t02/lesson.md) | So sánh view với bản sao, xử lý biên gói | [borrow.c, packet.c, owned_packet.c](labs/t02/) |
+| [T03 · Hàng đợi và build](src/content/lessons/t03/lesson.md) | Kiểm tra FIFO, dependency và rebuild | [queue, Makefile, thread_queue.c](labs/t03/) |
+| [T04 · CPU, MMU và tín hiệu](src/content/lessons/t04/lesson.md) | Xác định năm mapping, kiểm tra mask, rà sơ đồ LED trên giấy | [maps.c, bank.c, pages.c](labs/t04/) |
+| [T05 · GDB và dấu vết bộ nhớ](src/content/lessons/t05/lesson.md) | Tách lỗi heartbeat khỏi leak tại nhánh thoát sớm | [decoder.c, inspect.gdb, unwind.c](labs/t05/) |
+| [T06 · Syscall và VFS](src/content/lessons/t06/lesson.md) | Đo offset, xử lý short read, trạng thái chờ và EOF | [offsets.c, stream.c, events.c](labs/t06/) |
 | [T11 · Character Device Driver (bài mẫu)](src/content/lessons/t11/lesson.md) | 26 mục, /dev/vchar, dev_t/cdev/fops, user copy, test ABI và rollback | [vchar.c, vchar_ram.h, test.c, Makefile](labs/t11/) |
 
 T11 mở trước theo yêu cầu để đánh giá chiều sâu. T07–T10 vẫn chờ; tiến trình bình thường tiếp tục từ T07. T11 có sơ đồ luồng mở/thu gọn trong phần lý thuyết, code trùng gói lab. Chạy `make -C labs/t11 check client` để test policy và compile client không cần kernel headers. Với module, xem [hướng dẫn guest](labs/t11/README.md); CI có bước build-only với distro headers. Load/run/unload chỉ trong VM snapshot riêng, không chạy trên CI hay host.
 
-Markdown là chương lý thuyết chính. Đọc [nghiên cứu giáo trình](CURRICULUM_RESEARCH.md) để hiểu cách phân bổ theo sách và tài liệu kỹ thuật. T01–06 gồm 17.500+ từ phân cách bằng khoảng trắng; mỗi nhóm kiến thức được giảng trước lab. Web ghép thêm module.json, video, sơ đồ, bài tập và công cụ ôn luyện. Xem [lộ trình](ROADMAP.md) và [ma trận thực hành](PRACTICE_MAP.md). [Linux Embedded Level 2 – Tech HD](https://www.youtube.com/playlist?list=PLj8OZpgBcVFubDGtEh46kL4BiGh6kXcN8) là nguồn video tùy chọn. Bài viết, mã và quiz là học liệu chính.
+Markdown là chương lý thuyết chính. Đọc [nghiên cứu giáo trình](CURRICULUM_RESEARCH.md) để hiểu cách phân bổ theo sách và tài liệu kỹ thuật. T01–T06 đã được mở rộng theo chuẩn T11 mà người học duyệt: hơn 40.000 từ phân cách bằng khoảng trắng, tổng 162 mục H2, 28 sơ đồ luồng nội tuyến, sáu chương trình C mới chạy được và sáu lab tương ứng. Nội dung đi từ mô hình trực quan tới cơ chế nội bộ và contract, code hoàn chỉnh, giải thích từng bước, ca biên, debug và kế hoạch sáu buổi. ID, checklist và mọi câu hỏi/thẻ/lab cũ được giữ nguyên; nội dung mới bổ sung ID mới. Vì chương dài hơn, vị trí cuộn theo pixel cũ có thể không trùng đoạn cũ. Web ghép thêm module.json, video, sơ đồ, bài tập và công cụ ôn luyện. Xem [lộ trình](ROADMAP.md) và [ma trận thực hành](PRACTICE_MAP.md). [Linux Embedded Level 2 – Tech HD](https://www.youtube.com/playlist?list=PLj8OZpgBcVFubDGtEh46kL4BiGh6kXcN8) là nguồn video tùy chọn. Bài viết, mã và quiz là học liệu chính.
 
 ## Phát triển và kiểm thử
 

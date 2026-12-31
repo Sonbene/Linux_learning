@@ -31,8 +31,8 @@ it('guards IDs, order, links, lab volume, section depth and playlist bounds', ()
   expect(new Set(keys).size).toBe(keys.length)
   for (const w of ready) {
     const m = modules[w.id]!
-    expect(m.markdown.split(/^## /m).length).toBeGreaterThanOrEqual(11)
-    expect(m.markdown.split(/\s+/).length).toBeGreaterThanOrEqual(1500)
+    expect(m.markdown.split(/^## /m).length).toBeGreaterThanOrEqual(21)
+    expect(m.markdown.split(/\s+/).length).toBeGreaterThanOrEqual(5000)
     expect(m.markdown).toMatch(/^### /m)
     expect(m.markdown).toContain('```c')
     expect(m.markdown).toContain('```bash')
@@ -82,4 +82,28 @@ it('keeps the complete T11 teaching sources identical to the downloadable lab', 
         .split('\n')
         .every((line) => /^.+\|.+$/.test(line)),
     ).toBe(true)
+})
+
+it('keeps six expanded chapters, diagrams and complete C sources aligned with their new lab', () => {
+  const files = ['names.c', 'owned_packet.c', 'thread_queue.c', 'pages.c', 'unwind.c', 'events.c']
+  for (const [index, file] of files.entries()) {
+    const id = 't0' + (index + 1)
+    const lesson = modules[id]!
+    const code = [...lesson.markdown.matchAll(/^\x60{3}(?:c|makefile)\n([\s\S]*?)^\x60{3}/gm)].map(
+      (match) => match[1].trim(),
+    )
+    expect(code).toContain(readFileSync('labs/' + id + '/' + file, 'utf8').trim())
+    const flows = [...lesson.markdown.matchAll(/^\x60{3}flow\n([\s\S]*?)^\x60{3}/gm)]
+    expect(flows.length).toBeGreaterThanOrEqual(3)
+    for (const flow of flows)
+      expect(
+        flow[1]
+          .trim()
+          .split('\n')
+          .every((line) => /^.+\|.+$/.test(line)),
+      ).toBe(true)
+    expect(lesson.labs.find((l) => l.id === id + '-l4')?.commands).toContain(file)
+    expect(lesson.quiz).toHaveLength(21)
+    expect(lesson.cards).toHaveLength(21)
+  }
 })

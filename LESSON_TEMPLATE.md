@@ -19,7 +19,7 @@ Giải thích contract, từng bước thực thi, điều kiện biên và gi�
 
 ## Nhóm kiến thức thứ hai
 
-Lặp lại cấu trúc cho mọi nhóm trong knowledge của tuần. Tổng cộng ít nhất 10 H2.
+Lặp lại cấu trúc cho mọi nhóm trong knowledge của tuần. Tổng cộng ít nhất 20 H2, bám chiều sâu của T11; bổ sung walkthrough cho từng cơ chế, luồng và giới hạn.
 
 ## API, kiểu dữ liệu và cách đọc mã
 
@@ -31,7 +31,7 @@ Giải thích input, output, ownership, lỗi, source path/version.
 
 ## Ví dụ đã giải từng bước
 
-Code C/bash, dự đoán, state sau từng bước và output dự kiến.
+Code C/bash, dự đoán, state sau từng bước và output dự kiến. Mã đầy đủ phải khớp file lab có thể build/run; thêm test success và failure. Dùng fence flow để vẽ trình tự nội bộ.
 
 ## Ngộ nhận và lỗi thường gặp
 

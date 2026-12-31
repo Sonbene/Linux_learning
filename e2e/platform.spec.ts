@@ -432,3 +432,24 @@ test('out-of-order character device sample, inline flow and prerequisite links',
   await expect(page.locator('#t07').getByText('Coming Soon', { exact: true })).toBeVisible()
   await expect(page.locator('#t11').getByText('Bài mẫu chuyên sâu · mở trước')).toBeVisible()
 })
+
+test('six textbook chapters expose their new C labs and interactive flows', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const m of published.filter((m) => /^t0[1-6]$/.test(m.id))) {
+    await page.goto('/#/bai/' + m.id)
+    await expect(page.locator('article section > h2')).toHaveCount(
+      readFileSync('src/content/lessons/' + m.id + '/lesson.md', 'utf8').match(/^## /gm)!.length,
+    )
+    const flow = page.locator('.flowMap details').first()
+    await flow.locator('summary').click()
+    await expect(flow).not.toHaveAttribute('open', '')
+    await flow.locator('summary').click()
+    await expect(flow).toHaveAttribute('open', '')
+    const lab = m.labs.find((l) => l.id === m.id + '-l4')!
+    await page.locator('article a[href="#/lab/' + lab.id + '"]').click()
+    await expect(page.locator('main h1')).toHaveText(lab.title)
+    await expect(page.getByText(lab.solution, { exact: true })).not.toBeAttached()
+    await page.getByRole('button', { name: 'Gợi ý 1/' }).click()
+    await expect(page.getByText('Gợi ý 1 · ' + lab.hints[0], { exact: true })).toBeVisible()
+  }
+})

@@ -39,3 +39,12 @@
 - [x] Đối chiếu VFS và API Linux 6.12, bổ sung các điều kiện/giới hạn của code, tránh timestamp chưa xác minh.
 - [x] Chạy lint, TypeScript, 11 test Vitest, production build, bộ lab C (policy model T11 PASS và client compile), kiểm tra ZIP và 4 viewport Chromium. Sửa lỗi thu gọn sơ đồ phát hiện trong E2E và chạy lại ca kiểm thử thành công.
 - [x] Ghi rõ module .ko chưa build/load tại host thiếu headers; CI có build-only, runtime phải kiểm chứng trong guest.
+
+## Chuẩn hóa T01–T06 theo bài mẫu Character Device Driver
+
+- [x] Mở rộng sáu chương theo chiều sâu giáo trình: hơn 40.000 từ (đếm cả code), 162 mục, 28 sơ đồ luồng; bổ sung cơ chế nội bộ, ví dụ hoàn chỉnh, cách đọc kết quả và giả thuyết debug.
+- [x] Thêm một lab C có mã nguồn chạy được, năm quiz, năm flashcard và ba câu phỏng vấn cho mỗi chương; giữ nguyên ID và dữ liệu học cũ.
+- [x] Đối chiếu tài liệu C, GCC, man-pages và kernel; ghi rõ giới hạn của mô hình, môi trường mô phỏng và Linux host.
+- [x] TypeScript, ESLint, 12 test Vitest, build và gói ZIP đều thành công; bộ C lab PASS (ASan/UBSan với detect_leaks=0, không có GDB/Valgrind, chưa chạy strace hay trên hardware thật).
+- [x] Chromium: 24 ca hồi quy đạt; ca mới sau khi sửa kỳ vọng cho nhãn Gợi ý 1 đạt riêng. Kiểm tra 360/390/768/1440, theme, offline, nhập lại backup v1, đọc bài, sơ đồ, lab, quiz và thẻ.
+- [x] Cập nhật chuẩn biên soạn, hướng dẫn agent và prompt để tiếp tục T07.

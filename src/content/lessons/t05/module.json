@@ -1,6 +1,6 @@
 {
   "id": "t05",
-  "summary": "Học một quy trình debug từ lỗi build đến runtime, GDB, memory tools, trace và kiểm chứng nguyên nhân gốc.",
+  "summary": "Debug từ contract và RCA đến symbol, DWARF, breakpoint, signal/core, ASan/UBSan, Memcheck, strace, remote target và error unwind có kiểm chứng.",
   "objectives": [
     "Phân loại lỗi, chọn công cụ debug và thiết kế thí nghiệm",
     "Giải thích source mapping, memory tools và giới hạn trace",
@@ -27,7 +27,10 @@
     "Khi nào frame 0 chỉ là nơi phát hiện lỗi?",
     "Bạn phân biệt optimized out và giá trị chưa khởi tạo thế nào?",
     "So sánh definitely lost với still reachable qua một buffer.",
-    "Khi target có watchdog, bạn sẽ chọn dấu vết nào trước khi dừng CPU?"
+    "Khi target có watchdog, bạn sẽ chọn dấu vết nào trước khi dừng CPU?",
+    "GDB software breakpoint hoạt động ở mức instruction thế nào?",
+    "ASan khác Memcheck và UBSan như thế nào?",
+    "Vì sao core dump của service cần bảo mật?"
   ],
   "check": [
     "Tôi giải thích được lỗi heartbeat bằng giá trị ở caller và callee.",
@@ -43,7 +46,9 @@
     ["LLVM · AddressSanitizer", "https://clang.llvm.org/docs/AddressSanitizer.html"],
     ["Linux 6.12 · fs/coredump.c", "https://github.com/torvalds/linux/blob/v6.12/fs/coredump.c"],
     ["GCC · Instrumentation options", "https://gcc.gnu.org/onlinedocs/gcc/Instrumentation-Options.html"],
-    ["GDB · User manual", "https://sourceware.org/gdb/current/onlinedocs/gdb.html/"]
+    ["GDB · User manual", "https://sourceware.org/gdb/current/onlinedocs/gdb.html/"],
+    ["Linux · core(5)", "https://man7.org/linux/man-pages/man5/core.5.html"],
+    ["Linux · strace(1)", "https://man7.org/linux/man-pages/man1/strace.1.html"]
   ],
   "challenge": {
     "id": "t05-l3",
@@ -138,6 +143,36 @@
         "Đọc code sau tiền xử lý với cc -E -DLEAK_LAB decoder.c."
       ],
       "solution": "Nhánh kiểm tra src[0] khác n−1 trả -1, thiếu free khi bật macro. Giải phóng scratch đúng một lần trước khi trả hoặc dời allocation sau validation nếu cho phép. Giữ test chức năng và test tài nguyên."
+    },
+    {
+      "id": "t05-l4",
+      "title": "Failure injection tại từng bước acquire",
+      "goal": "Kiểm resource header/stream/payload và rollback từng bước.",
+      "minutes": 75,
+      "env": "Linux VM/WSL2, tmpfile chỉ dùng file tạm.",
+      "tools": "GCC, GDB/Valgrind/strace nếu môi trường cho phép",
+      "steps": [
+        "Vẽ state trước/sau ba acquire và race-free single-thread assumption.",
+        "Compile unwind.c, dự đoán counters bốn ca và chạy.",
+        "Nếu có Memcheck/strace, kiểm leak và close/fcntl; lưu log của fixture.",
+        "Thêm fail sau write hoặc trước allocate và oracle counters; không tạo lỗi bằng máy hết RAM."
+      ],
+      "commands": "cc -std=c11 -Wall -Wextra -Werror -g unwind.c -o unwind\n./unwind",
+      "expected": "step=0 state=success allocations=2/2 streams=1/1\nstep=1 state=injected allocations=1/1 streams=0/0\nstep=2 state=injected allocations=1/1 streams=1/1\nstep=3 state=injected allocations=2/2 streams=1/1",
+      "why": "Release resource đã acquire theo thứ tự ngược. fcntl F_GETFD kiểm fd đóng ở fixture single-thread không reuse.",
+      "pitfall": "Return sớm bỏ cleanup, double-close FILE* fd, đếm RSS như số leak, bỏ kiểm fclose.",
+      "debug": "Bảng live resources theo stage, distinguish injected vs real error, test return nonzero nếu vi phạm.",
+      "criteria": [
+        "Dự đoán và đối chiếu bốn ca output.",
+        "Nêu ownership FILE* và vì sao fd=-1/EBADF chỉ kiểm được trong điều kiện fixture.",
+        "Thêm case injection và ghi RCA nếu lỗi."
+      ],
+      "extra": "Build -O2 và debug symbols tương ứng; dùng tools nếu có, ghi giới hạn.",
+      "hints": [
+        "Khởi tạo handle empty trước acquire.",
+        "Unwind theo thứ tự ngược; free(NULL) hợp lệ, fclose(NULL) không."
+      ],
+      "solution": "fail1 chỉ header, fail2 header+stream, fail3 đủ3; success cũng free/close đầy đủ. Kiểm return fclose và fcntl EBADF; counters cân bằng không phải proof mọi malloc của process."
     }
   ],
   "quiz": [
@@ -326,6 +361,55 @@
       "options": ["Chỉ xem wave GPIO", "Disassemble mọi hàm trước", "strace trên môi trường cho phép"],
       "correct": [2],
       "explanation": "strace cho thấy syscall, argument và return/errno; không phải source-level debugger."
+    },
+    {
+      "id": "t05-q-deep-1",
+      "type": "Tình huống",
+      "topic": "GDB",
+      "prompt": "Biến optimized out ở GDB chứng minh gì?",
+      "options": ["Kernel đã free", "Debugger không có location/value hợp lệ tại PC", "Biến chắc NULL"],
+      "correct": [1],
+      "explanation": "Optimization/inlining/DWARF quyết visibility, không suy giá trị. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
+    },
+    {
+      "id": "t05-q-deep-2",
+      "type": "Dự đoán",
+      "topic": "Debug",
+      "prompt": "Breakpoint source line có thể ảnh hưởng timing vì sao?",
+      "options": [
+        "Chỉ debugger GUI chậm",
+        "Instruction luôn không đổi",
+        "Inferior dừng và scheduling/watchdog thay đổi"
+      ],
+      "correct": [2],
+      "explanation": "Debugger stop/resume thay behavior timing. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
+    },
+    {
+      "id": "t05-q-deep-3",
+      "type": "Tình huống",
+      "topic": "Memory",
+      "prompt": "RSS không giảm ngay sau free có đồng nghĩa leak?",
+      "options": ["Không, allocator có thể giữ arena/cache", "Luôn leak", "Kernel free thất bại"],
+      "correct": [0],
+      "explanation": "Đo lifecycle/heap evidence, RSS chỉ snapshot. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
+    },
+    {
+      "id": "t05-q-deep-4",
+      "type": "Dự đoán",
+      "topic": "Cleanup",
+      "prompt": "Acquire header OK, stream OK, payload fail; release gì?",
+      "options": ["Chỉ free header", "fclose stream, free header", "fclose NULL payload"],
+      "correct": [1],
+      "explanation": "Release đúng resource đã acquire, reverse order. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
+    },
+    {
+      "id": "t05-q-deep-5",
+      "type": "Tình huống",
+      "topic": "RCA",
+      "prompt": "BUG_LAB heartbeat -1, LEAK_LAB output đúng nhưng leak. Nên kiểm?",
+      "options": ["Chỉ exit code", "Thêm sleep", "Hai ca độc lập: logic oracle và memory tool"],
+      "correct": [2],
+      "explanation": "Failure classes khác; test có oracle và leak detection. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
     }
   ],
   "cards": [
@@ -424,6 +508,36 @@
       "topic": "Tracing",
       "front": "Debugger làm sai số timing vì sao?",
       "back": "Dừng task, instrumentation và giao tiếp thay lịch, có thể tràn FIFO hoặc watchdog."
+    },
+    {
+      "id": "t05-c-deep-1",
+      "topic": "GDB",
+      "front": "Biến optimized out ở GDB chứng minh gì?",
+      "back": "Debugger không có location/value hợp lệ tại PC. Optimization/inlining/DWARF quyết visibility, không suy giá trị."
+    },
+    {
+      "id": "t05-c-deep-2",
+      "topic": "Debug",
+      "front": "Breakpoint source line có thể ảnh hưởng timing vì sao?",
+      "back": "Inferior dừng và scheduling/watchdog thay đổi. Debugger stop/resume thay behavior timing."
+    },
+    {
+      "id": "t05-c-deep-3",
+      "topic": "Memory",
+      "front": "RSS không giảm ngay sau free có đồng nghĩa leak?",
+      "back": "Không, allocator có thể giữ arena/cache. Đo lifecycle/heap evidence, RSS chỉ snapshot."
+    },
+    {
+      "id": "t05-c-deep-4",
+      "topic": "Cleanup",
+      "front": "Acquire header OK, stream OK, payload fail; release gì?",
+      "back": "fclose stream, free header. Release đúng resource đã acquire, reverse order."
+    },
+    {
+      "id": "t05-c-deep-5",
+      "topic": "RCA",
+      "front": "BUG_LAB heartbeat -1, LEAK_LAB output đúng nhưng leak. Nên kiểm?",
+      "back": "Hai ca độc lập: logic oracle và memory tool. Failure classes khác; test có oracle và leak detection."
     }
   ]
 }

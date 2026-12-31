@@ -1,6 +1,6 @@
 {
   "id": "t02",
-  "summary": "Nắm cách C biểu diễn dữ liệu và quản lý bộ nhớ: bit, pointer, lifetime, ownership, struct, endian và parser an toàn.",
+  "summary": "C hệ thống từ abstract machine, bit và integer promotion đến pointer, ABI, alignment, binary parser, ownership và rollback khi cấp phát lỗi.",
   "objectives": [
     "Đọc kiểu và layout C, tính byte và bit đúng trên host/target",
     "Phân tích vòng đời, ownership, alias và thiết kế API an toàn",
@@ -19,7 +19,10 @@
     "Khi nào trả view vào mảng của caller là hợp lệ?",
     "Cách tránh tràn khi kiểm tra offset và length?",
     "Vì sao kết quả host và ARM có thể khác khi ép kiểu con trỏ?",
-    "Bạn chuyển ownership qua callback bất đồng bộ như thế nào?"
+    "Bạn chuyển ownership qua callback bất đồng bộ như thế nào?",
+    "Vì sao pointer còn mapped không chứng minh object đang sống?",
+    "Khi nào inline buffer tốt hơn heap?",
+    "Tại sao integer promotion ảnh hưởng mask và parser?"
   ],
   "check": [
     "Chỉ đọc header khi đủ byte",
@@ -37,7 +40,8 @@
     ["Clang · AddressSanitizer", "https://clang.llvm.org/docs/AddressSanitizer.html"],
     ["GCC · Instrumentation options", "https://gcc.gnu.org/onlinedocs/gcc/Instrumentation-Options.html"],
     ["Linux 6.12 · overflow.h", "https://github.com/torvalds/linux/blob/v6.12/include/linux/overflow.h"],
-    ["malloc(3)", "https://man7.org/linux/man-pages/man3/malloc.3.html"]
+    ["malloc(3)", "https://man7.org/linux/man-pages/man3/malloc.3.html"],
+    ["Linux · memmove(3)", "https://man7.org/linux/man-pages/man3/memmove.3.html"]
   ],
   "challenge": {
     "id": "t02-l3",
@@ -108,6 +112,36 @@
         "Đặt mốc thời gian tạo view và tạo snapshot lên giấy."
       ],
       "solution": "Giữ một bản sao trước khi tái sử dụng rx hoặc hoãn tái sử dụng tới khi consumer trả quyền. Mười sáu payload cần 4096 byte."
+    },
+    {
+      "id": "t02-l4",
+      "title": "Decoder sở hữu buffer và rollback",
+      "goal": "Phân biệt borrow/copy và kiểm tra unchanged state khi cấp phát thất bại.",
+      "minutes": 75,
+      "env": "Linux VM/WSL2, thư mục labs/t02.",
+      "tools": "GCC, ASan/UBSan nếu có",
+      "steps": [
+        "Đọc contract replace và lập bảng p.data/p.len trước sau mỗi case.",
+        "Build/run owned_packet.c, đối chiếu bytes NUL giữa.",
+        "Chạy sanitizer riêng nếu toolchain hỗ trợ.",
+        "Thêm packet hợp lệ cap4 hoặc fault allocator; chứng minh old state không đổi khi lỗi."
+      ],
+      "commands": "cc -std=c11 -Wall -Wextra -Werror owned_packet.c -o owned_packet\n./owned_packet\ncc -std=c11 -g -O1 -fsanitize=address,undefined owned_packet.c -o owned_check\n./owned_check",
+      "expected": "owned=41 00 42; errors kept old value\nempty packet: OK",
+      "why": "Validate trước arithmetic, copy trước free, commit khi allocation và copy xong. Empty = NULL,0.",
+      "pitfall": "Free old trước allocate; bỏ qua malloc fail; strlen trên binary; dùng alias old sau replace success.",
+      "debug": "So data/len/pointer khi BAD_FRAME/NO_MEMORY; xem sanitizer bằng chứng từng ca, không kết luận mọi đường.",
+      "criteria": [
+        "Predict đúng frame A NUL B và output.",
+        "Chứng minh BAD_FRAME/NO_MEMORY giữ old state.",
+        "Bổ sung một test boundary hoặc allocator injection."
+      ],
+      "extra": "So với fixed capacity4 do caller cấp, đo sizeof và nói đánh đổi heap.",
+      "hints": [
+        "Không cần ép máy thiếu RAM: dùng reject function.",
+        "Order validate → allocate → copy → commit."
+      ],
+      "solution": "p giữ allocation cũ đến khi copy mới hoàn thành. reject trả NULL, NO_MEMORY giữ old. Empty frame giải phóng old và destroy hai lần an toàn qua cùng handle NULL."
     }
   ],
   "quiz": [
@@ -286,6 +320,55 @@
       ],
       "correct": [2],
       "explanation": "volatile không tạo atomic read-modify-write hoặc synchronization."
+    },
+    {
+      "id": "t02-q-deep-1",
+      "type": "Tình huống",
+      "topic": "Kiểu số",
+      "prompt": "uint8_t a=250,b=10 trên Linux int32; int s=a+b là gì?",
+      "options": ["UB", "260", "4"],
+      "correct": [1],
+      "explanation": "Integer promotion trước cộng, chỉ narrow về uint8_t mới ra4. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
+    },
+    {
+      "id": "t02-q-deep-2",
+      "type": "Dự đoán",
+      "topic": "Pointer",
+      "prompt": "int a[4]; int *p=a+4; hành vi hợp lệ?",
+      "options": ["Đọc *p nếu RAM map", "free(p)", "Tạo one-past và không dereference"],
+      "correct": [2],
+      "explanation": "One-past dùng so/đo đúng array, không dereference/free. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
+    },
+    {
+      "id": "t02-q-deep-3",
+      "type": "Tình huống",
+      "topic": "Ownership",
+      "prompt": "replace alloc fail với size dương nên giữ gì?",
+      "options": ["Allocation và len cũ", "Chỉ địa chỉ numeric, free data", "Set NULL và quên free"],
+      "correct": [0],
+      "explanation": "Failure giữ contract unchanged; prepare trước commit. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
+    },
+    {
+      "id": "t02-q-deep-4",
+      "type": "Dự đoán",
+      "topic": "Binary",
+      "prompt": "memmove(b,b+1,3) trên ABCD làm bytes gì?",
+      "options": ["Undefined behavior vì overlap", "BCDD", "BCD rồi NUL tự động"],
+      "correct": [1],
+      "explanation": "memmove hỗ trợ overlap; không tự thay logical len. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
+    },
+    {
+      "id": "t02-q-deep-5",
+      "type": "Tình huống",
+      "topic": "ABI",
+      "prompt": "cast byte buffer 5 bytes sang struct tag + uint32_t có vấn đề gì?",
+      "options": [
+        "Compiler tự bỏ padding",
+        "packed bảo đảm mọi protocol",
+        "Layout, alignment, effective type và endian có thể sai"
+      ],
+      "correct": [2],
+      "explanation": "Phải decode theo byte order và count; ABI layout không phải wire format. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
     }
   ],
   "cards": [
@@ -384,6 +467,36 @@
       "topic": "Synchronization",
       "front": "const uint8_t *p đảm bảo gì?",
       "back": "Không sửa byte qua p; alias khác có thể ghi, lifetime vẫn cần hợp đồng."
+    },
+    {
+      "id": "t02-c-deep-1",
+      "topic": "Kiểu số",
+      "front": "uint8_t a=250,b=10 trên Linux int32; int s=a+b là gì?",
+      "back": "260. Integer promotion trước cộng, chỉ narrow về uint8_t mới ra4."
+    },
+    {
+      "id": "t02-c-deep-2",
+      "topic": "Pointer",
+      "front": "int a[4]; int *p=a+4; hành vi hợp lệ?",
+      "back": "Tạo one-past và không dereference. One-past dùng so/đo đúng array, không dereference/free."
+    },
+    {
+      "id": "t02-c-deep-3",
+      "topic": "Ownership",
+      "front": "replace alloc fail với size dương nên giữ gì?",
+      "back": "Allocation và len cũ. Failure giữ contract unchanged; prepare trước commit."
+    },
+    {
+      "id": "t02-c-deep-4",
+      "topic": "Binary",
+      "front": "memmove(b,b+1,3) trên ABCD làm bytes gì?",
+      "back": "BCDD. memmove hỗ trợ overlap; không tự thay logical len."
+    },
+    {
+      "id": "t02-c-deep-5",
+      "topic": "ABI",
+      "front": "cast byte buffer 5 bytes sang struct tag + uint32_t có vấn đề gì?",
+      "back": "Layout, alignment, effective type và endian có thể sai. Phải decode theo byte order và count; ABI layout không phải wire format."
     }
   ]
 }

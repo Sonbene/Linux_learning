@@ -63,7 +63,7 @@ it('integrates quiz history, recent errors, activity and lab evidence', () => {
   d.labs[m.labs[0].id] = { fields: {}, checks: [0], done: true }
   d.activity[day()] = 30
   const summary = stats(restore(JSON.stringify(d)))
-  expect(summary.topics[0].mastery).toBe(80)
+  expect(summary.topics[0].mastery).toBe(Math.round(70 + 30 / (m.labs.length + 1)))
   expect(summary.streak).toBe(1)
   const q = m.quiz.find((x) => x.type === 'Chọn nhiều')!
   expect(mark(q, q.correct)).toBe(true)

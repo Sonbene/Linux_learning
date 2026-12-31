@@ -1,6 +1,6 @@
 {
   "id": "t01",
-  "summary": "Xây nền Linux: kiến trúc hệ thống, shell, filesystem, quyền, process và file I/O từ user space đến kernel.",
+  "summary": "Chương nền tảng từ chuỗi boot, shell và filesystem tới fd, inode, permission, file I/O và durability; tự kiểm chứng lifetime của file bằng chương trình C.",
   "objectives": [
     "Vẽ được kiến trúc Embedded Linux và chỉ ra ranh giới user/kernel",
     "Sử dụng shell, filesystem, quyền và process để tìm lỗi môi trường",
@@ -19,7 +19,10 @@
     "Hai tiến trình sau fork có thể thay đổi vị trí đọc của nhau thế nào?",
     "Vì sao fsync không giải quyết EOF?",
     "Khi nào pread có lợi hơn cặp lseek và read?",
-    "Bạn sẽ chứng minh log rỗng do định dạng bằng cách nào?"
+    "Bạn sẽ chứng minh log rỗng do định dạng bằng cách nào?",
+    "Vì sao symlink dangling vẫn có metadata?",
+    "Tại sao mount namespace làm cùng path chỉ đối tượng khác?",
+    "Shell chuẩn bị 2>&1 >out theo thứ tự nào?"
   ],
   "check": [
     "Vẽ được quan hệ fd, trạng thái mở và inode",
@@ -37,7 +40,9 @@
     ["Linux 6.12 · fs/read_write.c", "https://github.com/torvalds/linux/blob/v6.12/fs/read_write.c"],
     ["The Linux Command Line · sách mở của tác giả", "https://linuxcommand.org/tlcl.php"],
     ["path_resolution(7)", "https://man7.org/linux/man-pages/man7/path_resolution.7.html"],
-    ["fsync(2)", "https://man7.org/linux/man-pages/man2/fsync.2.html"]
+    ["fsync(2)", "https://man7.org/linux/man-pages/man2/fsync.2.html"],
+    ["Linux · umask(2)", "https://man7.org/linux/man-pages/man2/umask.2.html"],
+    ["Linux · unlink(2)", "https://man7.org/linux/man-pages/man2/unlink.2.html"]
   ],
   "challenge": {
     "id": "t01-l3",
@@ -112,6 +117,33 @@
       "extra": "Thay read đầu bằng pread tại offset 2.",
       "hints": ["Đếm số lần mở thực sự.", "Đặt b vào cùng ô trạng thái với a."],
       "solution": "Sau khi a đọc A, b bắt đầu ở byte số 1. c vẫn bắt đầu từ byte 0. pread không dịch offset của a."
+    },
+    {
+      "id": "t01-l4",
+      "title": "Tên file, inode và lifetime của fd",
+      "goal": "Chứng minh hard link và symlink khác nhau; fd sống sau unlink.",
+      "minutes": 75,
+      "env": "Linux VM hoặc WSL2 trên filesystem hỗ trợ hard link; không cần root.",
+      "tools": "GCC, GNU coreutils, stat, man-pages",
+      "steps": [
+        "Đọc names.c và dự đoán inode, link count, offset theo từng bước.",
+        "Compile rồi chạy; ghi exit status và hai dòng kết quả.",
+        "Đổi b=openat thành dup(a) trong bản sao, giải thích vì sao read ở EOF; hoàn nguyên.",
+        "Giữ một hard link hoặc thử fstatat không AT_SYMLINK_NOFOLLOW trên link dangling; ghi ca biên."
+      ],
+      "commands": "cc -std=c11 -Wall -Wextra -Werror names.c -o names\n./names",
+      "expected": "same inode=1 links=2 symlink=1\nlinks after unlink=0 data=OK",
+      "why": "Hard link tham chiếu cùng inode, symlink có inode chứa path; struct file giữ reference và offset độc lập với tên.",
+      "pitfall": "Nhầm unlink xóa mọi fd hoặc cho rằng chmod/mv dịch offset; hard link cần FS hỗ trợ.",
+      "debug": "So st_dev/st_ino/nlink, trạng thái fd và return value; xác nhận thư mục tạm riêng.",
+      "criteria": [
+        "Dự đoán và đối chiếu hai dòng output.",
+        "Giải thích vì sao inode link count=0 vẫn đọc OK; nêu giới hạn trên filesystem khác.",
+        "Thực hiện một biến thể có oracle và dọn thư mục lab."
+      ],
+      "extra": "Viết bảng chỉ thay open thành dup; không in hay truy cập file riêng.",
+      "hints": ["Tách path, inode và description.", "Xem fstat và lseek ở b trước unlink."],
+      "solution": "b=openat tạo OFD offset0. b=dup(a) chia offset2 nên read positive count trả0. Hai hard link cho nlink2; sau unlink cả hai nlink0, refs giữ data. Symlink có tên đích original nên dangling sau rename."
     }
   ],
   "quiz": [
@@ -282,6 +314,59 @@
       ],
       "correct": [2],
       "explanation": "Syscall đổi ngữ cảnh đặc quyền; scheduler có thể chạy task khác nếu cần nhưng không bắt buộc fork."
+    },
+    {
+      "id": "t01-q-deep-1",
+      "type": "Tình huống",
+      "topic": "Path & inode",
+      "prompt": "Sau unlink hai hard link, vì sao fstat(fd) còn hợp lệ?",
+      "options": [
+        "Symlink tự đổi tên đích.",
+        "FD đang giữ reference tới object, nlink không phải open-reference count.",
+        "Kernel tự sao chép toàn bộ file vào process."
+      ],
+      "correct": [1],
+      "explanation": "Unlink chỉ thay namespace/link count, fd giữ description và object; không cần bản sao dữ liệu. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
+    },
+    {
+      "id": "t01-q-deep-2",
+      "type": "Dự đoán",
+      "topic": "Permission",
+      "prompt": "Mode tạo file 0666, umask 0027, không ACL; mode thực tế?",
+      "options": ["0666", "0027", "0640"],
+      "correct": [2],
+      "explanation": "0666 & ~0027 = 0640; umask xóa bit, không phải mode file. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
+    },
+    {
+      "id": "t01-q-deep-3",
+      "type": "Tình huống",
+      "topic": "Shell",
+      "prompt": "Pipeline producer exit7 | cat exit0; POSIX shell thường báo status nào?",
+      "options": ["0", "7", "errno=7"],
+      "correct": [0],
+      "explanation": "Mặc định status của stage cuối; Bash pipefail tùy chọn. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
+    },
+    {
+      "id": "t01-q-deep-4",
+      "type": "Dự đoán",
+      "topic": "I/O",
+      "prompt": "fd b=dup(a), a vừa ghi 2 byte, đọc 2 qua b trên regular file dài2?",
+      "options": ["EBADF", "0 byte, offset chung2", "2 byte từ offset0"],
+      "correct": [1],
+      "explanation": "dup chia OFD và offset, không mở mới. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
+    },
+    {
+      "id": "t01-q-deep-5",
+      "type": "Tình huống",
+      "topic": "Durability",
+      "prompt": "fflush stdout vào regular file bảo đảm điều gì?",
+      "options": [
+        "Mọi byte đã durable khi mất điện",
+        "Reset f_pos",
+        "Đẩy buffer stdio xuống underlying stream theo contract, không bảo đảm flash"
+      ],
+      "correct": [2],
+      "explanation": "fflush khác fsync và storage controller. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
     }
   ],
   "cards": [
@@ -380,6 +465,36 @@
       "topic": "Process",
       "front": "Process khác program ở điểm nào?",
       "back": "Program là code/dữ liệu lưu trữ; process là instance chạy có address space và tài nguyên."
+    },
+    {
+      "id": "t01-c-deep-1",
+      "topic": "Path & inode",
+      "front": "Sau unlink hai hard link, vì sao fstat(fd) còn hợp lệ?",
+      "back": "FD đang giữ reference tới object, nlink không phải open-reference count.. Unlink chỉ thay namespace/link count, fd giữ description và object; không cần bản sao dữ liệu."
+    },
+    {
+      "id": "t01-c-deep-2",
+      "topic": "Permission",
+      "front": "Mode tạo file 0666, umask 0027, không ACL; mode thực tế?",
+      "back": "0640. 0666 & ~0027 = 0640; umask xóa bit, không phải mode file."
+    },
+    {
+      "id": "t01-c-deep-3",
+      "topic": "Shell",
+      "front": "Pipeline producer exit7 | cat exit0; POSIX shell thường báo status nào?",
+      "back": "0. Mặc định status của stage cuối; Bash pipefail tùy chọn."
+    },
+    {
+      "id": "t01-c-deep-4",
+      "topic": "I/O",
+      "front": "fd b=dup(a), a vừa ghi 2 byte, đọc 2 qua b trên regular file dài2?",
+      "back": "0 byte, offset chung2. dup chia OFD và offset, không mở mới."
+    },
+    {
+      "id": "t01-c-deep-5",
+      "topic": "Durability",
+      "front": "fflush stdout vào regular file bảo đảm điều gì?",
+      "back": "Đẩy buffer stdio xuống underlying stream theo contract, không bảo đảm flash. fflush khác fsync và storage controller."
     }
   ]
 }

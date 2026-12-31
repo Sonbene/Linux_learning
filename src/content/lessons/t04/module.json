@@ -1,6 +1,6 @@
 {
   "id": "t04",
-  "summary": "Hiểu CPU, ISA, MMU, bộ nhớ, bus, MMIO, DMA và tín hiệu GPIO trước khi viết driver.",
+  "summary": "Kiến trúc CPU và ABI, memory hierarchy, page table/TLB/fault, ELF mapping, register MMIO, DMA ownership và tín hiệu GPIO trên board.",
   "objectives": [
     "Lần thao tác từ instruction CPU tới memory hoặc thiết bị",
     "Giải thích VA/PA, TLB, page fault và DMA mapping",
@@ -27,7 +27,10 @@
     "So sánh section, PT_LOAD và VMA qua biến tĩnh.",
     "Khi nào đọc thanh ghi có thể thay đổi trạng thái thiết bị?",
     "Vì sao địa chỉ từ malloc không dùng trực tiếp để lập trình DMA?",
-    "Nếu bit logic đúng mà LED tối, bạn cần tài liệu và phép đo nào?"
+    "Nếu bit logic đúng mà LED tối, bạn cần tài liệu và phép đo nào?",
+    "TLB miss khác page fault và cache miss như thế nào?",
+    "Coherent DMA có đảm bảo ordering descriptor không?",
+    "Vì sao GPIO active-low là logical polarity chứ không đổi layout register?"
   ],
   "check": [
     "Tôi vẽ được ba miền địa chỉ.",
@@ -46,7 +49,13 @@
       "Kingbright WP7113ID · DSAF0012, trang 2",
       "https://www.kingbrightusa.com/images/catalog/SPEC/WP7113ID.pdf"
     ],
-    ["Linux · Page tables", "https://docs.kernel.org/mm/page_tables.html"]
+    ["Linux · Page tables", "https://docs.kernel.org/mm/page_tables.html"],
+    [
+      "Linux 6.12 · GPIO consumer interfaces",
+      "https://docs.kernel.org/6.12/driver-api/gpio/consumer.html"
+    ],
+    ["Linux · mprotect(2)", "https://man7.org/linux/man-pages/man2/mprotect.2.html"],
+    ["Linux · mmap(2)", "https://man7.org/linux/man-pages/man2/mmap.2.html"]
   ],
   "challenge": {
     "id": "t04-l3",
@@ -141,6 +150,36 @@
         "Kiểm tra (trước XOR sau) AND phần bù mask."
       ],
       "solution": "Mask riêng là 1, 0x8000 và 0x80000000. CLEAR 15 giữ hai đầu. Xóa bit 0 hai lần còn 0x80000000 cả hai lần."
+    },
+    {
+      "id": "t04-l4",
+      "title": "Page permission và private mapping",
+      "goal": "Kiểm chứng fork private mapping và mprotect bằng child cô lập.",
+      "minutes": 80,
+      "env": "Linux VM lab dùng snapshot; không chạy trên board production; child cố ý SIGSEGV.",
+      "tools": "GCC, procfs, mmap/mprotect/fork/waitpid",
+      "steps": [
+        "Đọc pages.c, dự đoán parent sau child write và signal sau read-only.",
+        "Build/run ở guest; kiểm return và hai dòng evidence.",
+        "Liên hệ pages.c với /proc/self/maps trong maps.c, chỉ VA/permission không PA.",
+        "Trong bản sao dùng MAP_SHARED, sửa oracle cho parent99 và nhận diện khác lifetime."
+      ],
+      "commands": "cc -std=c11 -Wall -Wextra -Werror pages.c -o pages\n./pages",
+      "expected": "private mapping: parent=42 child changed its own byte\nread-only mapping: child SIGSEGV, parent unchanged",
+      "why": "MAP_PRIVATE tách write sau fork theo semantics; kernel có thể dùng COW. mprotect đổi page permissions của child; parent wait xác minh.",
+      "pitfall": "Nhầm SIGSEGV luôn do pointer dangling hoặc VA là PA; chạy fault probe trên production; bật core toàn hệ thống.",
+      "debug": "Kiểm WIFEXITED/WIFSIGNALED trước status, guest support, sysconf/mmap/mprotect. Không đổi security để ép pass.",
+      "criteria": [
+        "Đo đúng hai kết quả child/parent trong VM.",
+        "Giải thích VMA và page table, COW semantic khác đo physical page.",
+        "Nêu vì sao mprotect không bảo vệ từng array element."
+      ],
+      "extra": "Vẽ translation VA 0x00403abc cho page4KiB và frame base giả định; không dùng PA thật.",
+      "hints": [
+        "fork chia semantics private, cùng VA chưa chắc cùng data.",
+        "mprotect chỉ child ở đây; parent đọc byte cũ."
+      ],
+      "solution": "Child1 ghi99 nhưng parent42; child2 đặt mapping riêng read-only, store fault SIGSEGV; wait xác minh. MAP_PRIVATE semantic, không chứng minh số page fault COW cụ thể."
     }
   ],
   "quiz": [
@@ -321,6 +360,55 @@
       ],
       "correct": [2],
       "explanation": "Active-low là quy ước logic/polarity. Cần xác minh API, pinmux, mạch và mức điện."
+    },
+    {
+      "id": "t04-q-deep-1",
+      "type": "Tình huống",
+      "topic": "MMU",
+      "prompt": "VA 0x00403abc, page 4096; offset là?",
+      "options": ["0x00403abc", "0xabc", "0x403"],
+      "correct": [1],
+      "explanation": "12 bit thấp là page offset với page 2^12. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
+    },
+    {
+      "id": "t04-q-deep-2",
+      "type": "Dự đoán",
+      "topic": "Memory",
+      "prompt": "MAP_PRIVATE fork, child write và parent read sau wait?",
+      "options": ["Parent luôn thấy byte mới", "Cùng VA bắt buộc cùng PA", "Parent giữ byte cũ"],
+      "correct": [2],
+      "explanation": "Private mapping không chia thay đổi write; COW là implementation thường. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
+    },
+    {
+      "id": "t04-q-deep-3",
+      "type": "Tình huống",
+      "topic": "ELF",
+      "prompt": "PT_LOAD khác section như thế nào?",
+      "options": [
+        "Segment dùng runtime loader, có thể chứa nhiều sections",
+        "Mỗi section một physical page",
+        "Symbol = bus address"
+      ],
+      "correct": [0],
+      "explanation": "Program header mô tả file/mem range và permissions. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
+    },
+    {
+      "id": "t04-q-deep-4",
+      "type": "Dự đoán",
+      "topic": "MMIO",
+      "prompt": "Status W1C=1011, clear chỉ bit1 nên write?",
+      "options": ["1101", "0010", "1011"],
+      "correct": [1],
+      "explanation": "W1C ghi1 để clear đúng bit; RMW đọc rồi OR có thể clear ngoài ý muốn. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
+    },
+    {
+      "id": "t04-q-deep-5",
+      "type": "Tình huống",
+      "topic": "DMA",
+      "prompt": "dma_addr_t trả về map có phải CPU virtual address?",
+      "options": ["Luôn cùng pointer", "Luôn cùng physical", "Không, có thể bus address hoặc IOVA"],
+      "correct": [2],
+      "explanation": "DMA API và IOMMU quyết địa chỉ device; ownership/sync riêng. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
     }
   ],
   "cards": [
@@ -419,6 +507,36 @@
       "topic": "GPIO",
       "front": "Open drain biểu diễn mức cao thế nào?",
       "back": "Driver nhả line thay vì chủ động lái cao; pull-up phù hợp tạo mức cao."
+    },
+    {
+      "id": "t04-c-deep-1",
+      "topic": "MMU",
+      "front": "VA 0x00403abc, page 4096; offset là?",
+      "back": "0xabc. 12 bit thấp là page offset với page 2^12."
+    },
+    {
+      "id": "t04-c-deep-2",
+      "topic": "Memory",
+      "front": "MAP_PRIVATE fork, child write và parent read sau wait?",
+      "back": "Parent giữ byte cũ. Private mapping không chia thay đổi write; COW là implementation thường."
+    },
+    {
+      "id": "t04-c-deep-3",
+      "topic": "ELF",
+      "front": "PT_LOAD khác section như thế nào?",
+      "back": "Segment dùng runtime loader, có thể chứa nhiều sections. Program header mô tả file/mem range và permissions."
+    },
+    {
+      "id": "t04-c-deep-4",
+      "topic": "MMIO",
+      "front": "Status W1C=1011, clear chỉ bit1 nên write?",
+      "back": "0010. W1C ghi1 để clear đúng bit; RMW đọc rồi OR có thể clear ngoài ý muốn."
+    },
+    {
+      "id": "t04-c-deep-5",
+      "topic": "DMA",
+      "front": "dma_addr_t trả về map có phải CPU virtual address?",
+      "back": "Không, có thể bus address hoặc IOVA. DMA API và IOMMU quyết địa chỉ device; ownership/sync riêng."
     }
   ]
 }

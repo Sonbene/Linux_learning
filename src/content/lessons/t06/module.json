@@ -1,6 +1,6 @@
 {
   "id": "t06",
-  "summary": "Hiểu Linux system programming: syscall, process, VFS, descriptor, I/O, signal, IPC và cơ chế chờ.",
+  "summary": "Lần theo syscall ABI, process/fork/exec, VFS và file_operations; quản lý fd/OFD, short I/O, page cache, IPC, poll và state machine cho stream.",
   "objectives": [
     "Giải thích giao diện system call, VFS, process/thread và IPC",
     "Phân biệt buffering, durability, blocking và các cơ chế readiness",
@@ -30,7 +30,10 @@
     "Sau unlink, vì sao đọc qua fd cũ vẫn được?",
     "So pread với cặp lseek và read khi có hai luồng.",
     "Trên pipe rỗng, số writer ảnh hưởng read nonblocking ra sao?",
-    "Vì sao một dòng read trong strace không xác nhận một lần đọc từ phần cứng?"
+    "Vì sao một dòng read trong strace không xác nhận một lần đọc từ phần cứng?",
+    "Vì sao mode switch không nhất thiết context switch?",
+    "Khi nào edge-triggered epoll cần drain tới EAGAIN?",
+    "Giải thích O_CLOEXEC khác O_NONBLOCK ở tầng fd/OFD."
   ],
   "check": [
     "Tôi vẽ được ba fd, hai struct file và một inode.",
@@ -53,7 +56,11 @@
     ["Linux 6.12 · fs/file.c", "https://github.com/torvalds/linux/blob/v6.12/fs/file.c"],
     ["poll(2)", "https://man7.org/linux/man-pages/man2/poll.2.html"],
     ["fsync(2)", "https://man7.org/linux/man-pages/man2/fsync.2.html"],
-    ["signal(7)", "https://man7.org/linux/man-pages/man7/signal.7.html"]
+    ["signal(7)", "https://man7.org/linux/man-pages/man7/signal.7.html"],
+    ["Linux · syscall(2)", "https://man7.org/linux/man-pages/man2/syscall.2.html"],
+    ["Linux · fork(2)", "https://man7.org/linux/man-pages/man2/fork.2.html"],
+    ["Linux · execve(2)", "https://man7.org/linux/man-pages/man2/execve.2.html"],
+    ["Linux · epoll(7)", "https://man7.org/linux/man-pages/man7/epoll.7.html"]
   ],
   "challenge": {
     "id": "t06-l3",
@@ -148,6 +155,33 @@
         "Chỉ reset used sau khi consumer lấy xong frame hoặc đã quyết định bỏ lỗi."
       ],
       "solution": "1+3 và 2+2 ghép đủ ABCD. Có ba byte khi gặp EOF thì báo truncated. EOF với used bằng 0 là end. Hai ca thêm cho complete và truncated tương ứng."
+    },
+    {
+      "id": "t06-l4",
+      "title": "Readiness, duplicate writer và HUP kèm data",
+      "goal": "Chứng minh pipe chưa EOF khi writer còn reference và phải drain khi HUP+POLLIN.",
+      "minutes": 90,
+      "env": "Linux VM/WSL2; Linux pipe2 và poll thật, không dùng terminal mô phỏng.",
+      "tools": "GCC, man pages pipe/poll/dup, strace nếu được",
+      "steps": [
+        "Dự đoán bảng revents, bytes, writer refs ở từng stage của events.c.",
+        "Compile/run, lưu output/exit status.",
+        "Trong bản sao giữ extra mở, điều chỉnh oracle để thấy EAGAIN thay EOF.",
+        "Mô phỏng receiver bỏ HUP+POLLIN, viết regression kiểm đủ ABCD."
+      ],
+      "commands": "cc -std=c11 -Wall -Wextra -Werror events.c -o events\n./events",
+      "expected": "empty/open: readable=0 hup=0\none byte: readable=1 hup=0\nduplicate writer still open: readable=0 hup=0\ndata plus hangup: readable=1 hup=1\ndrained: readable=0 hup=1\nreceived ABCD, then EOF",
+      "why": "poll báo readiness/status của pipe. Duplicate fd giữ writer ref, HUP không xóa data còn lại. EOF sau drain và mọi writers đóng.",
+      "pitfall": "So revents==POLLIN, HUP đóng ngay, reset used khi EAGAIN, quên close dup sau fork/exec.",
+      "debug": "Log bitmask revents và read count/errno, writer lifecycle. Không thêm sleep để sửa race.",
+      "criteria": [
+        "Nhận đủ ABCD rồi EOF.",
+        "Giải thích EAGAIN khi duplicate còn và HUP+IN khi hết writer.",
+        "Tạo test fail nếu bỏ bytes trong HUP."
+      ],
+      "extra": "Thiết kế deadline monotonic và partial frame state cho P1, không chờ vô hạn.",
+      "hints": ["Một event có thể có nhiều bit.", "close(original) chưa đóng OFD nếu duplicate còn."],
+      "solution": "p[1] và extra giữ writer; close p[1] còn extra nên empty poll0/read EAGAIN. Sau BCD, close extra: POLLIN|POLLHUP; đọc BCD, HUP-only/read0. Cleanup all descriptors."
     }
   ],
   "quiz": [
@@ -319,6 +353,59 @@
       ],
       "correct": [2],
       "explanation": "HUP có thể tồn tại cùng dữ liệu đang chờ; readiness không hứa đủ frame."
+    },
+    {
+      "id": "t06-q-deep-1",
+      "type": "Tình huống",
+      "topic": "Exec",
+      "prompt": "O_CLOEXEC tại open tránh lỗi nào?",
+      "options": [
+        "Tự close khi fork",
+        "Race mở fd rồi set flag với fork/exec thread khác",
+        "Đổi file position về 0"
+      ],
+      "correct": [1],
+      "explanation": "Set atomically trong open; FD_CLOEXEC đóng khi exec thành công. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
+    },
+    {
+      "id": "t06-q-deep-2",
+      "type": "Dự đoán",
+      "topic": "VFS",
+      "prompt": "struct file và inode khác gì?",
+      "options": [
+        "Inode riêng mỗi dup",
+        "File descriptor là inode number",
+        "struct file trạng thái lần mở, inode object metadata"
+      ],
+      "correct": [2],
+      "explanation": "OFD có flags/position/ops; inode có thể shared. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
+    },
+    {
+      "id": "t06-q-deep-3",
+      "type": "Tình huống",
+      "topic": "Poll",
+      "prompt": "poll báo POLLIN | POLLHUP trên pipe, làm gì?",
+      "options": ["Đọc dữ liệu còn đến EOF, giữ state", "Close ngay và bỏ data", "Đợi HUP mất"],
+      "correct": [0],
+      "explanation": "HUP không xóa buffered bytes. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
+    },
+    {
+      "id": "t06-q-deep-4",
+      "type": "Dự đoán",
+      "topic": "IPC",
+      "prompt": "Pipe rỗng nonblocking, dup writer còn mở, read count>0?",
+      "options": ["-1 ESPIPE", "-1 EAGAIN", "0 EOF"],
+      "correct": [1],
+      "explanation": "Chưa hết writers, chỉ thiếu dữ liệu hiện tại. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
+    },
+    {
+      "id": "t06-q-deep-5",
+      "type": "Tình huống",
+      "topic": "Short I/O",
+      "prompt": "Read 4 request, nhận 2, EAGAIN tiếp; cách xử lý?",
+      "options": ["Reset buffer", "Treat 2 as full frame", "Giữ used=2, đợi readiness và đọc suffix"],
+      "correct": [2],
+      "explanation": "Byte stream không giữ boundaries, cần partial state. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
     }
   ],
   "cards": [
@@ -417,6 +504,36 @@
       "topic": "Readiness",
       "front": "Pipe thường và datagram socket khác nhau?",
       "back": "Pipe/stream mang dòng byte, không giữ frame ứng dụng; datagram có ranh giới message theo API."
+    },
+    {
+      "id": "t06-c-deep-1",
+      "topic": "Exec",
+      "front": "O_CLOEXEC tại open tránh lỗi nào?",
+      "back": "Race mở fd rồi set flag với fork/exec thread khác. Set atomically trong open; FD_CLOEXEC đóng khi exec thành công."
+    },
+    {
+      "id": "t06-c-deep-2",
+      "topic": "VFS",
+      "front": "struct file và inode khác gì?",
+      "back": "struct file trạng thái lần mở, inode object metadata. OFD có flags/position/ops; inode có thể shared."
+    },
+    {
+      "id": "t06-c-deep-3",
+      "topic": "Poll",
+      "front": "poll báo POLLIN | POLLHUP trên pipe, làm gì?",
+      "back": "Đọc dữ liệu còn đến EOF, giữ state. HUP không xóa buffered bytes."
+    },
+    {
+      "id": "t06-c-deep-4",
+      "topic": "IPC",
+      "front": "Pipe rỗng nonblocking, dup writer còn mở, read count>0?",
+      "back": "-1 EAGAIN. Chưa hết writers, chỉ thiếu dữ liệu hiện tại."
+    },
+    {
+      "id": "t06-c-deep-5",
+      "topic": "Short I/O",
+      "front": "Read 4 request, nhận 2, EAGAIN tiếp; cách xử lý?",
+      "back": "Giữ used=2, đợi readiness và đọc suffix. Byte stream không giữ boundaries, cần partial state."
     }
   ]
 }

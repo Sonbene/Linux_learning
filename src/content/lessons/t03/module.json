@@ -1,6 +1,6 @@
 {
   "id": "t03",
-  "summary": "Hiểu cấu trúc dữ liệu hữu hạn, ring buffer và producer/consumer; từ mã C đến ELF, Make và cross-build.",
+  "summary": "Tính capacity và backpressure, chứng minh ring invariants, producer/consumer dùng pthread, theo dõi từng artifact ELF và dependency/cross-toolchain.",
   "objectives": [
     "So sánh cấu trúc dữ liệu và chọn dung lượng/chính sách overload",
     "Giải thích quá trình build, symbol ELF và dependency",
@@ -20,7 +20,10 @@
     "Nếu chỉ dùng hai chỉ số thì dung lượng thực nên tính thế nào?",
     "Chọn drop-oldest hay reject-new cho telemetry dựa trên yếu tố nào?",
     "Cờ volatile thiếu bảo đảm nào khi ISR ghi queue?",
-    "Vì sao thay header mà linker vẫn chạy thành công?"
+    "Vì sao thay header mà linker vẫn chạy thành công?",
+    "Vì sao H=T chưa đủ phân biệt full/empty?",
+    "SPSC lock-free cần publish ordering nào?",
+    "Linker không phát hiện layout struct khác giữa hai TU vì sao?"
   ],
   "check": [
     "Vẽ được hai vòng wrap",
@@ -37,7 +40,9 @@
     ["GCC · Preprocessor options", "https://gcc.gnu.org/onlinedocs/gcc/Preprocessor-Options.html"],
     ["Linux · Circular buffers", "https://docs.kernel.org/core-api/circular-buffers.html"],
     ["Linux 6.12 · kfifo.h", "https://github.com/torvalds/linux/blob/v6.12/include/linux/kfifo.h"],
-    ["GCC · stages and overall options", "https://gcc.gnu.org/onlinedocs/gcc/Overall-Options.html"]
+    ["GCC · stages and overall options", "https://gcc.gnu.org/onlinedocs/gcc/Overall-Options.html"],
+    ["POSIX pthread_cond_wait(3p)", "https://man7.org/linux/man-pages/man3/pthread_cond_wait.3p.html"],
+    ["GNU Make · manual", "https://www.gnu.org/software/make/manual/make.html"]
   ],
   "challenge": {
     "id": "t03-l3",
@@ -105,6 +110,33 @@
       "extra": "Thử chỉ chạm queue.c và kiểm tra main.o được giữ lại.",
       "hints": ["Tìm chữ queue.h trong .d.", "Kiểm tra GNU Make đã nạp .d hay chưa."],
       "solution": "Đặt -MMD -MP trong CFLAGS và -include $(obj:.o=.d) sau target mặc định. Sau khi chạm header, hai object phụ thuộc nó phải được cập nhật."
+    },
+    {
+      "id": "t03-l4",
+      "title": "FIFO đa luồng, backpressure và drain",
+      "goal": "Chứng minh mutex, predicate và close/drain bằng 10000 record FIFO.",
+      "minutes": 90,
+      "env": "Linux VM/WSL2 có pthread.",
+      "tools": "GCC, GNU Make, pthread, timeout",
+      "steps": [
+        "Đọc queue.* và thread_queue.c, vẽ state full/empty/closed.",
+        "Build pthread, chạy 3 lần, kiểm FIFO và exit code.",
+        "Trong bản sao, đổi CAP=1 rồi CAP=6, build lại mọi TU; kiểm oracle và thread fixture.",
+        "Thử RECORDS=0, consumer phải thoát; ghi rõ lý do dùng while chờ condition."
+      ],
+      "commands": "cc -std=c11 -Wall -Wextra -Werror -pthread queue.c thread_queue.c -o thread_queue\ntimeout 10s ./thread_queue",
+      "expected": "FIFO: 10000 records, closed and drained",
+      "why": "Mutex bảo vệ count/head/tail/data/closed, cond_wait nhả và reacquire lock, recheck predicate; drain trước exit.",
+      "pitfall": "Dùng volatile hoặc if thay while, quên signal close, đọc count ngoài lock, copy layout object cũ.",
+      "debug": "Kiểm order và final count, thêm high-water mark dưới lock; timeout báo hang không tự xác định root.",
+      "criteria": [
+        "Nhận đủ FIFO 10000 sequence đúng.",
+        "Giải thích được predicate full/empty/closed và vì sao wakeup phải recheck.",
+        "Test CAP khác và RECORDS=0 trong bản sao."
+      ],
+      "extra": "Đo high water mark, không suy latency trên board từ test host.",
+      "hints": ["Producer còn đóng không nếu count=0?", "Consumer chỉ exit nếu count=0 AND closed."],
+      "solution": "Producer block while full, push/signal, cuối đặt closed+broadcast. Consumer wait while empty && !closed, pop/signal hoặc thoát closed+empty. Join rồi destroy. Dùng timeout chỉ để phát hiện hang."
     }
   ],
   "quiz": [
@@ -279,6 +311,59 @@
       ],
       "correct": [2],
       "explanation": "Permission không đổi ISA/ABI. Cần target hoặc môi trường tương thích."
+    },
+    {
+      "id": "t03-q-deep-1",
+      "type": "Tình huống",
+      "topic": "Ring",
+      "prompt": "CAP=4, H=T=2 và count=4: trạng thái?",
+      "options": ["Corruption chắc chắn", "Full", "Empty"],
+      "correct": [1],
+      "explanation": "count phân biệt full/empty; H=(T+count)%CAP. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
+    },
+    {
+      "id": "t03-q-deep-2",
+      "type": "Dự đoán",
+      "topic": "Concurrency",
+      "prompt": "Cond wait return, vì sao kiểm lại trong while?",
+      "options": [
+        "Mutex luôn bị mất sau return",
+        "Signal truyền record",
+        "Có thể spurious wakeup hoặc predicate đã đổi"
+      ],
+      "correct": [2],
+      "explanation": "Wait reacquire mutex, nhưng predicate có thể false. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
+    },
+    {
+      "id": "t03-q-deep-3",
+      "type": "Tình huống",
+      "topic": "Build",
+      "prompt": "main.o có U push, queue.o có T push. Stage giải quyết?",
+      "options": ["Linker", "Preprocessor", "Kernel scheduler"],
+      "correct": [0],
+      "explanation": "Linker resolve symbol và relocation. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
+    },
+    {
+      "id": "t03-q-deep-4",
+      "type": "Dự đoán",
+      "topic": "Make",
+      "prompt": "Thay CFLAGS nhưng mtime source không đổi. Make chắc chắn rebuild?",
+      "options": ["Chỉ cần touch binary", "Không; cần dependency/config strategy", "Có, luôn"],
+      "correct": [1],
+      "explanation": "Make mtime graph không tự track mọi flags. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
+    },
+    {
+      "id": "t03-q-deep-5",
+      "type": "Tình huống",
+      "topic": "Backpressure",
+      "prompt": "Producer 1000/s, consumer900/s lâu dài, tăng queue giải quyết gì?",
+      "options": [
+        "Giải quyết ổn định vô hạn",
+        "Tự tăng consumer rate",
+        "Chỉ trì hoãn full, cần policy/throughput"
+      ],
+      "correct": [2],
+      "explanation": "Backlog vẫn tăng xấp xỉ100/s nếu không drop/backpressure. Hai phương án còn lại không phù hợp với hợp đồng đã nêu."
     }
   ],
   "cards": [
@@ -377,6 +462,36 @@
       "topic": "Cross build",
       "front": "Sysroot dùng làm gì?",
       "back": "Cung cấp headers và libraries của target cho toolchain, tránh link nhầm host."
+    },
+    {
+      "id": "t03-c-deep-1",
+      "topic": "Ring",
+      "front": "CAP=4, H=T=2 và count=4: trạng thái?",
+      "back": "Full. count phân biệt full/empty; H=(T+count)%CAP."
+    },
+    {
+      "id": "t03-c-deep-2",
+      "topic": "Concurrency",
+      "front": "Cond wait return, vì sao kiểm lại trong while?",
+      "back": "Có thể spurious wakeup hoặc predicate đã đổi. Wait reacquire mutex, nhưng predicate có thể false."
+    },
+    {
+      "id": "t03-c-deep-3",
+      "topic": "Build",
+      "front": "main.o có U push, queue.o có T push. Stage giải quyết?",
+      "back": "Linker. Linker resolve symbol và relocation."
+    },
+    {
+      "id": "t03-c-deep-4",
+      "topic": "Make",
+      "front": "Thay CFLAGS nhưng mtime source không đổi. Make chắc chắn rebuild?",
+      "back": "Không; cần dependency/config strategy. Make mtime graph không tự track mọi flags."
+    },
+    {
+      "id": "t03-c-deep-5",
+      "topic": "Backpressure",
+      "front": "Producer 1000/s, consumer900/s lâu dài, tăng queue giải quyết gì?",
+      "back": "Chỉ trì hoãn full, cần policy/throughput. Backlog vẫn tăng xấp xỉ100/s nếu không drop/backpressure."
     }
   ]
 }
