@@ -556,5 +556,230 @@
     "example": "ET nonblocking drain đến EAGAIN theo policy.",
     "related": "EAGAIN, poll",
     "lesson": "t06"
+  },
+  {
+    "term": "Wire format",
+    "vi": "Định dạng byte truyền",
+    "definition": "Quy ước byte, length, encoding và kiểm tra giữa hai đầu giao thức.",
+    "plain": "Cách đóng gói bản ghi thành byte.",
+    "example": "P1 A5 00 00 00 00 là heartbeat seq0.",
+    "related": "Frame, Parser",
+    "lesson": "t07"
+  },
+  {
+    "term": "Finite state machine",
+    "vi": "Máy trạng thái hữu hạn",
+    "definition": "Đọc input và thay đổi state theo transition quy định.",
+    "plain": "Giữ bước đang đọc qua nhiều lần read.",
+    "example": "SYNC → LENGTH → SEQ_LO/HI → PAYLOAD → CHECK.",
+    "related": "Partial I/O, Parser",
+    "lesson": "t07"
+  },
+  {
+    "term": "Checksum",
+    "vi": "Tổng kiểm tra",
+    "definition": "Giá trị tính từ dữ liệu để phát hiện một số lỗi; không authentication.",
+    "plain": "Kiểm tổng có sai không.",
+    "example": "P1 sum modulo256 bằng 0, có collision bù tổng.",
+    "related": "Wire format, CRC",
+    "lesson": "t07"
+  },
+  {
+    "term": "Sequence number",
+    "vi": "Số thứ tự",
+    "definition": "ID tăng theo quy ước của phiên, dùng phát hiện gap/duplicate trong phạm vi.",
+    "plain": "Đánh số từng frame.",
+    "example": "P1 uint16_t từ 65535 về 0.",
+    "related": "Frame, Queue",
+    "lesson": "t07"
+  },
+  {
+    "term": "Termios",
+    "vi": "Cấu hình terminal",
+    "definition": "API kiểm soát line discipline, baud, flags và noncanonical read.",
+    "plain": "Đặt TTY nhận byte binary hay dòng.",
+    "example": "cfmakeraw, VMIN=1, VTIME=0.",
+    "related": "UART, PTY",
+    "lesson": "t07"
+  },
+  {
+    "term": "PTY",
+    "vi": "Pseudo-terminal",
+    "definition": "Cặp master/slave ảo để thử terminal behavior.",
+    "plain": "Terminal mô phỏng bằng kernel, không UART điện thật.",
+    "example": "openpty trong pty_demo.c.",
+    "related": "Termios, TTY",
+    "lesson": "t07"
+  },
+  {
+    "term": "Cross compiler",
+    "vi": "Trình biên dịch chéo",
+    "definition": "Executable chạy trên host sinh mã cho target khác.",
+    "plain": "Build ARM trên laptop x86.",
+    "example": "arm-linux-gnueabihf-gcc -dumpmachine.",
+    "related": "ABI, Sysroot",
+    "lesson": "t08"
+  },
+  {
+    "term": "Toolchain triplet",
+    "vi": "Định danh target toolchain",
+    "definition": "Chuỗi kiến trúc, OS và ABI/environment theo convention của toolchain.",
+    "plain": "Tên SDK nói target được cấu hình.",
+    "example": "arm-linux-gnueabihf.",
+    "related": "Cross compiler, ABI",
+    "lesson": "t08"
+  },
+  {
+    "term": "PT_INTERP",
+    "vi": "Đường dẫn ELF interpreter",
+    "definition": "Program header chứa path loader kernel mở khi exec dynamic.",
+    "plain": "Đường dẫn tới chương trình nạp library.",
+    "example": "readelf -lW collector.",
+    "related": "ELF, Dynamic loader",
+    "lesson": "t08"
+  },
+  {
+    "term": "DT_NEEDED",
+    "vi": "Dependency của ELF",
+    "definition": "Dynamic tag ghi library trực tiếp cần load.",
+    "plain": "Danh sách lib trực tiếp của binary.",
+    "example": "readelf -dW collector.",
+    "related": "Dynamic loader, ELF",
+    "lesson": "t08"
+  },
+  {
+    "term": "Dynamic loader",
+    "vi": "Trình nạp động",
+    "definition": "Chương trình user space map shared libraries và xử lý relocations khi exec.",
+    "plain": "Nạp thư viện đúng ABI trước main.",
+    "example": "ld-linux-armhf.so.3 trên một số hệ glibc ARM32.",
+    "related": "PT_INTERP, ABI",
+    "lesson": "t08"
+  },
+  {
+    "term": "QEMU user mode",
+    "vi": "Mô phỏng ứng dụng",
+    "definition": "Dịch target userspace instructions và thích nghi syscalls qua host kernel.",
+    "plain": "Chạy app khác ISA, không boot guest kernel.",
+    "example": "qemu-arm -L sysroot collector.",
+    "related": "QEMU system mode, ABI",
+    "lesson": "t08"
+  },
+  {
+    "term": "QEMU system mode",
+    "vi": "Mô phỏng hệ thống",
+    "definition": "Mô phỏng CPU, memory, machine devices để boot guest kernel.",
+    "plain": "Tạo máy ARM ảo có kernel riêng.",
+    "example": "qemu-system-arm -M vexpress-a9.",
+    "related": "QEMU user mode, DTB",
+    "lesson": "t09"
+  },
+  {
+    "term": "Kconfig",
+    "vi": "Hệ cấu hình kernel",
+    "definition": "Mô tả symbol và dependency để sinh .config.",
+    "plain": "Chọn feature y/m/n.",
+    "example": "CONFIG_MODULES=y.",
+    "related": "Kbuild, Module",
+    "lesson": "t09"
+  },
+  {
+    "term": "vmlinux",
+    "vi": "ELF kernel đã link",
+    "definition": "Kernel executable ELF dùng symbol và debug; khác image boot theo arch.",
+    "plain": "File kernel cho đọc symbols.",
+    "example": "readelf -h vmlinux.",
+    "related": "Kbuild, DTB",
+    "lesson": "t09"
+  },
+  {
+    "term": "Initramfs",
+    "vi": "Rootfs ban đầu trong RAM",
+    "definition": "Archive được unpack vào rootfs lúc boot, có thể chạy /init trước real root.",
+    "plain": "Môi trường sớm để load module và mount root.",
+    "example": "/init load storage driver rồi switch_root.",
+    "related": "PID 1, Root filesystem",
+    "lesson": "t09"
+  },
+  {
+    "term": "Module.symvers",
+    "vi": "Metadata symbol kernel",
+    "definition": "File danh sách exported symbols, CRC/version, export/namespace/provider tùy version.",
+    "plain": "Giúp MODPOST kiểm symbol khi build module.",
+    "example": "Full build cần nếu MODVERSIONS=y.",
+    "related": "Kbuild, Vermagic",
+    "lesson": "t09"
+  },
+  {
+    "term": "Vermagic",
+    "vi": "Dấu tương thích module",
+    "definition": "Metadata release/config/arch của .ko được loader kiểm; không chứng minh ABI identity đầy đủ.",
+    "plain": "So module build với kernel running.",
+    "example": "modinfo -F vermagic lifecycle.ko.",
+    "related": "KDIR, Module.symvers",
+    "lesson": "t09"
+  },
+  {
+    "term": "Kernel module lifecycle",
+    "vi": "Vòng đời mô-đun",
+    "definition": "Load, init, live và normal exit/unload; init fail tự dọn tài nguyên đã lấy.",
+    "plain": "Thêm/bỏ code kernel an toàn theo contract.",
+    "example": "lifecycle.c fail_step1 và 2.",
+    "related": "Kbuild, Resource ownership",
+    "lesson": "t10"
+  },
+  {
+    "term": "GFP_KERNEL",
+    "vi": "Cờ cấp phát sleepable",
+    "definition": "Allocation có thể sleep/reclaim ở context phù hợp.",
+    "plain": "Cấp RAM khi được quyền chờ.",
+    "example": "kzalloc(32,GFP_KERNEL) trong init.",
+    "related": "kmalloc, GFP_ATOMIC",
+    "lesson": "t10"
+  },
+  {
+    "term": "GFP_ATOMIC",
+    "vi": "Cờ cấp phát atomic",
+    "definition": "Non-sleeping allocation theo constraint atomic, vẫn có thể fail.",
+    "plain": "Cấp phát khi không được sleep.",
+    "example": "IRQ nếu thật cần, có failure policy.",
+    "related": "GFP_KERNEL, Context",
+    "lesson": "t10"
+  },
+  {
+    "term": "kmalloc",
+    "vi": "Cấp phát RAM kernel",
+    "definition": "API kernel allocator trả pointer hoặc NULL, kfree để release.",
+    "plain": "Malloc cho kernel với flags context.",
+    "example": "kmalloc(64,GFP_KERNEL).",
+    "related": "kzalloc, GFP_KERNEL",
+    "lesson": "t10"
+  },
+  {
+    "term": "kzalloc",
+    "vi": "Cấp phát kernel zero-init",
+    "definition": "kmalloc-family allocation được khởi tạo zero, release kfree.",
+    "plain": "Buffer RAM khởi tạo bằng 0.",
+    "example": "a=kzalloc(32,GFP_KERNEL).",
+    "related": "kmalloc, GFP_KERNEL",
+    "lesson": "t10"
+  },
+  {
+    "term": "Reverse-order unwind",
+    "vi": "Dọn lỗi ngược thứ tự",
+    "definition": "Release resources đã acquire theo dependency, đồng bộ callbacks trước free khi cần.",
+    "plain": "Lấy A rồi B thì dọn B trước A.",
+    "example": "err_b -> err_a trong lifecycle.c.",
+    "related": "Ownership, Module lifecycle",
+    "lesson": "t10"
+  },
+  {
+    "term": "Module reference",
+    "vi": "Tham chiếu mô-đun",
+    "definition": "Reference giữ code module alive trong khi consumer sử dụng theo API.",
+    "plain": "Chặn normal unload khi còn user.",
+    "example": "file_operations.owner ở T11.",
+    "related": "Lifetime, Refcount",
+    "lesson": "t10"
   }
 ]

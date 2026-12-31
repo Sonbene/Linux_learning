@@ -1,0 +1,640 @@
+{
+  "id": "t08",
+  "summary": "Cross-build và phát hành P1 có kiểm soát: ABI, ELF/loader, sysroot, QEMU, 10k oracle và manifest.",
+  "objectives": [
+    "Phân biệt ISA/ABI/triplet, build tools và target tools.",
+    "Đọc ELF class/machine/PT_INTERP/NEEDED/symbol versions.",
+    "Build/test 10k và target ELF nếu có SDK, phân biệt QEMU user/system.",
+    "Tạo manifest và debug loader/stale artifact, ghi release gates."
+  ],
+  "diagram": [
+    [
+      "Source",
+      "P1 logic giữ nguyên, abi.c đo layout."
+    ],
+    [
+      "Toolchain",
+      "Target compiler và sysroot phù hợp ABI."
+    ],
+    [
+      "ELF",
+      "File/readelf xác định artifact, interpreter, dependencies."
+    ],
+    [
+      "Loader",
+      "Kernel map segments, user loader resolve libs."
+    ],
+    [
+      "Test matrix",
+      "Host, cross inspection, QEMU user và guest/board khác nhau."
+    ],
+    [
+      "Release",
+      "Manifest, hash, source/flags, evidence và pending."
+    ]
+  ],
+  "interviews": [
+    "Build/host/target khi xây compiler khác gì?",
+    "ISA và ABI khác nhau thế nào? hard-float vs soft-float?",
+    "Sysroot gồm gì và khác rootfs thế nào?",
+    "PT_LOAD, PT_INTERP, DT_NEEDED vai trò ở đâu?",
+    "ENOENT dù ELF tồn tại do đâu, test an toàn thế nào?",
+    "QEMU user khác system mode ở kernel/driver?",
+    "Vì sao make đổi CC có thể stale?",
+    "Hash giống/khác nói được gì về release?"
+  ],
+  "check": [
+    "Giải thích triplet/ABI và không dùng host libs.",
+    "Đọc ELF fields, phân biệt loader failure và architecture.",
+    "Chạy host 10k oracle và manifest, ghi evidence.",
+    "Cross-build và QEMU nếu sẵn, nếu chưa ghi pending.",
+    "Viết release note reproducible và test matrix."
+  ],
+  "ai": "AI nói: chỉ cần chmod +x, copy libc host và dùng -static sẽ chạy trên mọi ARM; qemu-arm chạy là đã test kernel ARM. Review bằng readelf/PT_INTERP, ABI, sysroot và QEMU modes.",
+  "resources": [
+    [
+      "GCC · Directory Options",
+      "https://gcc.gnu.org/onlinedocs/gcc/Directory-Options.html"
+    ],
+    [
+      "GCC · Link Options",
+      "https://gcc.gnu.org/onlinedocs/gcc/Link-Options.html"
+    ],
+    [
+      "man-pages · execve(2)",
+      "https://man7.org/linux/man-pages/man2/execve.2.html"
+    ],
+    [
+      "man-pages · ld.so(8)",
+      "https://man7.org/linux/man-pages/man8/ld.so.8.html"
+    ],
+    [
+      "QEMU · User Mode",
+      "https://www.qemu.org/docs/master/user/main.html"
+    ],
+    [
+      "GNU binutils · readelf",
+      "https://sourceware.org/binutils/docs/binutils/readelf.html"
+    ],
+    [
+      "Linux 6.12 · ELF loader",
+      "https://cregit.linuxsources.org/code/6.12/fs/binfmt_elf.c.html"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t08-l1",
+      "title": "Host release candidate và 10.000 frame",
+      "goal": "Build P1, test oracle, inspect ELF và verify checksum.",
+      "minutes": 75,
+      "env": "Linux host riêng, GCC, binutils, make, Python 3; cross compiler/QEMU user tùy SDK thực tế.",
+      "tools": "GCC, make, file, readelf, sha256sum, Python",
+      "steps": [
+        "Từ labs/t08 build out-host, dự đoán ABI output.",
+        "Chạy make check; lưu 3 PASS 10.000 và error matrix.",
+        "Inspect ELF header, program headers, dynamic NEEDED.",
+        "Tạo manifest và kiểm hash; lưu commit/flags riêng."
+      ],
+      "commands": "cd labs/t08\nmake OUT=out-host check inspect\nCC=cc sh manifest.sh out-host\n(cd out-host && sha256sum -c SHA256SUMS)",
+      "expected": "Ba PASS 10000 frame với chunk 1,7,64; ca lỗi pass; ABI actual tùy host. Ba files manifest verify OK.",
+      "why": "Oracle so nội dung từng record; readelf đọc binary không chạy; checksum định danh bytes.",
+      "pitfall": "Không coi hash là chữ ký, không commit build-info chứa private paths, không hardcode pointer size.",
+      "debug": "Nếu stale binary, dùng output dir mới; nếu oracle fail, rà từng record; check compiler -dumpmachine.",
+      "criteria": [
+        "Lưu 10k output matrix và ABI host actual.",
+        "Nêu e_machine, interpreter/NEEDED và hash của artifact version."
+      ],
+      "extra": "Build OUT khác với -O0; so semantic oracle và hash.",
+      "hints": [
+        "make OUT=out-host check gọi runner T07 10000.",
+        "Header/Program headers và NEEDED có vai trò khác."
+      ],
+      "solution": "Build/test native, inspect actual elf; manifest hash collector, abi và build-info. Ghi release note với source/flags."
+    },
+    {
+      "id": "t08-l2",
+      "title": "Cross-build ARM32 hoặc ARM64 đúng SDK",
+      "goal": "Tạo target ELF khác host, kiểm architecture/interpreter và nếu có QEMU user chạy oracle.",
+      "minutes": 70,
+      "env": "Linux host riêng, GCC, binutils, make, Python 3; cross compiler/QEMU user tùy SDK thực tế.",
+      "tools": "Cross GCC SDK, file, readelf, qemu-arm/qemu-aarch64 tùy target",
+      "steps": [
+        "Chọn ARM32 VExpress tương lai hoặc target đã biết; ghi SDK version/triplet/sysroot.",
+        "Chọn OUT mới, cross-build; inspect e_machine/class/attributes/PT_INTERP/NEEDED.",
+        "Kiểm thư viện sysroot khớp loader; nếu có QEMU user chạy runner theo sysroot thực.",
+        "Ghi rõ nếu toolchain hoặc runtime chưa sẵn, không bịa ELF hay log."
+      ],
+      "commands": "cd labs/t08\narm-linux-gnueabihf-gcc -dumpmachine\narm-linux-gnueabihf-gcc -print-sysroot\nmake CC=arm-linux-gnueabihf-gcc OUT=out-arm all inspect\nCC=arm-linux-gnueabihf-gcc sh manifest.sh out-arm\n# Sau khi xác định SYSROOT khớp artifact và cài qemu-arm:\n# python3 ../t07/test_collector.py out-arm/collector 10000 qemu-arm -L \"$SYSROOT\"",
+      "expected": "Với ARM32 EABI SDK đúng, ELF32 ARM và loader/libs phù hợp SDK; runtime QEMU nếu có so oracle. Thiếu SDK là pending.",
+      "why": "Cross compiler chạy host, sinh target ABI; QEMU user dùng host kernel, không guest.",
+      "pitfall": "Không chạy make check native cho ARM, không thêm host /usr/include hoặc copy libc host.",
+      "debug": "Kiểm prefix, sysroot, readelf -A, -l, symbol versions; đổi OUT mới nếu CC đổi.",
+      "criteria": [
+        "Ghi triplet/toolchain + ELF evidence hoặc blocker cụ thể.",
+        "Phân biệt target-build, qemu-user runtime và guest/board chưa kiểm."
+      ],
+      "extra": "Thử -static trong OUT riêng nếu target SDK có archive; đo size nhưng không suy RAM.",
+      "hints": [
+        "CC là executable đầy đủ; CROSS_COMPILE là prefix cho Kbuild.",
+        "QEMU -L cần prefix thư viện target đúng PT_INTERP."
+      ],
+      "solution": "Build out-arm bằng SDK đúng, inspect elf32/arm + interpreter/NEEDED, chạy QEMU user nếu available. Không kết luận ARM hardware."
+    },
+    {
+      "id": "t08-l4",
+      "title": "Tái hiện ENOENT do interpreter thiếu",
+      "goal": "Tạo lỗi link metadata an toàn trên host, phân biệt missing file với missing loader.",
+      "minutes": 45,
+      "env": "Linux host riêng, GCC, binutils, make, Python 3; cross compiler/QEMU user tùy SDK thực tế.",
+      "tools": "GNU-compatible linker, readelf, Python 3",
+      "steps": [
+        "Trong labs/t08 tạo directory tạm và compile abi.c bình thường.",
+        "Compile variant chỉ thay dynamic linker thành path không tồn tại trong temp.",
+        "Inspect cả hai ELF; thử chạy normal và broken, ghi status.",
+        "Dùng Python bắt FileNotFoundError, không sửa thư viện host."
+      ],
+      "commands": "cd labs/t08\ntmp=$(mktemp -d)\ncc abi.c -o \"$tmp/normal\"\ncc abi.c -Wl,--dynamic-linker=\"$tmp/nonexistent-loader\" -o \"$tmp/broken\"\nreadelf -lW \"$tmp/normal\" | grep -i interpreter\nreadelf -lW \"$tmp/broken\" | grep -i interpreter\n\"$tmp/normal\"\n\"$tmp/broken\"\necho \"$?\"",
+      "expected": "Normal chạy; broken tồn tại nhưng exec fail do missing PT_INTERP trên ELF dynamic GNU/Linux. Shell wording/status tùy shell; kiểm interpreter thực.",
+      "why": "Kernel mở PT_INTERP trước vào main; ENOENT có thể là interpreter chứ không phải path app.",
+      "pitfall": "Không dùng static toolchain cho demo dynamic; không sửa symlink /lib hay chmod777.",
+      "debug": "Kiểm PT_INTERP có thật bằng readelf; nếu linker không hỗ trợ hoặc ELF static thì ghi điều kiện không đạt.",
+      "criteria": [
+        "Lưu hai PT_INTERP khác nhau và actual error.",
+        "Giải thích bằng execve path, không đổi code C."
+      ],
+      "extra": "Thử so bằng Python subprocess.run với FileNotFoundError.",
+      "hints": [
+        "File normal và broken có cùng source và machine.",
+        "Kiểm path interpreter trong filesystem đúng môi trường chạy."
+      ],
+      "solution": "Link variant dùng --dynamic-linker trỏ nonexistent path trong temp; PT_INTERP gây ENOENT. Rebuild normal để restore."
+    }
+  ],
+  "challenge": {
+    "id": "t08-l3",
+    "title": "Release review P1 và stale build",
+    "goal": "Đóng gói evidence có thể tái tạo, thử phát hiện stale output và quyết định tag cá nhân.",
+    "minutes": 75,
+    "env": "Linux host riêng, GCC, binutils, make, Python 3; cross compiler/QEMU user tùy SDK thực tế.",
+    "tools": "make, readelf, sha256sum, Git local, sổ tay",
+    "steps": [
+      "Tạo hai OUT host và target hoặc hai host flags khác nhau, ghi exact command.",
+      "Đổi CC/flags trên cùng OUT trong bản copy và quan sát make -n; giải thích stale output.",
+      "So bản release candidate với checklist, ghi matrix PASS/PENDING.",
+      "Viết README cho đồng nghiệp, đề xuất tag cá nhân chỉ khi các gates đúng."
+    ],
+    "commands": "cd labs/t08\nmake OUT=out-review-a all\nmake OUT=out-review-b CFLAGS=\"-O0 -g\" all\nsha256sum out-review-a/collector out-review-b/collector\nmake -n OUT=out-review-a CFLAGS=\"-O0 -g\" all\npython3 ../t07/test_collector.py out-review-b/collector 10000\ngit rev-parse HEAD",
+    "expected": "Artifact flags khác có thể hash khác nhưng oracle giống; make có thể báo up-to-date khi đổi flags mà không đổi deps. Tag/checklist ghi actual.",
+    "why": "Build identity và functionality là hai phép kiểm; dependency graph không theo mọi command variable tự động.",
+    "pitfall": "Không tự gắn tag repo chung hoặc commit binaries/log private; không nói target-run khi chưa chạy.",
+    "debug": "Inspect exact file after every build, dùng OUT mới hoặc clean đúng lab; compare logs và hashes.",
+    "criteria": [
+      "Ghi README release: commit, flags/SDK, artifact hashes, error matrix và giới hạn.",
+      "Giải thích stale dependency và fix; ghi target-run pending nếu thiếu."
+    ],
+    "extra": "So hai clean builds tương đương, phân tích debug path/timestamp nếu hash khác.",
+    "hints": [
+      "Make xét timestamps và dependencies, không tự hash CC/CFLAGS.",
+      "Dùng out-host/out-arm/out-static tách variants."
+    ],
+    "solution": "Khi OUT mới make compile theo config; compare file/readelf, oracle. Tag source + report không chứng minh runtime target."
+  },
+  "quiz": [
+    {
+      "id": "t08-q1",
+      "type": "Chọn một",
+      "topic": "ABI",
+      "prompt": "Hai ARM32 binary khác hard/soft float có luôn link tương thích?",
+      "options": [
+        "Có, cùng ISA",
+        "Không, khác calling convention/ABI",
+        "Chỉ khác tên file"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "VFP argument ABI và libs phải tương thích."
+    },
+    {
+      "id": "t08-q2",
+      "type": "Chọn nhiều",
+      "topic": "Sysroot",
+      "prompt": "Sysroot target chứa những gì?",
+      "options": [
+        "Headers target",
+        "Startup objects/libs target",
+        "Kernel running host",
+        "Linker metadata"
+      ],
+      "correct": [
+        0,
+        1,
+        3
+      ],
+      "explanation": "Sysroot compile/link, không host kernel."
+    },
+    {
+      "id": "t08-q3",
+      "type": "Đúng / Sai",
+      "topic": "Cross",
+      "prompt": "Compiler cross chạy trên host nhưng sinh machine code target.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Host executable và target output khác."
+    },
+    {
+      "id": "t08-q4",
+      "type": "Đọc code",
+      "topic": "Layout",
+      "prompt": "LP64 thông dụng sizeof(void*) và long?",
+      "options": [
+        "4,4",
+        "8,8",
+        "8,4"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Linux x86_64 LP64."
+    },
+    {
+      "id": "t08-q5",
+      "type": "Dự đoán",
+      "topic": "Endian",
+      "prompt": "uint32 0x01020304 little-endian representation?",
+      "options": [
+        "01 02 03 04",
+        "04 03 02 01",
+        "00 00 00 04"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Low byte tại address thấp."
+    },
+    {
+      "id": "t08-q6",
+      "type": "Debug",
+      "topic": "Loader",
+      "prompt": "ELF hiện hữu, đúng ARM nhưng not found, kiểm gì trước?",
+      "options": [
+        "chmod777",
+        "PT_INTERP tồn tại trong rootfs target",
+        "Tăng clock"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Kernel mở interpreter, ENOENT có thể từ file đó."
+    },
+    {
+      "id": "t08-q7",
+      "type": "Tự luận",
+      "topic": "Release",
+      "prompt": "Giải thích vì sao hash giống không chứng minh chương trình đúng/hợp ABI.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: byte identity, provenance/trust và runtime tests khác."
+    },
+    {
+      "id": "t08-q8",
+      "type": "Tình huống",
+      "topic": "QEMU",
+      "prompt": "qemu-arm -L chạy 10k test, kết luận nào?",
+      "options": [
+        "Hardware UART đã test",
+        "Target userspace ELF chạy emulator + host kernel",
+        "Kernel ARM đã boot"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "User mode dịch syscalls, không system guest."
+    },
+    {
+      "id": "t08-q9",
+      "type": "Chọn một",
+      "topic": "ELF",
+      "prompt": "PT_LOAD có nhiệm vụ gì?",
+      "options": [
+        "Map segments",
+        "Mô tả line GDB",
+        "Định nghĩa C headers"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Program headers cho loader mapping."
+    },
+    {
+      "id": "t08-q10",
+      "type": "Đúng / Sai",
+      "topic": "Link",
+      "prompt": "Static Linux binary vẫn phụ thuộc syscall ABI của kernel.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Static chỉ giảm dynamic deps."
+    },
+    {
+      "id": "t08-q11",
+      "type": "Dự đoán",
+      "topic": "Make",
+      "prompt": "Make đổi CC nhưng same OUT và source timestamp không đổi, có thể?",
+      "options": [
+        "Luôn rebuild",
+        "Up to date artifact cũ",
+        "Tự đổi e_machine"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Graph không tự theo biến command line."
+    },
+    {
+      "id": "t08-q12",
+      "type": "Chọn nhiều",
+      "topic": "ELF",
+      "prompt": "Để nhận diện target ELF kiểm gì?",
+      "options": [
+        "e_machine/class/data",
+        "PT_INTERP",
+        "Tên file collector đủ",
+        "ARM attributes khi thích hợp"
+      ],
+      "correct": [
+        0,
+        1,
+        3
+      ],
+      "explanation": "Filename không evidence."
+    },
+    {
+      "id": "t08-q13",
+      "type": "Đọc code",
+      "topic": "Sysroot",
+      "prompt": "-I/usr/include trên host x86 khi cross ARM có thể gây?",
+      "options": [
+        "Host header contamination",
+        "Tự chọn target sysroot",
+        "QEMU boot"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Search path có thể trộn ABI."
+    },
+    {
+      "id": "t08-q14",
+      "type": "Chọn một",
+      "topic": "Loader",
+      "prompt": "DT_NEEDED trực tiếp thể hiện?",
+      "options": [
+        "Shared dependencies ghi trong ELF",
+        "Mọi transitive/dlopen dependency chắc chắn",
+        "Thiết bị hardware"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Chỉ entries của artifact."
+    },
+    {
+      "id": "t08-q15",
+      "type": "Debug",
+      "topic": "Symbol",
+      "prompt": "GLIBC version not found dù libc.so.6 có tồn tại: xử lý?",
+      "options": [
+        "Symlink library ngẫu nhiên",
+        "Rebuild cùng SDK/rootfs tương thích",
+        "Chmod app"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Symbol version requirement khác filename."
+    },
+    {
+      "id": "t08-q16",
+      "type": "Tình huống",
+      "topic": "Build tools",
+      "prompt": "Generator bảng CRC phải chạy trong build host, dùng?",
+      "options": [
+        "HOSTCC",
+        "CC target luôn",
+        "modprobe"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Generator phải native hoặc executor phù hợp."
+    },
+    {
+      "id": "t08-q17",
+      "type": "Đúng / Sai",
+      "topic": "ABI",
+      "prompt": "ELF ET_DYN luôn chỉ là shared library không thể là executable.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "PIE executable thường ET_DYN."
+    },
+    {
+      "id": "t08-q18",
+      "type": "Đọc code",
+      "topic": "Flags",
+      "prompt": "CC=arm-linux-gnueabihf-gcc và OUT=out-arm có ích gì?",
+      "options": [
+        "Tách target artifact",
+        "Sửa clock",
+        "Boot QEMU"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Make dùng compiler và output variant."
+    },
+    {
+      "id": "t08-q19",
+      "type": "Chọn nhiều",
+      "topic": "Matrix",
+      "prompt": "Evidence release cần?",
+      "options": [
+        "Commit và flags/SDK",
+        "Hash artifact",
+        "Ghi PASS từ build không run",
+        "Actual test kết quả và pending"
+      ],
+      "correct": [
+        0,
+        1,
+        3
+      ],
+      "explanation": "Không thay runtime bằng build."
+    },
+    {
+      "id": "t08-q20",
+      "type": "Chọn một",
+      "topic": "Security",
+      "prompt": "SHA256SUMS do cùng nguồn không tin cậy cung cấp đủ chứng minh authenticity?",
+      "options": [
+        "Có",
+        "Không"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Kẻ thay cả artifact/hash vẫn verify."
+    },
+    {
+      "id": "t08-q21",
+      "type": "Tự luận",
+      "topic": "Debug",
+      "prompt": "Thiết kế thử nghiệm phân biệt ENOEXEC, missing interpreter, thiếu library và SIGILL.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: e_machine/arch, PT_INTERP, NEEDED/runtime loader, CPU instructions/trace; giữ actual errno."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t08-c1",
+      "topic": "ABI",
+      "front": "ISA khác ABI?",
+      "back": "ISA instruction registers; ABI hợp đồng binary calling convention/layout/syscalls."
+    },
+    {
+      "id": "t08-c2",
+      "topic": "ABI",
+      "front": "LP64 phổ biến?",
+      "back": "long và pointer 8, int 4 byte."
+    },
+    {
+      "id": "t08-c3",
+      "topic": "ABI",
+      "front": "ILP32 ARM32?",
+      "back": "int/long/pointer thường 4 byte."
+    },
+    {
+      "id": "t08-c4",
+      "topic": "Toolchain",
+      "front": "Triplet cho biết gì?",
+      "back": "Configured target identity, chưa đủ flags/CPU."
+    },
+    {
+      "id": "t08-c5",
+      "topic": "Toolchain",
+      "front": "Bare-metal arm-none-eabi khác Linux?",
+      "back": "Không Linux userspace ABI/libc target tương ứng."
+    },
+    {
+      "id": "t08-c6",
+      "topic": "Toolchain",
+      "front": "HOSTCC dùng khi nào?",
+      "back": "Tool build-time chạy trên host."
+    },
+    {
+      "id": "t08-c7",
+      "topic": "Sysroot",
+      "front": "Sysroot khác rootfs?",
+      "back": "Headers/dev libs để build; rootfs runtime có loader/libs/app."
+    },
+    {
+      "id": "t08-c8",
+      "topic": "Sysroot",
+      "front": "Vì sao không dùng host -I/-L?",
+      "back": "Có thể trộn header/library khác ABI."
+    },
+    {
+      "id": "t08-c9",
+      "topic": "ELF",
+      "front": "e_machine?",
+      "back": "Kiến trúc ELF, không đủ mọi instruction/ABI."
+    },
+    {
+      "id": "t08-c10",
+      "topic": "ELF",
+      "front": "PT_LOAD?",
+      "back": "Segment mapping offset/addr/filesz/memsz/flags."
+    },
+    {
+      "id": "t08-c11",
+      "topic": "ELF",
+      "front": "PT_INTERP?",
+      "back": "Path interpreter kernel mở khi exec dynamic."
+    },
+    {
+      "id": "t08-c12",
+      "topic": "ELF",
+      "front": "DT_NEEDED?",
+      "back": "Direct shared library dependencies."
+    },
+    {
+      "id": "t08-c13",
+      "topic": "Loader",
+      "front": "ELF tồn tại nhưng ENOENT?",
+      "back": "Có thể thiếu interpreter trong target FS."
+    },
+    {
+      "id": "t08-c14",
+      "topic": "Loader",
+      "front": "Missing library khác missing interpreter?",
+      "back": "Loader đã chạy với case library missing."
+    },
+    {
+      "id": "t08-c15",
+      "topic": "Loader",
+      "front": "Symbol version lỗi?",
+      "back": "Library tồn tại nhưng không cung cấp version required."
+    },
+    {
+      "id": "t08-c16",
+      "topic": "QEMU",
+      "front": "User mode?",
+      "back": "Translate target userspace, syscall dùng host kernel."
+    },
+    {
+      "id": "t08-c17",
+      "topic": "QEMU",
+      "front": "System mode?",
+      "back": "Mô phỏng machine và boot guest kernel/rootfs."
+    },
+    {
+      "id": "t08-c18",
+      "topic": "Link",
+      "front": "Static link vẫn cần kernel?",
+      "back": "Có, syscall ABI và CPU vẫn ràng buộc."
+    },
+    {
+      "id": "t08-c19",
+      "topic": "Build",
+      "front": "Make flags đổi nhưng stale?",
+      "back": "Timestamp/deps không track mọi flag; OUT riêng."
+    },
+    {
+      "id": "t08-c20",
+      "topic": "Release",
+      "front": "Checksum chứng minh gì?",
+      "back": "Bytes khớp manifest, không authenticity/correctness."
+    },
+    {
+      "id": "t08-c21",
+      "topic": "Release",
+      "front": "10k host test đủ hardware?",
+      "back": "Không; target/runtime/hardware gates riêng."
+    }
+  ]
+}

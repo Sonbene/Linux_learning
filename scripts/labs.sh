@@ -108,6 +108,61 @@ cc $CFLAGS events.c -o events
     grep -q EAGAIN stream.log
 else echo 'SKIP strace (set TRACE_LABS=1 on a Linux host with ptrace)'; fi
 
+
+cd ../t07
+make check
+# The pipe is preloaded and all writers are closed before collector starts.
+python3 - <<'PYTEST'
+import os, subprocess
+r, w = os.pipe()
+os.write(w, bytes.fromhex("a5 00 00 00 00"))
+os.close(w)
+p = subprocess.run(["./collector", "1000"], stdin=r, capture_output=True, timeout=5)
+os.close(r)
+assert p.returncode == 0 and p.stdout == b"0 0 \n"
+assert p.stderr == b"accepted=1 status=0\n"
+print("PASS: HUP after queued frame")
+PYTEST
+cd ../t08
+make OUT=out-host check inspect > build.log
+grep -F 'PASS: 10000 frames' build.log
+CC=cc sh manifest.sh out-host
+# GNU/Linux host: missing interpreter experiment on a private executable.
+cc $CFLAGS abi.c -o normal
+cc $CFLAGS abi.c -Wl,--dynamic-linker="$PWD/nonexistent-loader" -o broken-loader
+./normal
+python3 - <<'PYTEST'
+import subprocess
+from pathlib import Path
+assert Path("broken-loader").exists()
+try:
+    subprocess.run(["./broken-loader"], check=True, timeout=5)
+except FileNotFoundError:
+    print("PASS: missing PT_INTERP yields ENOENT")
+else:
+    raise AssertionError("expected ENOENT")
+PYTEST
+cd ../t09
+cc $CFLAGS guest_probe.c -o guest_probe
+# This is native host smoke only. Keep private cmdline output local.
+PATH="$PWD:$tmp/t08/out-host:$PATH" sh smoke.sh > probe.log
+grep -Fx 'PASS: P1 smoke in current environment' probe.log
+# Synthetic build-tree fixture: test script branches without pretending to boot.
+mkdir fixture
+printf 'kernelrelease:\n\t@echo 6.12-fixture\n' > fixture/Makefile
+printf 'CONFIG_MODULES=y\nCONFIG_MODULE_UNLOAD=y\n' > fixture/.config
+sh check_release.sh 6.12-fixture fixture
+if sh check_release.sh wrong-release fixture; then exit 1; fi
+printf 'CONFIG_MODVERSIONS=y\n' >> fixture/.config
+if sh check_release.sh 6.12-fixture fixture; then exit 1; fi
+printf 'fixture only\n' > fixture/Module.symvers
+sh check_release.sh 6.12-fixture fixture
+printf 'CONFIG_MODULES=n\n' > fixture/.config
+if sh check_release.sh 6.12-fixture fixture; then exit 1; fi
+echo 'PASS: synthetic release-gate branches (not kernel build)'
+cd ../t10
+make check
+
 cd ../t11
 # Host-only: shared buffer policy and userspace-client compilation.
 # Never load a kernel module in the build/test host.

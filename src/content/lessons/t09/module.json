@@ -1,0 +1,645 @@
+{
+  "id": "t09",
+  "summary": "Xây môi trường kernel ARM32 guest có thể tái tạo, giữ full build tree cho module và chạy P1 đúng SDK.",
+  "objectives": [
+    "Phân biệt kernel source, .config, generated headers, vmlinux/image/DTB/modules.",
+    "Giải thích QEMU system boot, root filesystem, initramfs, serial và PID1.",
+    "Build guest Linux 6.12.y với Buildroot và SDK đúng, smoke P1 nếu có môi trường.",
+    "Dùng release gate, giữ artifact manifest, debug wrong image và nhầm KDIR."
+  ],
+  "diagram": [
+    [
+      "Host/SDK",
+      "Buildroot và compiler target được chọn từ actual config."
+    ],
+    [
+      "Kbuild",
+      ".config, built-in/modules, vmlinux và image."
+    ],
+    [
+      "QEMU",
+      "Machine VExpress và artifacts đúng README."
+    ],
+    [
+      "Guest",
+      "Early init, storage/root, PID1 và serial."
+    ],
+    [
+      "P1",
+      "Overlay cùng SDK, smoke + context probe."
+    ],
+    [
+      "KDIR",
+      "Release/config/symvers và manifest cho T10."
+    ]
+  ],
+  "interviews": [
+    "QEMU user khác system ở syscall/kernel?",
+    "vmlinux khác zImage/Image và DTB?",
+    "CONFIG_FOO=y/m/n ảnh hưởng runtime thế nào?",
+    "Vì sao direct root storage/fs driver phải built-in nếu không initramfs?",
+    "Boot chain đến init/PID1; serial login và kernel console khác gì?",
+    "modules_prepare thiếu gì khi MODVERSIONS?",
+    "Kernelrelease giống chưa đủ tương thích vì sao?",
+    "Debug wrong image/DTB/rootfs bằng markers nào?"
+  ],
+  "check": [
+    "Vẽ host/guest/kernel boot và vai trò artifacts.",
+    "Xác định Kconfig/Kbuild/ARCH/CROSS_COMPILE/KDIR.",
+    "Đọc uname/cmdline/probe và P1 smoke; ghi evidence actual hoặc pending.",
+    "Release gate, config/symbol metadata và hashes.",
+    "Nêu rõ guest/hardware boundary và failure layer."
+  ],
+  "ai": "AI nói: qemu-arm chạy ELF nghĩa đã boot ARM kernel, headers host cùng Linux là đủ, modules_prepare sinh mọi CRC. Kiểm QEMU modes, actual uname/KDIR, Module.symvers và docs; không load module sai.",
+  "resources": [
+    [
+      "Linux 6.12 · Kbuild external modules",
+      "https://docs.kernel.org/6.12/kbuild/modules.html"
+    ],
+    [
+      "Linux 6.12 · Kbuild",
+      "https://docs.kernel.org/6.12/kbuild/kbuild.html"
+    ],
+    [
+      "Linux 6.12 · Kernel parameters",
+      "https://docs.kernel.org/6.12/admin-guide/kernel-parameters.html"
+    ],
+    [
+      "Linux 6.12 · Reproducible builds",
+      "https://docs.kernel.org/6.12/kbuild/reproducible-builds.html"
+    ],
+    [
+      "Linux 6.12 · initrd",
+      "https://docs.kernel.org/6.12/admin-guide/initrd.html"
+    ],
+    [
+      "Buildroot · Manual",
+      "https://buildroot.org/downloads/manual/manual.html"
+    ],
+    [
+      "QEMU · System invocation",
+      "https://www.qemu.org/docs/master/system/invocation.html"
+    ],
+    [
+      "Linux 6.12 · init/main.c",
+      "https://cregit.linuxsources.org/code/6.12/init/main.c.html"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t09-l1",
+      "title": "Buildroot + Linux 6.12.y và boot VExpress",
+      "goal": "Tự build kernel/rootfs và log guest đúng architecture/release.",
+      "minutes": 150,
+      "env": "Linux host riêng có disk/RAM đủ, QEMU system ARM, Buildroot release/commit đã chọn và source xác minh; guest snapshot. Không dùng host disk/board thật.",
+      "tools": "Buildroot, GNU Make, QEMU system ARM, SDK, serial console",
+      "steps": [
+        "Pin Buildroot commit/tag, đọc README board chính xác, chọn defconfig ARM32 VExpress.",
+        "Kiểm Linux version 6.12.y và config/patches/hashes; bật modules và unload.",
+        "Build, xác minh actual zImage/DTB/rootfs, KDIR và compiler; hash artifacts.",
+        "Boot bằng README exact version với snapshot và nic off; ghi serial đến shell, uname/cmdline."
+      ],
+      "commands": "# Host: trong checkout Buildroot đã pin\ngit rev-parse HEAD\nmake qemu_arm_vexpress_defconfig\ncat board/qemu/arm-vexpress/readme.txt\nmake menuconfig\nmake linux-menuconfig\nmake\nls -lh output/images\n# Chỉ sau khi đối chiếu README và file thật:\nqemu-system-arm -M vexpress-a9 -smp 1 -m 256 -kernel output/images/zImage -dtb output/images/vexpress-v2p-ca9.dtb -drive file=output/images/rootfs.ext2,if=sd,format=raw -append 'console=ttyAMA0,115200 rootwait root=/dev/mmcblk0' -display none -serial stdio -snapshot -nic none",
+      "expected": "Guest login/shell và uname actual 6.12.y nếu đã chọn đúng. Không cố định release suffix. Nếu build/boot chưa đạt, ghi pending/log, không bịa runtime.",
+      "why": "Buildroot đồng bộ SDK, kernel, DT và rootfs; QEMU system khởi kernel thật trong machine ảo.",
+      "pitfall": "QEMU user không boot kernel. Không attach /dev/sdX host, không bypass checksum/build config.",
+      "debug": "Không QEMU log: kiểm host path stderr; không serial: console/DT; root panic: builtin storage/fs và root=; init fail: loader.",
+      "criteria": [
+        "Ghi commit, config, image/hash, boot command.",
+        "Nếu thực sự boot, lưu uname/machine/cmdline và login; nếu chưa, ghi blocker rõ."
+      ],
+      "extra": "Đọc init/main.c và xác định marker boot đầu tiên sao cho phân biệt host/kernel/PID1.",
+      "hints": [
+        "Board README/tag quyết định exact artifact names và options.",
+        "Driver storage và FS direct root phải ready trước mount."
+      ],
+      "solution": "Chọn defconfig + Linux 6.12.y hỗ trợ, module/unload config, full build; dùng đúng machine/SD/root console theo README và snapshot."
+    },
+    {
+      "id": "t09-l2",
+      "title": "Cross-built P1 và guest_probe qua overlay",
+      "goal": "Chạy P1 trong đúng rootfs, xác minh actual ABI và context.",
+      "minutes": 70,
+      "env": "Linux host riêng có disk/RAM đủ, QEMU system ARM, Buildroot release/commit đã chọn và source xác minh; guest snapshot. Không dùng host disk/board thật.",
+      "tools": "Buildroot SDK, overlay, guest_probe.c, smoke.sh, collector.c",
+      "steps": [
+        "Dùng CC_TARGET actual từ output/host/bin và LABS absolute, inspect -dumpmachine.",
+        "Tạo overlay có collector/probe/smoke-p1; cấu hình BR2_ROOTFS_OVERLAY, make lại rootfs.",
+        "Boot guest snapshot image mới; chạy smoke-p1.",
+        "Nếu chưa guest, chạy probe/smoke native phần host và ghi scope."
+      ],
+      "commands": "# Host trước khi build rootfs: đặt CC_TARGET, LABS đúng path.\ntest -x \"$CC_TARGET\" && test -f \"$LABS/t07/collector.c\"\nOVERLAY=$(mktemp -d)\nmkdir -p \"$OVERLAY/usr/bin\"\n\"$CC_TARGET\" -std=c11 -O2 -Wall -Wextra -Werror \"$LABS/t07/collector.c\" -o \"$OVERLAY/usr/bin/collector\"\n\"$CC_TARGET\" -std=c11 -O2 -Wall -Wextra -Werror \"$LABS/t09/guest_probe.c\" -o \"$OVERLAY/usr/bin/guest_probe\"\ninstall -m 755 \"$LABS/t09/smoke.sh\" \"$OVERLAY/usr/bin/smoke-p1\"\nfile \"$OVERLAY/usr/bin/collector\"\nreadelf -lW \"$OVERLAY/usr/bin/collector\"\n# Thêm OVERLAY vào BR2_ROOTFS_OVERLAY trong Buildroot, make và boot guest.\n# Trong guest:\n# smoke-p1",
+      "expected": "Guest probe release/machine, pointer=4 dự kiến ARM32; cmdline actual. PASS smoke với 1 valid và truncated; không fixed PID/page size/version.",
+      "why": "Overlay dùng same SDK rootfs; smoke so data và exit, uname xác nhận context.",
+      "pitfall": "Không dùng host probe output làm guest log; cmdline có thể private, chỉ lưu evidence đã sanitize.",
+      "debug": "Not found dù ELF có: PT_INTERP/rootfs; missing app: overlay/image stale; probe /proc fail: init mount.",
+      "criteria": [
+        "Ghi target ELF + SDK nếu build; actual probe environment và smoke result.",
+        "Nêu test gì chưa có nếu guest chưa boot."
+      ],
+      "extra": "So ABI host/guest và giải thích wire P1 không đổi.",
+      "hints": [
+        "Toolchain from same Buildroot output.",
+        "smoke-p1 chạy trong guest, không native host ARM binary."
+      ],
+      "solution": "Build same source bằng SDK đúng, install overlay và regenerate image, boot, chạy smoke; output exact 0 3 410042 và truncated status3."
+    },
+    {
+      "id": "t09-l4",
+      "title": "Kernelrelease gate và module provenance",
+      "goal": "Kiểm release và .config/Module.symvers; kiểm cả điều kiện fail trước T10.",
+      "minutes": 45,
+      "env": "Linux host riêng có disk/RAM đủ, QEMU system ARM, Buildroot release/commit đã chọn và source xác minh; guest snapshot. Không dùng host disk/board thật.",
+      "tools": "check_release.sh, make kernelrelease, sha256sum, .config",
+      "steps": [
+        "Lấy GUEST_RELEASE actual từ uname -r guest, KDIR/PREFIX absolute host.",
+        "Chạy gate với đúng args và lưu result.",
+        "Chạy gate với release giả không khớp; phải fail, không sửa kernel.",
+        "Lưu config, module symvers (nếu có), compiler version và boot image hashes."
+      ],
+      "commands": "cd labs/t09\nsh check_release.sh \"$GUEST_RELEASE\" \"$KDIR\" ARCH=arm CROSS_COMPILE=\"$PREFIX\"\nsh check_release.sh \"wrong-release-for-test\" \"$KDIR\" ARCH=arm CROSS_COMPILE=\"$PREFIX\"\necho \"$?\"\nsha256sum \"$KDIR/.config\" \"$KDIR/vmlinux\"",
+      "expected": "Mismatch status1; đúng chỉ PASS basic release/config gate nếu modules/unload enabled và MODVERSIONS symvers đủ. Chưa chứng minh ABI identity.",
+      "why": "Kernel release từ build metadata, not host uname. MODVERSIONS cần full build symvers.",
+      "pitfall": "Không fake .config/symvers để pass; không force module load.",
+      "debug": "Check KDIR actual output tree, ARCH/prefix, generated files, config; compare source/compiler/hash.",
+      "criteria": [
+        "Actual gate + deliberate mismatch result hoặc ghi chưa có KDIR.",
+        "Giải thích vì sao release string giống chưa đủ."
+      ],
+      "extra": "Đọc reproducible-builds kernel docs và liệt kê source/time/path/toolchain inputs.",
+      "hints": [
+        "modules_prepare không sinh đầy đủ Module.symvers cho MODVERSIONS.",
+        "KDIR không phải output/images hay /usr/include/linux."
+      ],
+      "solution": "Gate chỉ preflight. Đúng release/config/artifacts, ghi same compiler; wrong release reject; full kernel build nếu MODVERSIONS."
+    }
+  ],
+  "challenge": {
+    "id": "t09-l3",
+    "title": "Ba lần boot và chẩn đoán wrong image",
+    "goal": "Tái tạo serial boot từ manifest, tạo failure host path an toàn, xác minh guest P1.",
+    "minutes": 90,
+    "env": "Linux host riêng có disk/RAM đủ, QEMU system ARM, Buildroot release/commit đã chọn và source xác minh; guest snapshot. Không dùng host disk/board thật.",
+    "tools": "QEMU, serial log, file, sha256sum, notebook",
+    "steps": [
+      "Viết manifest: commit/config/version, SDK, QEMU, image hashes và exact command.",
+      "Boot 2 lần cùng artifacts trong snapshot, lưu markers và probe/smoke (nếu guest sẵn).",
+      "Bản sao launcher thay duy nhất kernel path thành file không tồn tại; quan sát QEMU stderr, không sửa original.",
+      "Restore path/hash và boot lần ba. Ghi giới hạn chưa run nếu thiếu môi trường."
+    ],
+    "commands": "# Host: chạy trong Buildroot checkout với images thực tế\nqemu-system-arm --version\nsha256sum output/images/zImage output/images/vexpress-v2p-ca9.dtb output/images/rootfs.ext2\n# Bản copy command chỉ thay -kernel bằng nonexistent file trong directory lab.\n# Restore command đã ghi; trong guest kiểm:\n# uname -r; cat /proc/cmdline; smoke-p1",
+    "expected": "Wrong path fail trước guest boot; restore known-good. Ba boot thật tới shell, P1 smoke và release khớp nếu môi trường đủ.",
+    "why": "Phân lớp host path, kernel image, storage/FS, PID1 và user ABI; snapshot giữ base image.",
+    "pitfall": "Không đổi kernel/DTB/rootfs đồng thời; không cho VM dùng physical host disk.",
+    "debug": "So QEMU stderr trước serial, file hash, guest cmdline/release. Nếu rootwait, check root device/driver.",
+    "criteria": [
+      "Manifest đủ để dựng lại command, log failure và recovery.",
+      "Ba boot/P1 guest evidence hoặc ghi chính xác blocker và phần chưa test."
+    ],
+    "extra": "Vẽ dependency root filesystem builtin vs modules/initramfs.",
+    "hints": [
+      "QEMU path error chưa có guest code chạy.",
+      "Kernel banner và login là hai markers khác nhau."
+    ],
+    "solution": "So expected artifact path/hash trước launch, wrong path lỗi host, restore command và verify guest release/boot/P1; không giả log."
+  },
+  "quiz": [
+    {
+      "id": "t09-q1",
+      "type": "Chọn một",
+      "topic": "Boot",
+      "prompt": "QEMU user chạy ARM ELF có boot kernel ARM?",
+      "options": [
+        "Có",
+        "Không, dùng host syscall adaptation",
+        "Chỉ khi elf static"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "System mode boot guest kernel; user mode chỉ binary."
+    },
+    {
+      "id": "t09-q2",
+      "type": "Chọn nhiều",
+      "topic": "Artifacts",
+      "prompt": "Artifact nào cần giữ cho debug/module?",
+      "options": [
+        "vmlinux",
+        ".config và Module.symvers",
+        "Chỉ screenshot",
+        "SDK provenance"
+      ],
+      "correct": [
+        0,
+        1,
+        3
+      ],
+      "explanation": "Image không đủ build metadata."
+    },
+    {
+      "id": "t09-q3",
+      "type": "Đúng / Sai",
+      "topic": "Kconfig",
+      "prompt": "CONFIG_MODULES=n vẫn load .ko bình thường.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Kernel không module support."
+    },
+    {
+      "id": "t09-q4",
+      "type": "Đọc code",
+      "topic": "Kbuild",
+      "prompt": "ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- nghĩa?",
+      "options": [
+        "ARM32 kernel, prefix toolchain",
+        "ARM64",
+        "Userspace host"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "ARCH chọn source, prefix compiler."
+    },
+    {
+      "id": "t09-q5",
+      "type": "Dự đoán",
+      "topic": "Boot",
+      "prompt": "SD controller=m, module nằm trong root SD chưa mount, không initramfs. Kết quả?",
+      "options": [
+        "Chắc mount",
+        "Circular dependency, root có thể không xuất hiện",
+        "Tự load vì rootwait"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Driver cần trước khi đọc module từ root."
+    },
+    {
+      "id": "t09-q6",
+      "type": "Debug",
+      "topic": "QEMU",
+      "prompt": "QEMU báo could not load kernel path trước serial. Kiểm?",
+      "options": [
+        "PID1",
+        "Host file path/permission/format",
+        "Module exit"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Chưa boot guest."
+    },
+    {
+      "id": "t09-q7",
+      "type": "Tự luận",
+      "topic": "Boot",
+      "prompt": "Vẽ luồng từ QEMU -kernel, DTB đến PID1 và các dấu hiệu lỗi.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: CPU boot, initcalls, storage/fs/root, init/loader/console, phân lớp host vs guest."
+    },
+    {
+      "id": "t09-q8",
+      "type": "Tình huống",
+      "topic": "Compatibility",
+      "prompt": "Guest uname ARM32; dùng /lib/modules/host/build x86_64. Làm gì?",
+      "options": [
+        "Force load",
+        "Build lại same guest KDIR/SDK/ARCH",
+        "Sửa version string"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "ABI/config/machine phải phù hợp."
+    },
+    {
+      "id": "t09-q9",
+      "type": "Chọn một",
+      "topic": "Image",
+      "prompt": "vmlinux chủ yếu là?",
+      "options": [
+        "ELF kernel linked, debug/symbol",
+        "Root fs",
+        "Device Tree source"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Khác boot blob theo architecture."
+    },
+    {
+      "id": "t09-q10",
+      "type": "Đúng / Sai",
+      "topic": "Device Tree",
+      "prompt": "DTB tự chứa mọi driver implementation.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "DT mô tả resource, driver code riêng."
+    },
+    {
+      "id": "t09-q11",
+      "type": "Dự đoán",
+      "topic": "Release",
+      "prompt": "Gate guest=6.12-test, build=6.12-old: dự kiến?",
+      "options": [
+        "PASS",
+        "FAIL mismatch",
+        "Auto update kernel"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Script không sửa kernel."
+    },
+    {
+      "id": "t09-q12",
+      "type": "Chọn nhiều",
+      "topic": "Modules",
+      "prompt": "CONFIG_MODVERSIONS=y yêu cầu?",
+      "options": [
+        "Full build để có Module.symvers",
+        "Đúng KDIR/config",
+        "modules_prepare đủ CRC luôn",
+        "Symbol version checking"
+      ],
+      "correct": [
+        0,
+        1,
+        3
+      ],
+      "explanation": "Prepare không tạo symvers đầy đủ."
+    },
+    {
+      "id": "t09-q13",
+      "type": "Chọn một",
+      "topic": "Rootfs",
+      "prompt": "Initramfs thường là?",
+      "options": [
+        "cpio archive unpack rootfs memory",
+        "ELF module",
+        "Bootloader ROM"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Khác legacy initrd block disk."
+    },
+    {
+      "id": "t09-q14",
+      "type": "Debug",
+      "topic": "PID1",
+      "prompt": "Root đã mount nhưng init not found, kiểm gì?",
+      "options": [
+        "ELF interp, mode, path và libs",
+        "Tăng RAM vô điều kiện",
+        "IRQ timer"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Exec init cũng cần ABI/loader."
+    },
+    {
+      "id": "t09-q15",
+      "type": "Tình huống",
+      "topic": "TTY",
+      "prompt": "Kernel log có nhưng login prompt thiếu: hypothesis?",
+      "options": [
+        "Gettty/console init config",
+        "Parser checksum",
+        "ELF symbol CRC chắc chắn"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Console printk và getty riêng."
+    },
+    {
+      "id": "t09-q16",
+      "type": "Đúng / Sai",
+      "topic": "Snapshot",
+      "prompt": "QEMU -snapshot tự bảo đảm phần cứng thật timing giống guest.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Temporary disk writes, không physical model proof."
+    },
+    {
+      "id": "t09-q17",
+      "type": "Đọc code",
+      "topic": "Probe",
+      "prompt": "uname machine=armv7l và pointer=4 chứng minh gì?",
+      "options": [
+        "Context/ABI đang thấy",
+        "UART thật đúng",
+        "Kernel compile flags tất cả"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Probe runtime không thể đo hardware/cấu hình toàn phần."
+    },
+    {
+      "id": "t09-q18",
+      "type": "Chọn một",
+      "topic": "KDIR",
+      "prompt": "KDIR external module trỏ gì?",
+      "options": [
+        "Kernel build/output tree prepared",
+        "output/images/rootfs",
+        "usr/include/linux host"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Cần generated artifacts."
+    },
+    {
+      "id": "t09-q19",
+      "type": "Chọn nhiều",
+      "topic": "Manifest",
+      "prompt": "Cần lưu gì để tái tạo guest?",
+      "options": [
+        "Source/tag/config/toolchain",
+        "Boot command và hashes",
+        "Private keys/log công ty public",
+        "Serial markers actual"
+      ],
+      "correct": [
+        0,
+        1,
+        3
+      ],
+      "explanation": "Giữ evidence và privacy."
+    },
+    {
+      "id": "t09-q20",
+      "type": "Debug",
+      "topic": "Boot",
+      "prompt": "Boot ra release cũ dù vừa build, giả thuyết ưu tiên?",
+      "options": [
+        "QEMU path trỏ old image",
+        "AI parser",
+        "chmod777"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "So hash actual command artifact."
+    },
+    {
+      "id": "t09-q21",
+      "type": "Tự luận",
+      "topic": "Evidence",
+      "prompt": "Phân biệt repeatable boot, reproducible build và board validation.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: ba boot same artifact, byte identity independent builds/pinned inputs, physical tests separate."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t09-c1",
+      "topic": "QEMU",
+      "front": "System mode?",
+      "back": "Boot machine ảo, guest kernel quản syscalls."
+    },
+    {
+      "id": "t09-c2",
+      "topic": "QEMU",
+      "front": "User mode?",
+      "back": "Dịch app ISA và syscalls qua host kernel."
+    },
+    {
+      "id": "t09-c3",
+      "topic": "Config",
+      "front": "Kconfig tristate?",
+      "back": "y built-in, m module, n disabled (dependency ràng buộc)."
+    },
+    {
+      "id": "t09-c4",
+      "topic": "Config",
+      "front": "MODULE_UNLOAD?",
+      "back": "Hỗ trợ normal module unload khi config/policy/refs cho phép."
+    },
+    {
+      "id": "t09-c5",
+      "topic": "Kbuild",
+      "front": "ARCH=arm vs arm64?",
+      "back": "Chọn ARM32 vs AArch64 source."
+    },
+    {
+      "id": "t09-c6",
+      "topic": "Kbuild",
+      "front": "CROSS_COMPILE?",
+      "back": "Prefix compiler tools, thường kết thúc dấu gạch."
+    },
+    {
+      "id": "t09-c7",
+      "topic": "Kbuild",
+      "front": "KDIR?",
+      "back": "Build/output tree kernel đã chuẩn bị."
+    },
+    {
+      "id": "t09-c8",
+      "topic": "Artifacts",
+      "front": "vmlinux?",
+      "back": "Linked ELF kernel có symbol/debug theo config."
+    },
+    {
+      "id": "t09-c9",
+      "topic": "Artifacts",
+      "front": "zImage?",
+      "back": "Bootable compressed ARM32 kernel thường dùng, theo boot contract."
+    },
+    {
+      "id": "t09-c10",
+      "topic": "Artifacts",
+      "front": "DTB?",
+      "back": "Binary device tree description."
+    },
+    {
+      "id": "t09-c11",
+      "topic": "Artifacts",
+      "front": "rootfs.ext2?",
+      "back": "Block filesystem image chứa userspace."
+    },
+    {
+      "id": "t09-c12",
+      "topic": "Boot",
+      "front": "initramfs?",
+      "back": "Archive unpack into RAM rootfs, /init có thể load deps."
+    },
+    {
+      "id": "t09-c13",
+      "topic": "Boot",
+      "front": "rootwait?",
+      "back": "Đợi root device, không tự sửa driver mismatch."
+    },
+    {
+      "id": "t09-c14",
+      "topic": "Boot",
+      "front": "PID1?",
+      "back": "Initial userspace process quản startup/reaping."
+    },
+    {
+      "id": "t09-c15",
+      "topic": "Console",
+      "front": "ttyAMA0 thường gì?",
+      "back": "PL011 serial console trên VExpress theo DT/config."
+    },
+    {
+      "id": "t09-c16",
+      "topic": "Release",
+      "front": "uname -r vs make kernelrelease?",
+      "back": "Running guest release vs build tree release."
+    },
+    {
+      "id": "t09-c17",
+      "topic": "Module",
+      "front": "vermagic?",
+      "back": "Metadata release/config/arch compatibility, chưa đủ ABI."
+    },
+    {
+      "id": "t09-c18",
+      "topic": "Module",
+      "front": "Module.symvers?",
+      "back": "Export symbol info/CRCs cho modpost/version checking."
+    },
+    {
+      "id": "t09-c19",
+      "topic": "Module",
+      "front": "modules_prepare hạn chế?",
+      "back": "Không sinh Module.symvers đầy đủ cho MODVERSIONS."
+    },
+    {
+      "id": "t09-c20",
+      "topic": "Buildroot",
+      "front": "Overlay?",
+      "back": "Source tree entries thêm vào rootfs khi build."
+    },
+    {
+      "id": "t09-c21",
+      "topic": "Evidence",
+      "front": "Smoke guest vs host?",
+      "back": "Ghi actual uname, machine/hash; PASS host không guest."
+    }
+  ]
+}

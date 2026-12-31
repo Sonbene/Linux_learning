@@ -48,5 +48,5 @@ Mức 1: tự định nghĩa và vẽ được mô hình cùng một ví dụ. M
 | T37–40 | Oops, IRQ/deferred work, race, locks, timing/performance | RCA và test có kiểm soát |
 | T41–48 | Buildroot/Yocto, system design, bring-up, recovery, đo, release | P5 gateway có yêu cầu, tài liệu, số đo và bàn giao |
 
-T01–T06 được biên tập lại với lý thuyết trước thí nghiệm. T11 là bài mẫu chuyên sâu phát hành trước theo yêu cầu: 26 mục từ lý thuyết, VFS và device model đến code RAM character driver, test và runtime checklist. T07–10 và T12–48 hiện là đề cương kiến thức, chưa được trình bày như bài hoàn chỉnh; chỉ phát hành sau khi viết, kiểm chứng và review theo chuẩn này. Giữ ID, thứ tự checklist người dùng và lịch ôn cũ; quiz/thẻ mới phải có ID mới.
+T01–T06 được biên tập lại với lý thuyết trước thí nghiệm. T11 là bài mẫu chuyên sâu phát hành trước theo yêu cầu: 26 mục từ lý thuyết, VFS và device model đến code RAM character driver, test và runtime checklist. T07–T10 đã hoàn thành chuyên sâu, nối T06 tới T11 với P1 binary protocol, cross-build, guest boot và module lifecycle. T12–48 hiện là đề cương kiến thức, chưa được trình bày như bài hoàn chỉnh; chỉ phát hành sau khi viết, kiểm chứng và review theo chuẩn này. Giữ ID, thứ tự checklist người dùng và lịch ôn cũ; quiz/thẻ mới phải có ID mới.
 

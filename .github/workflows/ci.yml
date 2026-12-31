@@ -32,16 +32,20 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y gdb valgrind strace
       - name: Compile and exercise the C labs on Linux
         run: TRACE_LABS=1 sh scripts/labs.sh
-      - name: Build teaching kernel module against distro headers (no loading)
+      - name: Build teaching kernel modules against distro headers (no loading)
         run: |
           sudo apt-get install -y linux-headers-generic
           kdir=$(find /usr/src -maxdepth 1 -type d -name 'linux-headers-*-generic' | sort -V | tail -n1)
           test -n "$kdir"
           tmp=$(mktemp -d)
           trap 'rm -rf "$tmp"' EXIT
-          cp -R labs/t11/. "$tmp/"
-          make -C "$tmp" module KDIR="$kdir"
-          test -s "$tmp/vchar.ko"
+          for lab in t10 t11; do
+            mkdir "$tmp/$lab"
+            cp -R "labs/$lab/." "$tmp/$lab/"
+            make -C "$tmp/$lab" module KDIR="$kdir"
+          done
+          test -s "$tmp/t10/lifecycle.ko"
+          test -s "$tmp/t11/vchar.ko"
       - name: Check TypeScript and lesson metadata, build PWA
         run: npm run build
       - run: npx playwright install --with-deps chromium

@@ -1,0 +1,639 @@
+{
+  "id": "t07",
+  "summary": "Xây P1 từ protocol binary, FSM, poll deadline, ring buffer đến TTY và kiểm thử độc lập.",
+  "objectives": [
+    "Đặc tả wire và giải thích FSM, checksum, sequence và giới hạn length.",
+    "Đo partial I/O, EOF/HUP, idle monotonic và xử lý lỗi.",
+    "Xây collector bounded queue, oracle 100 frame và PTY raw.",
+    "Giải thích đường UART/controller/TTY đến app và phần chưa kiểm phần cứng."
+  ],
+  "diagram": [
+    [
+      "Producer",
+      "Encode wire format độc lập, có sequence và checksum."
+    ],
+    [
+      "Transport",
+      "Pipe/file đưa stream; read boundary không là frame boundary."
+    ],
+    [
+      "Parser",
+      "Giữ state và length, chỉ emit frame qua checksum."
+    ],
+    [
+      "Queue",
+      "Copy ownership và drain khi đầy, kiểm sequence."
+    ],
+    [
+      "Sink",
+      "Xuất hex, log stderr, phân loại exit code."
+    ],
+    [
+      "Oracle",
+      "So từng byte với dữ liệu gốc, không tự khẳng định UART thật."
+    ]
+  ],
+  "interviews": [
+    "Vì sao một write không tương ứng một read và một frame?",
+    "Vẽ state machine cho len0 và len32; EOF tại CHECK nghĩa gì?",
+    "Giải thích checksum cộng và hai phản ví dụ collision.",
+    "Tại sao ring lưu struct value, không giữ pointer p.f?",
+    "POLLIN và POLLHUP có đồng thời được không? Cách xử lý?",
+    "So idle timeout, interbyte timeout, total session deadline.",
+    "TTY canonical và raw khác gì? VMIN/VTIME có ảnh hưởng ra sao?",
+    "Thiết kế evidence khi gateway mất frame chỉ trên UART."
+  ],
+  "check": [
+    "Tính đúng wire format và state/length/checksum/sequence.",
+    "Phân biệt read, poll, EOF, EAGAIN và monotonic deadline.",
+    "Giải thích queue fullness/backpressure và ownership.",
+    "Chạy collector 100 frame và ca lỗi; ghi actual.",
+    "Chạy PTY nếu được, nêu phần hardware chưa kiểm.",
+    "Đề xuất resync/collision test độc lập."
+  ],
+  "ai": "AI nói: read(fd,buf,37) luôn trả trọn 1 frame; HUP thì break, checksum đảm bảo toàn vẹn, dùng strlen. Phản biện bằng pipe preload, payload NUL, collision và state table.",
+  "resources": [
+    [
+      "man-pages · poll(2)",
+      "https://man7.org/linux/man-pages/man2/poll.2.html"
+    ],
+    [
+      "man-pages · read(2)",
+      "https://man7.org/linux/man-pages/man2/read.2.html"
+    ],
+    [
+      "man-pages · termios(3)",
+      "https://man7.org/linux/man-pages/man3/termios.3.html"
+    ],
+    [
+      "man-pages · clock_gettime(2)",
+      "https://man7.org/linux/man-pages/man2/clock_gettime.2.html"
+    ],
+    [
+      "Linux 6.12 · fs/select.c",
+      "https://cregit.linuxsources.org/code/6.12/fs/select.c.html"
+    ],
+    [
+      "Linux 6.12 · Circular buffers",
+      "https://docs.kernel.org/6.12/core-api/circular-buffers.html"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t07-l1",
+      "title": "Xây collector và kiểm 100 frame",
+      "goal": "Dự đoán rồi kiểm một frame binary, heartbeat, truncated và 100 frame chia mảnh.",
+      "minutes": 75,
+      "env": "Linux thật/WSL2/VM riêng, Python 3, GCC và gói labs; không dùng terminal mô phỏng, không kết nối UART thật.",
+      "tools": "cc, make, Python 3, pipe, printf, od",
+      "steps": [
+        "Vẽ format và state sau từng byte của A NUL B; tính checksum.",
+        "Vào labs/t07, chạy make check và lưu ba kết quả chunk.",
+        "Gửi frame có NUL bằng printf; so stdout, stderr, exit.",
+        "Gửi prefix thiếu checksum/header; nêu state và nguyên nhân."
+      ],
+      "commands": "cd labs/t07\nmake check\nprintf '\\245\\003\\000\\000A\\000B\\172' | ./collector 1000\nprintf '\\245\\003\\000' | ./collector 1000\necho \"$?\"",
+      "expected": "PASS 100 frame cho chunk 1,7,64. Frame hợp lệ: 0 3 410042, accepted=1 status=0. Prefix thiếu: stdout rỗng, accepted=0 status=3, exit 3.",
+      "why": "Pipe giữ stream không giữ message boundary; feed giữ state, checksum/seq và drain quyết định record.",
+      "pitfall": "Không dùng strlen(payload), không giả định read trả count; producer chunk không nhất thiết là reader chunk.",
+      "debug": "So od input, parser state, exit code và stdout riêng; nếu PTY tool thiếu, ghi rõ lỗi devpts/libutil.",
+      "criteria": [
+        "Ghi dự đoán state và checksum, đối chiếu output actual.",
+        "Lưu PASS/FAIL cả 3 chunk và bằng chứng truncated, không chỉ ảnh build."
+      ],
+      "extra": "Thử checksum sai một bit và heartbeat len0.",
+      "hints": [
+        "Tổng 03+41+42 = 0x86, checksum 0x7a.",
+        "Nếu read 0 ở state khác SYNC, collector phải reject dở dang."
+      ],
+      "solution": "Build make check; frame A5 03 00 00 41 00 42 7A chấp nhận 1, prefix A5 03 00 trả 3. Oracle độc lập so toàn bộ byte output."
+    },
+    {
+      "id": "t07-l2",
+      "title": "PTY raw và dữ liệu nhị phân",
+      "goal": "Kiểm line discipline không sửa 5 byte fixture, phân biệt PTY với UART thật.",
+      "minutes": 50,
+      "env": "Linux thật/WSL2/VM riêng, Python 3, GCC và gói labs; không dùng terminal mô phỏng, không kết nối UART thật.",
+      "tools": "openpty, termios, cfmakeraw, timeout, cc",
+      "steps": [
+        "Đọc pty_demo.c; xác định 5 byte nào có thể bị terminal xử lý.",
+        "Build pty_demo và chạy dưới timeout.",
+        "Đọc tcgetattr/cfmakeraw và bảng VMIN/VTIME trong bài.",
+        "Trong bản copy chỉ thay raw bằng chế độ canonical để dự đoán block/transform; không thử ngoài timeout."
+      ],
+      "commands": "cd labs/t07\nmake pty_demo\ntimeout 5s ./pty_demo\necho \"$?\"",
+      "expected": "PASS: PTY raw preserves 5 bytes, status 0. Nếu PTY sandbox unavailable thì ghi lỗi môi trường, không giả PASS.",
+      "why": "Master/slave đi qua TTY line discipline; raw bỏ các biến đổi chính. PTY không có UART clock/physical signal.",
+      "pitfall": "Không mở /dev/ttyS* thật hoặc đổi settings terminal đang dùng; VMIN=0 có thể đọc 0 chưa phải EOF.",
+      "debug": "Kiểm devpts, libutil, raw c_iflag/c_lflag, timeout và memcmp. Không dùng strlen.",
+      "criteria": [
+        "Ghi output và exit status raw case.",
+        "Giải thích CR/XON/NUL, VMIN/VTIME và giới hạn PTY."
+      ],
+      "extra": "Đọc man termios và mô tả adapter riêng cho TTY, không sửa collector EOF policy.",
+      "hints": [
+        "CR có thể đổi NL; XON có thể bị flow control xử lý.",
+        "cfmakeraw không mô phỏng điện và baud; app vẫn cần configuration đúng board."
+      ],
+      "solution": "openpty tạo cặp riêng; save original, raw, VMIN1/VTIME0, write master và loop read slave đủ 5 byte, memcmp và restore."
+    },
+    {
+      "id": "t07-l4",
+      "title": "HUP, deadline và oracle lỗi",
+      "goal": "Phân biệt EOF sạch, truncation, idle và HUP kèm data.",
+      "minutes": 60,
+      "env": "Linux thật/WSL2/VM riêng, Python 3, GCC và gói labs; không dùng terminal mô phỏng, không kết nối UART thật.",
+      "tools": "Python, poll, fcntl, CLOCK_MONOTONIC",
+      "steps": [
+        "Giải thích test_collector.py: temp files và expected từ records gốc.",
+        "Viết bảng status cho empty, full, truncated, checksum sai, sequence gap, idle.",
+        "Chạy test và thí nghiệm preload pipe, đóng writer trước reader.",
+        "Giữ stdout và stderr, ghi evidence không phụ thuộc timing."
+      ],
+      "commands": "cd labs/t07\nmake collector\npython3 test_collector.py ./collector 100\npython3 - <<'PY2'\nimport os, subprocess\nr,w=os.pipe()\nos.write(w,bytes.fromhex(\"a5 00 00 00 00\"))\nos.close(w)\np=subprocess.run([\"./collector\",\"1000\"],stdin=r,capture_output=True)\nos.close(r)\nprint(p.returncode,p.stdout,p.stderr)\nassert p.returncode==0 and b\"accepted=1\" in p.stderr\nPY2",
+      "expected": "PASS full matrix; preloaded closed pipe vẫn accepted=1 status=0. Idle test exit4. Truncated/invalid/gap exit3.",
+      "why": "POLLHUP báo peer đóng, không xóa bytes đã queue. Deadline monotonic recompute khi retry.",
+      "pitfall": "Không break tại HUP trước read; không coi EOF sạch là bảo đảm đủ sample nghiệp vụ.",
+      "debug": "Nếu preloaded pipe sai, kiểm revents, read count, parser state; nếu timeout, phân biệt writer còn giữ và output bị block.",
+      "criteria": [
+        "Ghi kết quả sáu status và preload.",
+        "Nêu khác nhau giữa idle byte, valid-frame deadline và total session."
+      ],
+      "extra": "Thiết kế test sequence wrap 65535→0 trong bản fixture dài.",
+      "hints": [
+        "T07 test có idle writer vẫn mở, không gửi byte.",
+        "Preload r/w pipe rồi close w trước chạy giúp tái hiện HUP còn data không phụ thuộc scheduling."
+      ],
+      "solution": "Khi revents IN hoặc HUP thử read; n>0 parse/drain, n=0 mới EOF; idle từ last n>0. Giữ prefix đã hợp lệ."
+    }
+  ],
+  "challenge": {
+    "id": "t07-l3",
+    "title": "Tự thiết kế policy resync và phản ví dụ checksum",
+    "goal": "Tạo test độc lập cho hai byte bù tổng, payload chứa magic, và lựa chọn fail-fast.",
+    "minutes": 75,
+    "env": "Linux thật/WSL2/VM riêng, Python 3, GCC và gói labs; không dùng terminal mô phỏng, không kết nối UART thật.",
+    "tools": "Python, hex dump, collector, sổ tay",
+    "steps": [
+      "Không xem code encoder; viết encoder nhỏ theo bảng wire format.",
+      "Tạo hai payload khác nhau nhưng tổng bằng nhau, một payload chứa A5.",
+      "Đưa dữ liệu vào collector; đối chiếu oracle do mình viết.",
+      "Thiết kế chính sách resync giới hạn và nêu case false positive."
+    ],
+    "commands": "cd labs/t07\nmake collector\n# Tự tạo input.bin theo đặc tả, sau đó:\nod -An -tx1 input.bin\n./collector 1000 < input.bin\necho \"$?\"",
+    "expected": "Magic trong payload không làm split; checksum cộng có collision. Fail-fast trên malformed giữ prefix và status3. Kết quả cụ thể phụ thuộc fixture của bạn.",
+    "why": "Checksum chỉ kiểm tổng; resync dùng marker có thể false positive; policy phải được giao thức hóa.",
+    "pitfall": "Không bỏ checksum hoặc scan magic ở mọi state. Không gọi checksum là authentication.",
+    "debug": "Trace byte/state và so encoder độc lập; nếu output sai seq, kiểm sequence của fixture.",
+    "criteria": [
+      "Có input hex, expected và actual cho magic + collision.",
+      "Đề xuất resync kèm ít nhất một false positive và cách đánh giá."
+    ],
+    "extra": "Thiết kế thêm counters dropped/noise/validFrame nhưng chưa sửa code chuẩn.",
+    "hints": [
+      "Hai byte 41 42 và 40 43 có cùng tổng.",
+      "Magic chỉ có ý nghĩa ở SYNC; khi PAYLOAD parser giữ length."
+    ],
+    "solution": "Ví dụ seq0 len2: payload 4142 hoặc 4043 có checksum giống; reader không phân biệt corruption. Định nghĩa khả năng resync và bounded scan, không bảo đảm tuyệt đối."
+  },
+  "quiz": [
+    {
+      "id": "t07-q1",
+      "type": "Chọn một",
+      "topic": "Frame",
+      "prompt": "P1 len=32 thì tổng số octet?",
+      "options": [
+        "32",
+        "36",
+        "37",
+        "40"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Header magic+len+seq2 và checksum tổng overhead5."
+    },
+    {
+      "id": "t07-q2",
+      "type": "Chọn nhiều",
+      "topic": "Parser",
+      "prompt": "Điều gì phải đúng trước PAYLOAD store?",
+      "options": [
+        "pos<len",
+        "len<=32",
+        "read đã trả đúng 37 byte",
+        "state PAYLOAD"
+      ],
+      "correct": [
+        0,
+        1,
+        3
+      ],
+      "explanation": "Boundary read độc lập, state và bounds mới cần."
+    },
+    {
+      "id": "t07-q3",
+      "type": "Đúng / Sai",
+      "topic": "Stream",
+      "prompt": "Một lần write vào pipe luôn bằng một lần read bên kia.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Pipe là byte stream, read có thể split/coalesce."
+    },
+    {
+      "id": "t07-q4",
+      "type": "Đọc code",
+      "topic": "Endian",
+      "prompt": "lo=0x34, hi=0x12; lo | (hi<<8) cho?",
+      "options": [
+        "0x3412",
+        "0x1234",
+        "0x46"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Little endian low trước, high shift 8."
+    },
+    {
+      "id": "t07-q5",
+      "type": "Dự đoán",
+      "topic": "Checksum",
+      "prompt": "Len3 seq0 payload 41 00 42 có checksum nào?",
+      "options": [
+        "0x86",
+        "0x7A",
+        "0xA5"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Tổng 0x86; âm modulo256 = 0x7A."
+    },
+    {
+      "id": "t07-q6",
+      "type": "Debug",
+      "topic": "HUP",
+      "prompt": "Mất frame cuối chỉ khi writer đóng nhanh; event loop break khi HUP. Sửa gì?",
+      "options": [
+        "Đợi 1s",
+        "Read khi HUP/IN và chỉ kết thúc theo EOF",
+        "Bỏ checksum"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "HUP có thể đi kèm data còn trong pipe."
+    },
+    {
+      "id": "t07-q7",
+      "type": "Tự luận",
+      "topic": "Resync",
+      "prompt": "Đề xuất resync khi length bị đổi nhưng vẫn <=32; nêu phản ví dụ magic trong payload.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: fail-fast hiện tại; false marker, bounded scan, valid checksum/sequence và recovery policy; không hứa tuyệt đối."
+    },
+    {
+      "id": "t07-q8",
+      "type": "Tình huống",
+      "topic": "Queue",
+      "prompt": "Sink kẹt 20ms, 1000 frame/s, cap8; chọn kết luận?",
+      "options": [
+        "Queue đủ",
+        "Có thể cần chứa 20 frame, phải có backpressure/drop policy",
+        "Tăng baud là đủ"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Queue không chữa throughput mismatch và UART có thể rơi byte."
+    },
+    {
+      "id": "t07-q9",
+      "type": "Chọn một",
+      "topic": "EOF",
+      "prompt": "Read trả 0 ở state CHECK trên pipe nghĩa gì?",
+      "options": [
+        "Frame thành công",
+        "Truncated",
+        "EAGAIN"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Thiếu checksum nên status3."
+    },
+    {
+      "id": "t07-q10",
+      "type": "Đúng / Sai",
+      "topic": "Deadline",
+      "prompt": "CLOCK_MONOTONIC không tính thời gian suspend trên Linux.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "CLOCK_BOOTTIME mới bao gồm suspend."
+    },
+    {
+      "id": "t07-q11",
+      "type": "Dự đoán",
+      "topic": "Sequence",
+      "prompt": "Expected 65535 nhận 65535, kế tiếp?",
+      "options": [
+        "0",
+        "65536",
+        "65534"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "16-bit modulo wrap."
+    },
+    {
+      "id": "t07-q12",
+      "type": "Chọn nhiều",
+      "topic": "TTY",
+      "prompt": "Raw binary cần chú ý điều gì?",
+      "options": [
+        "ICRNL có thể đổi CR",
+        "IXON flow control",
+        "strlen tính bytes NUL đầy đủ",
+        "VMIN/VTIME và O_NONBLOCK"
+      ],
+      "correct": [
+        0,
+        1,
+        3
+      ],
+      "explanation": "Binary không dùng strlen, TTY semantics riêng."
+    },
+    {
+      "id": "t07-q13",
+      "type": "Đọc code",
+      "topic": "Ownership",
+      "prompt": "push lưu pointer tới p.f rồi tiếp tục feed, lỗi?",
+      "options": [
+        "Không lỗi",
+        "Aliasing overwrite frame cũ",
+        "Tự clone"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Parser storage tái sử dụng, cần copy/lifetime."
+    },
+    {
+      "id": "t07-q14",
+      "type": "Dự đoán",
+      "topic": "Timeout",
+      "prompt": "Idle200, last1000, now1130: poll timeout còn?",
+      "options": [
+        "200",
+        "70",
+        "130"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "200-(1130-1000)=70 ms."
+    },
+    {
+      "id": "t07-q15",
+      "type": "Chọn một",
+      "topic": "Checksum",
+      "prompt": "Hai payload 4142 và 4043 cùng sum do?",
+      "options": [
+        "CRC mạnh",
+        "Additive checksum không phát hiện bù tổng",
+        "Endian sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Tổng giống; collision không authentication."
+    },
+    {
+      "id": "t07-q16",
+      "type": "Debug",
+      "topic": "IO",
+      "prompt": "Pipe rỗng nhưng writer còn open, nonblock read thường?",
+      "options": [
+        "0",
+        "EAGAIN",
+        "EINVAL"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Tạm chưa có data; không EOF."
+    },
+    {
+      "id": "t07-q17",
+      "type": "Tình huống",
+      "topic": "Exit",
+      "prompt": "Stream truncation và no bytes nhưng writer giữ open phân biệt?",
+      "options": [
+        "Cả hai 0",
+        "Truncated status3, idle status4",
+        "Cả hai 5"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Protocol failure khác deadline."
+    },
+    {
+      "id": "t07-q18",
+      "type": "Đúng / Sai",
+      "topic": "Testing",
+      "prompt": "Producer write từng 1 byte bảo đảm kernel read từng 1 byte.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Kernel có thể coalesce."
+    },
+    {
+      "id": "t07-q19",
+      "type": "Đọc code",
+      "topic": "Parser",
+      "prompt": "State SYNC gặp 0xff rồi A5, state kế?",
+      "options": [
+        "CHECK",
+        "LENGTH",
+        "PAYLOAD"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Bỏ noise trước magic; A5 start."
+    },
+    {
+      "id": "t07-q20",
+      "type": "Chọn nhiều",
+      "topic": "Test",
+      "prompt": "Bằng chứng tốt cho collector?",
+      "options": [
+        "So exact stdout với oracle độc lập",
+        "Kiểm exit và stderr",
+        "Chỉ print PASS không assert",
+        "Test checksum/truncated/timeouts"
+      ],
+      "correct": [
+        0,
+        1,
+        3
+      ],
+      "explanation": "Oracle + failure cases, không tự kiểm đếm giả."
+    },
+    {
+      "id": "t07-q21",
+      "type": "Tự luận",
+      "topic": "Hardware",
+      "prompt": "Vẽ đường UART tới user app và nêu điều PTY không kiểm.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: shift/FIFO/IRQ-DMA/TTY/termios/read/parser, điện và timing không được mô phỏng."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t07-c1",
+      "topic": "Frame",
+      "front": "Record khác stream thế nào?",
+      "back": "Record là dữ liệu nghiệp vụ; stream là octet nối tiếp không có frame boundary."
+    },
+    {
+      "id": "t07-c2",
+      "topic": "Frame",
+      "front": "P1 wire overhead?",
+      "back": "Magic1 + len1 + seq2 + checksum1 = 5 byte."
+    },
+    {
+      "id": "t07-c3",
+      "topic": "Length",
+      "front": "Giới hạn len?",
+      "back": "0–32 byte; zero heartbeat hợp lệ."
+    },
+    {
+      "id": "t07-c4",
+      "topic": "Checksum",
+      "front": "Checksum P1 tính thế nào?",
+      "back": "Âm tổng len, seq bytes, payload modulo 256; magic không tính."
+    },
+    {
+      "id": "t07-c5",
+      "topic": "Checksum",
+      "front": "Collision ví dụ?",
+      "back": "41 42 và 40 43 cùng tổng."
+    },
+    {
+      "id": "t07-c6",
+      "topic": "Parser",
+      "front": "State ban đầu?",
+      "back": "SYNC, chỉ nhận magic A5 mới mở frame."
+    },
+    {
+      "id": "t07-c7",
+      "topic": "Parser",
+      "front": "Payload chứa A5 có sao?",
+      "back": "Không; magic chỉ có ý nghĩa khi SYNC."
+    },
+    {
+      "id": "t07-c8",
+      "topic": "Parser",
+      "front": "EOF ở CHECK?",
+      "back": "Truncated vì thiếu checksum."
+    },
+    {
+      "id": "t07-c9",
+      "topic": "Ownership",
+      "front": "Vì sao copy p.f vào queue?",
+      "back": "Parser tái sử dụng storage, pointer alias sẽ overwrite."
+    },
+    {
+      "id": "t07-c10",
+      "topic": "Queue",
+      "front": "Fullness P1 xử lý?",
+      "back": "Drain trước push khi count=QCAP; một thread."
+    },
+    {
+      "id": "t07-c11",
+      "topic": "Seq",
+      "front": "Seq wrap?",
+      "back": "65535 + 1 chuyển uint16_t thành 0."
+    },
+    {
+      "id": "t07-c12",
+      "topic": "Seq",
+      "front": "Sequence phát hiện được mọi drop?",
+      "back": "Không nếu sender gán seq sau khi bỏ mẫu."
+    },
+    {
+      "id": "t07-c13",
+      "topic": "poll",
+      "front": "POLLHUP+POLLIN?",
+      "back": "Có thể đồng thời; consume data trước EOF."
+    },
+    {
+      "id": "t07-c14",
+      "topic": "IO",
+      "front": "EAGAIN khác EOF?",
+      "back": "Tạm chưa sẵn sàng vs hết stream với pipe."
+    },
+    {
+      "id": "t07-c15",
+      "topic": "Deadline",
+      "front": "CLOCK_MONOTONIC dùng làm gì?",
+      "back": "Khoảng tương đối, không nhảy theo wall clock."
+    },
+    {
+      "id": "t07-c16",
+      "topic": "Deadline",
+      "front": "Idle timeout khác total?",
+      "back": "Idle reset sau byte, total tính từ start."
+    },
+    {
+      "id": "t07-c17",
+      "topic": "TTY",
+      "front": "Canonical mode?",
+      "back": "Line discipline xử lý dòng/characters, có thể không phù hợp binary."
+    },
+    {
+      "id": "t07-c18",
+      "topic": "TTY",
+      "front": "VMIN0 VTIME>0?",
+      "back": "Noncanonical read có thể timeout trả 0."
+    },
+    {
+      "id": "t07-c19",
+      "topic": "PTY",
+      "front": "PTY chứng minh gì?",
+      "back": "Line discipline/data path ảo, không voltage/baud/FIFO thật."
+    },
+    {
+      "id": "t07-c20",
+      "topic": "Testing",
+      "front": "Oracle độc lập?",
+      "back": "Expected từ records gốc, không tái dùng decoder."
+    },
+    {
+      "id": "t07-c21",
+      "topic": "Release",
+      "front": "Exit status3/4?",
+      "back": "3 protocol/truncated/sequence; 4 idle."
+    }
+  ]
+}

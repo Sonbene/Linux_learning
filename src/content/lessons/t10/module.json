@@ -1,0 +1,645 @@
+{
+  "id": "t10",
+  "summary": "Hiểu kernel module load/init/live/exit, allocator/GFP/context, ownership và rollback; viết module RAM tối giản có fault injection.",
+  "objectives": [
+    "Phân biệt kernel vs userspace execution context, built-in/module và Kbuild.",
+    "Giải thích loader, metadata/license/export, module parameters và refs.",
+    "Chọn kmalloc/kzalloc/kfree/GFP theo context; thiết kế reverse-order unwind.",
+    "Kiểm model host, build-only hoặc load/unload/fault trong guest riêng nếu sẵn."
+  ],
+  "diagram": [
+    [
+      "Kbuild",
+      "Nguồn và headers/config đúng kernel, modpost/link .ko."
+    ],
+    [
+      "Loader",
+      "Kiểm ABI, security, symbols và relocation."
+    ],
+    [
+      "Acquire A",
+      "kzalloc; nếu fail return; nếu fail_step1 release A."
+    ],
+    [
+      "Acquire B",
+      "kmalloc; lỗi chỉ release A; fail_step2 B rồi A."
+    ],
+    [
+      "Live",
+      "Return0; không publish device trong sample, parameter read-only."
+    ],
+    [
+      "Teardown",
+      "Normal exit release B/A; failed init rollback tự thân, không exit."
+    ]
+  ],
+  "interviews": [
+    "Module và executable ELF user space khác gì?",
+    "__init/__exit và module_init/module_exit tác dụng?",
+    "Kernel loader làm gì trước init và khi init fail?",
+    "GFP_KERNEL/GFP_ATOMIC dùng context nào, failure ra sao?",
+    "kmalloc, kzalloc, vmalloc, kfree khác gì?",
+    "Vẽ error unwind khi A thành công, B fail và C pending.",
+    "Module refcount khác device object lifetime?",
+    "Tại sao insmod unknown symbol hoặc invalid format không có init log?"
+  ],
+  "check": [
+    "Giải thích loadable/built-in, context và kernel APIs không libc.",
+    "Vẽ init/exit ownership table, đúng labels và errno.",
+    "Chạy model 5 cases, 10 cycles; build metadata nếu headers sẵn.",
+    "Guest log normal/failure/10 cycles hoặc ghi cụ thể chưa runtime.",
+    "Giải thích publish/teardown, refs, context/GFP và T11 connection."
+  ],
+  "ai": "AI tuyên bố module_exit luôn chạy khi init fail, GFP_ATOMIC nhanh hơn và cứ force unload test. Review source loader, allocation context và ownership; phản ví dụ trong host model, runtime chỉ guest an toàn.",
+  "resources": [
+    [
+      "Linux 6.12 · Building External Modules",
+      "https://docs.kernel.org/6.12/kbuild/modules.html"
+    ],
+    [
+      "Linux 6.12 · Kernel Hacking",
+      "https://docs.kernel.org/6.12/kernel-hacking/hacking.html"
+    ],
+    [
+      "Linux 6.12 · Memory Management APIs",
+      "https://docs.kernel.org/6.12/core-api/mm-api.html"
+    ],
+    [
+      "Linux 6.12 · printk basics",
+      "https://docs.kernel.org/6.12/core-api/printk-basics.html"
+    ],
+    [
+      "Linux 6.12 · module loader source",
+      "https://cregit.linuxsources.org/code/6.12/kernel/module/main.c.html"
+    ],
+    [
+      "Linux 6.12 · module.h",
+      "https://cregit.linuxsources.org/code/6.12/include/linux/module.h.html"
+    ],
+    [
+      "man-pages · modprobe(8)",
+      "https://man7.org/linux/man-pages/man8/modprobe.8.html"
+    ],
+    [
+      "Linux 6.12 · Kernel parameters",
+      "https://docs.kernel.org/6.12/admin-guide/kernel-parameters.html"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t10-l1",
+      "title": "Host model và Kbuild lifecycle module",
+      "goal": "Kiểm bảng rollback, xây .ko nếu có KDIR đúng và đọc metadata.",
+      "minutes": 60,
+      "env": "Host Linux cho model, kernel tree+SDK T09 cho build .ko; load/unload chỉ trong guest VM riêng snapshot. Không nạp trên host/Android/board thật.",
+      "tools": "cc, make, model.c, lifecycle.c, modinfo, readelf",
+      "steps": [
+        "Đọc lifecycle.c và model.c, dự đoán thứ tự release 5 case.",
+        "Chạy make check trên host.",
+        "Nếu KDIR/PREFIX T09 đã có, make module và inspect ELF/vermagic/params.",
+        "Ghi host model và build-only là hai evidence riêng."
+      ],
+      "commands": "cd labs/t10\nmake check\n# Khi đã xác minh KDIR/PREFIX đúng guest ARM32:\nmake module KDIR=\"$KDIR\" ARCH=arm CROSS_COMPILE=\"$PREFIX\"\nfile lifecycle.ko\nreadelf -hW lifecycle.ko\nmodinfo ./lifecycle.ko",
+      "expected": "Model case0=21, case1=1, case2=21, case3=0, case4=1; PASS. Nếu KDIR đúng build .ko và metadata expected; không claim runtime.",
+      "why": "Ownership invariant và reverse cleanup độc lập kernel runtime; Kbuild link với đúng config/export.",
+      "pitfall": "Không compile .ko bằng standalone gcc hoặc headers host; không load host.",
+      "debug": "Undefined/invalid format check KDIR/ARCH/PREFIX, symvers, release; nếu model assert fail, xem order.",
+      "criteria": [
+        "Ghi output 5 cases và 10 model cycles.",
+        "Nêu ELF/metadata nếu build được, nếu thiếu headers/SDK ghi pending."
+      ],
+      "extra": "Thử reverse drop order ở bản copy user-space và đo assert, không làm kernel lỗi.",
+      "hints": [
+        "A không được drop khi B còn own; release sequence encoded 21.",
+        "KDIR là kernel output tree, không thư mục UAPI."
+      ],
+      "solution": "Model verifies A/B stack, Kbuild builds module; .ko ET_REL ABI match, host model không runtime."
+    },
+    {
+      "id": "t10-l2",
+      "title": "Guest insmod, parameter và normal exit",
+      "goal": "Quan sát module load/unload bình thường, đọc log và state, không ghi hardware.",
+      "minutes": 65,
+      "env": "Host Linux cho model, kernel tree+SDK T09 cho build .ko; load/unload chỉ trong guest VM riêng snapshot. Không nạp trên host/Android/board thật.",
+      "tools": "QEMU guest, insmod, rmmod, dmesg, /proc và /sys",
+      "steps": [
+        "Xác minh matching release/architecture .ko hash và guest context từ T09.",
+        "Transfer .ko do mình build vào guest overlay /opt/elm, boot snapshot.",
+        "Kiểm module chưa loaded, nạp normal và đọc parameter/log.",
+        "Gỡ normal, xác minh module absent và release log; nếu lỗi dừng, không ép."
+      ],
+      "commands": "# CHỈ guest lab có snapshot và release khớp; root guest\ncd /opt/elm\nuname -r\nuname -m\ntest -r /proc/modules || exit 1\nif grep -w lifecycle /proc/modules; then exit 1; fi\ninsmod ./lifecycle.ko || exit 1\nlsmod | grep -w lifecycle\ncat /sys/module/lifecycle/parameters/fail_step\ndmesg | grep 'lifecycle:' | tail -12\nrmmod lifecycle || exit 1\ndmesg | grep 'lifecycle:' | tail -12",
+      "expected": "Dự kiến init, acquire A, acquire B, live, param0; unload release B, release A, exit. Không node /dev/lifecycle. Guest chưa sẵn: pending.",
+      "why": "Module loader gọi init và normal exit; sample không đăng ký device, owns hai RAM allocations.",
+      "pitfall": "Không insmod host, không rmmod -f, không bỏ signature/version check; log cũ còn trong ring.",
+      "debug": "No init log: inspect loader errors/vermagic/signature; unload in use: refs/path, không force.",
+      "criteria": [
+        "Lưu guest actual release/module log và normal status hoặc blocker cụ thể.",
+        "Giải thích sao không có device node và vì sao output log không chứng minh no leaks tuyệt đối."
+      ],
+      "extra": "Đọc metadata host so sysfs guest, nêu khác module param permission và load rights.",
+      "hints": [
+        "fail_step mặc định 0; normal exit release B rồi A.",
+        "Dmesg marker trước/sau cần phân biệt vòng trước."
+      ],
+      "solution": "Guest load module matching, read-only param 0; unload normal và logs. Không nạp host."
+    },
+    {
+      "id": "t10-l4",
+      "title": "Hai nhánh init fault và 10 vòng clean",
+      "goal": "Verify init tự rollback, không chờ module_exit, run lặp trong guest.",
+      "minutes": 70,
+      "env": "Host Linux cho model, kernel tree+SDK T09 cho build .ko; load/unload chỉ trong guest VM riêng snapshot. Không nạp trên host/Android/board thật.",
+      "tools": "module_param fail_step, dmesg, /proc/modules",
+      "steps": [
+        "Từ trạng thái unloaded, dự đoán acquire/release logs fail_step1 và 2.",
+        "Nạp từng fail case trong guest; kiểm nonzero, module absent và log đúng nhánh.",
+        "Normal load/unload 10 lần sau fault, dừng nếu bất thường.",
+        "Rà log mới WARN/oops, ghi giới hạn nếu runtime chưa có."
+      ],
+      "commands": "# CHỈ guest đã xác minh, /opt/elm\ntest -r /proc/modules || exit 1\nif grep -w lifecycle /proc/modules; then exit 1; fi\nfor step in 1 2; do\n  if insmod ./lifecycle.ko fail_step=\"$step\"; then\n    echo \"unexpected success $step\"; rmmod lifecycle; exit 1\n  fi\n  if grep -w lifecycle /proc/modules; then exit 1; fi\ndone\ndmesg | grep 'lifecycle:' | tail -20\nfor i in 1 2 3 4 5 6 7 8 9 10; do\n  insmod ./lifecycle.ko || exit 1\n  rmmod lifecycle || exit 1\ndone\ndmesg | grep 'lifecycle:' | tail -60",
+      "expected": "Fail1 release A, fail2 release B/A, rollback negative, không live/exit. Normal 10 vòng clean nếu runtime phù hợp, kiểm WARN mới.",
+      "why": "Kernel không invoke exit khi init fail; labels unwind đúng acquire state; deterministic injection không tạo memory pressure thật.",
+      "pitfall": "Không coi mọi insmod fail là injected path; phải thấy marker. Không dùng rmmod -f hoặc bug intentionally on kernel.",
+      "debug": "Nếu no acquire marker, loader reject trước init. Nếu release log thiếu xem labels/code actual. Dừng khi WARN/oops.",
+      "criteria": [
+        "Ghi log hai nhánh actual + 10 vòng hoặc pending; tách host model khỏi kernel runtime.",
+        "Bảng ownership/release khớp source, không xuất log riêng ra ngoài."
+      ],
+      "extra": "Thử fail_step=3 validate reject trước allocate trong guest unloaded.",
+      "hints": [
+        "fail_step1 B chưa acquired, chỉ release A.",
+        "fail_step2 đã có B, release B trước A; failed init không có exit marker."
+      ],
+      "solution": "err_b calls release_b then fallthrough err_a; err_a release_a. Normal exit B/A; load fail cleanup self."
+    }
+  ],
+  "challenge": {
+    "id": "t10-l3",
+    "title": "Tự viết minimal module và thêm resource C trên giấy",
+    "goal": "Từ thư mục trắng, tự viết Kbuild + init/exit, review async resource dependency, test model mutation.",
+    "minutes": 80,
+    "env": "Host Linux cho model, kernel tree+SDK T09 cho build .ko; load/unload chỉ trong guest VM riêng snapshot. Không nạp trên host/Android/board thật.",
+    "tools": "C, Kbuild, model, docs module/context",
+    "steps": [
+      "Không copy lifecycle source: viết minimal hello với version/read-only parameter và log init/exit.",
+      "Vẽ stack A/B/C và nếu C là work pending, preconditions trước release B.",
+      "Trong bản copy model, thử đảo release order và xem assertions, sau sửa.",
+      "Build-only hoặc guest run nếu môi trường đúng; ghi actual/pending và review lỗi."
+    ],
+    "commands": "cd labs/t10\ntmp=$(mktemp -d)\ncp model.c \"$tmp/model.c\"\n# Tự đổi drop order ở bản copy và build, không sửa file chuẩn:\ncc -std=c11 -Wall -Wextra -Werror \"$tmp/model.c\" -o \"$tmp/model\"\n\"$tmp/model\"\n# Sau đó restore order và verify lại.\n# Tự tạo module minimal theo Kbuild ở directory riêng.",
+    "expected": "Bản đảo thứ tự phải fail assertion; bản đúng PASS. Minimal module có metadata/init/exit, build nếu KDIR đúng. No kernel bug injection.",
+    "why": "Dependency C asynchronous cần stop new work và quiesce before free, reverse order đơn thuần không đủ.",
+    "pitfall": "Không copy invalid model vào kernel, không giữ lock worker cần khi sync cancel, không force unload.",
+    "debug": "Review caller context, refs, state trước publish và release preconditions; verify artifact/metadata.",
+    "criteria": [
+      "Có code minimal tự viết + bảng state A/B/C, actual model mutant/fixed.",
+      "Nêu giới hạn guest runtime và teardown race khi C async."
+    ],
+    "extra": "Đọc cancel_work_sync docs/source và viết precondition requeue prevention.",
+    "hints": [
+      "C là callback dùng B, phải stop và synchronize trước release B.",
+      "Nếu drop_a trong model khi B=true assert fail."
+    ],
+    "solution": "Minimal module init return0, exit log; Kbuild obj-m. A/B/C failure labels release phần đã own; stop/cancel C trước B/A."
+  },
+  "quiz": [
+    {
+      "id": "t10-q1",
+      "type": "Chọn một",
+      "topic": "Kernel module",
+      "prompt": ".ko có main và libc giống app không?",
+      "options": [
+        "Có",
+        "Không, kernel loader/init và kernel APIs",
+        "Chỉ cần static libc"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Module không phải process ELF userspace."
+    },
+    {
+      "id": "t10-q2",
+      "type": "Chọn nhiều",
+      "topic": "Lifecycle",
+      "prompt": "Kernel module init fail sau lấy A/B, điều gì đúng?",
+      "options": [
+        "Tự undo B rồi A",
+        "Return negative errno",
+        "Kernel chắc gọi exit",
+        "Loader thu module image"
+      ],
+      "correct": [
+        0,
+        1,
+        3
+      ],
+      "explanation": "External resources do module tự quản."
+    },
+    {
+      "id": "t10-q3",
+      "type": "Đúng / Sai",
+      "topic": "Build",
+      "prompt": "CONFIG_FOO=y có thể rmmod built-in driver bình thường.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Built-in code linked vào kernel."
+    },
+    {
+      "id": "t10-q4",
+      "type": "Đọc code",
+      "topic": "Allocation",
+      "prompt": "a=kzalloc(32,GFP_KERNEL); nếu thành công a[0] bằng?",
+      "options": [
+        "Không xác định",
+        "0",
+        "32"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "kzalloc zero-initializes."
+    },
+    {
+      "id": "t10-q5",
+      "type": "Dự đoán",
+      "topic": "Unwind",
+      "prompt": "fail_step=2: release order?",
+      "options": [
+        "A,B",
+        "B,A",
+        "Không release"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "B acquired sau A, unwind reverse."
+    },
+    {
+      "id": "t10-q6",
+      "type": "Debug",
+      "topic": "Load",
+      "prompt": "insmod invalid module format không có init log. Kiểm trước?",
+      "options": [
+        "Sửa cleanup",
+        "ELF machine/vermagic/KDIR và dmesg",
+        "Force load"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Loader có thể reject trước callback init."
+    },
+    {
+      "id": "t10-q7",
+      "type": "Tự luận",
+      "topic": "Lifetime",
+      "prompt": "Giải thích module reference và device reference khác gì; unpublish chưa đồng bộ nghĩa gì?",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: code lifetime, object state refs, existing callers/in-flight, stop and drain before free."
+    },
+    {
+      "id": "t10-q8",
+      "type": "Tình huống",
+      "topic": "Context",
+      "prompt": "Hard IRQ cần buffer, thiết kế tốt hơn?",
+      "options": [
+        "GFP_KERNEL sleep",
+        "Preallocate hoặc defer; GFP_ATOMIC nếu phù hợp kèm fail policy",
+        "Tăng stack lớn"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Atomic context không sleep."
+    },
+    {
+      "id": "t10-q9",
+      "type": "Chọn một",
+      "topic": "Metadata",
+      "prompt": "module_param mode0444 nghĩa?",
+      "options": [
+        "Parameter expose đọc, không writable runtime theo mode",
+        "Ai cũng load được",
+        "GFP flag"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "File mode khác privilege load."
+    },
+    {
+      "id": "t10-q10",
+      "type": "Đúng / Sai",
+      "topic": "Allocation",
+      "prompt": "GFP_ATOMIC bảo đảm allocation không bao giờ fail.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Non-sleeping context, vẫn có failure."
+    },
+    {
+      "id": "t10-q11",
+      "type": "Dự đoán",
+      "topic": "Unwind",
+      "prompt": "A allocation fail trước B, release?",
+      "options": [
+        "A,B",
+        "B",
+        "Không owned resource để release"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Chưa có A."
+    },
+    {
+      "id": "t10-q12",
+      "type": "Chọn nhiều",
+      "topic": "Build",
+      "prompt": "External .ko cần gì?",
+      "options": [
+        "Prepared KDIR/config/generated headers",
+        "Đúng arch/compiler/export metadata",
+        "stdio.h host",
+        "Module.symvers nếu MODVERSIONS"
+      ],
+      "correct": [
+        0,
+        1,
+        3
+      ],
+      "explanation": "Kbuild không libc user space."
+    },
+    {
+      "id": "t10-q13",
+      "type": "Đọc code",
+      "topic": "Context",
+      "prompt": "Giữ spinlock rồi kmalloc(GFP_KERNEL), nguy cơ?",
+      "options": [
+        "Sleep trong atomic context",
+        "Luôn an toàn",
+        "Auto release lock"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Allocator có thể sleep."
+    },
+    {
+      "id": "t10-q14",
+      "type": "Chọn một",
+      "topic": "Symbols",
+      "prompt": "EXPORT_SYMBOL_GPL có ý nghĩa?",
+      "options": [
+        "Kernel exported API với license restriction",
+        "Mỗi static symbol tự public",
+        "Compile ELF app"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "License/symbol export controlled."
+    },
+    {
+      "id": "t10-q15",
+      "type": "Debug",
+      "topic": "Leak",
+      "prompt": "B allocation fail rồi return ngay khi A đã cấp, lỗi?",
+      "options": [
+        "A leak nếu không release",
+        "Kernel gọi exit tự cleanup",
+        "B double free ngay"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Buffer độc lập module image."
+    },
+    {
+      "id": "t10-q16",
+      "type": "Tình huống",
+      "topic": "Teardown",
+      "prompt": "C worker đọc B, muốn remove. Làm gì?",
+      "options": [
+        "Free B trước worker",
+        "Stop new work, synchronize worker theo API rồi free B",
+        "Giữ lock worker cần và cancel sync"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Tránh UAF/deadlock."
+    },
+    {
+      "id": "t10-q17",
+      "type": "Đúng / Sai",
+      "topic": "Logging",
+      "prompt": "Thấy live log chứng minh tất cả device probes thành công.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Module registration khác device lifetime/probe."
+    },
+    {
+      "id": "t10-q18",
+      "type": "Đọc code",
+      "topic": "Module",
+      "prompt": "obj-m := lifecycle.o sinh artifact nào?",
+      "options": [
+        "lifecycle.ko sau Kbuild",
+        "lifecycle userspace ELF",
+        "DTB"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Kbuild compiles external module."
+    },
+    {
+      "id": "t10-q19",
+      "type": "Chọn nhiều",
+      "topic": "Evidence",
+      "prompt": "Để gọi guest lifecycle PASS cần?",
+      "options": [
+        "Actual .ko load/unload status",
+        "Log injected failure đúng nhánh",
+        "Model host PASS thay runtime",
+        "So WARN/oops mới"
+      ],
+      "correct": [
+        0,
+        1,
+        3
+      ],
+      "explanation": "Evidence scope khác."
+    },
+    {
+      "id": "t10-q20",
+      "type": "Chọn một",
+      "topic": "Unload",
+      "prompt": "rmmod báo in use nên?",
+      "options": [
+        "Force unload",
+        "Tìm refs, dừng users đúng API rồi unload normal",
+        "Xóa file .ko"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Không gỡ code đang tham chiếu."
+    },
+    {
+      "id": "t10-q21",
+      "type": "Tự luận",
+      "topic": "Review",
+      "prompt": "Thêm resource C async sau A/B: thiết kế error labels và preconditions.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: own state, acquisition fail paths, unpublish/stop/requeue/drain, reverse releases, negative errno."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t10-c1",
+      "topic": "Kernel",
+      "front": "Module khác process?",
+      "back": "Code kernel privilege, không libc/main/process sandbox riêng."
+    },
+    {
+      "id": "t10-c2",
+      "topic": "Kernel",
+      "front": "Built-in y?",
+      "back": "Link kernel và initcall boot, không unload qua rmmod."
+    },
+    {
+      "id": "t10-c3",
+      "topic": "Kernel",
+      "front": "CONFIG_MODULES/UNLOAD?",
+      "back": "Hỗ trợ .ko và normal unload theo policy."
+    },
+    {
+      "id": "t10-c4",
+      "topic": "Kbuild",
+      "front": "obj-m?",
+      "back": "Kbuild chọn loadable module object."
+    },
+    {
+      "id": "t10-c5",
+      "topic": "Kbuild",
+      "front": "M= ?",
+      "back": "Absolute external module source directory."
+    },
+    {
+      "id": "t10-c6",
+      "topic": "Loader",
+      "front": ".ko thường ELF type?",
+      "back": "ET_REL, kernel relocate và resolve symbols."
+    },
+    {
+      "id": "t10-c7",
+      "topic": "Loader",
+      "front": "Init success/fail?",
+      "back": "0 success; negative errno fail và self-unwind."
+    },
+    {
+      "id": "t10-c8",
+      "topic": "Lifecycle",
+      "front": "__init?",
+      "back": "Code init có thể free sau init; không dùng runtime callback."
+    },
+    {
+      "id": "t10-c9",
+      "topic": "Lifecycle",
+      "front": "__exit?",
+      "back": "Normal teardown annotation; built-in exit có thể bỏ."
+    },
+    {
+      "id": "t10-c10",
+      "topic": "Lifecycle",
+      "front": "Init fail có gọi exit?",
+      "back": "Không; module tự release acquired resources."
+    },
+    {
+      "id": "t10-c11",
+      "topic": "Symbols",
+      "front": "EXPORT_SYMBOL?",
+      "back": "Công bố kernel symbol cho modules theo policy."
+    },
+    {
+      "id": "t10-c12",
+      "topic": "Metadata",
+      "front": "0444 module_param?",
+      "back": "Read-only sysfs parameter khi applicable, set lúc load."
+    },
+    {
+      "id": "t10-c13",
+      "topic": "Allocation",
+      "front": "kmalloc/kzalloc?",
+      "back": "kmalloc chưa init, kzalloc zero-init; kfree."
+    },
+    {
+      "id": "t10-c14",
+      "topic": "Allocation",
+      "front": "GFP_KERNEL?",
+      "back": "Sleepable allocation context; có thể reclaim/sleep."
+    },
+    {
+      "id": "t10-c15",
+      "topic": "Allocation",
+      "front": "GFP_ATOMIC?",
+      "back": "Không sleep nếu phù hợp atomic context, vẫn fail."
+    },
+    {
+      "id": "t10-c16",
+      "topic": "Allocation",
+      "front": "vmalloc?",
+      "back": "Virtual contiguous, không nhất thiết physical contiguous."
+    },
+    {
+      "id": "t10-c17",
+      "topic": "Unwind",
+      "front": "Fail_step1?",
+      "back": "Release A, -ENOMEM, no exit."
+    },
+    {
+      "id": "t10-c18",
+      "topic": "Unwind",
+      "front": "Fail_step2?",
+      "back": "Release B rồi A, -ENOMEM."
+    },
+    {
+      "id": "t10-c19",
+      "topic": "Lifetime",
+      "front": "Module ref vs object ref?",
+      "back": "Giữ code alive vs giữ instance data alive."
+    },
+    {
+      "id": "t10-c20",
+      "topic": "Logging",
+      "front": "Dmesg log release chứng minh no leaks?",
+      "back": "Chỉ marker path, cần instrumentation mạnh hơn."
+    },
+    {
+      "id": "t10-c21",
+      "topic": "Testing",
+      "front": "Host model PASS nghĩa gì?",
+      "back": "Logical acquisition/unwind, không .ko runtime."
+    }
+  ]
+}

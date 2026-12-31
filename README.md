@@ -10,7 +10,7 @@ Không gian tự học Embedded Linux bằng tiếng Việt cho kỹ sư mới �
 4. Terminal web chỉ mô phỏng 18 lệnh, file văn bản, pipe, quyền đơn giản và chuyển hướng. Học theo năm thử thách hoặc tra mục **Lệnh Linux**. GCC, GDB, strace và phần cứng cần Linux thật.
 5. Nhấn Ctrl+K hoặc biểu tượng kính lúp để tra cứu. Lưu ghi chú Markdown, log điều tra và dấu trang. Mỗi bài có quiz ngẫu nhiên, làm lại câu sai, flashcard và checklist. Mở **Thống kê** để xem cách tính điểm.
 
-Đã phát hành **7/48 tuần (T01–T06 và bài mẫu mở trước T11)**, gồm 20 lab hướng dẫn, 7 thử thách độc lập, 150 câu hỏi, 152 thẻ và 58 câu phỏng vấn. 41 tuần còn lại có phạm vi kiến thức chi tiết, kế hoạch và đầu ra trong lộ trình, mang nhãn **Coming Soon**.
+Đã phát hành **11/48 tuần (T01–T11)**, gồm 32 lab hướng dẫn, 11 thử thách độc lập, 234 câu hỏi, 236 thẻ và 90 câu phỏng vấn. 37 tuần còn lại có phạm vi kiến thức chi tiết, kế hoạch và đầu ra trong lộ trình, mang nhãn **Coming Soon**.
 
 | Bài | Kết quả cần chứng minh | Mã thí nghiệm |
 |---|---|---|
@@ -20,9 +20,13 @@ Không gian tự học Embedded Linux bằng tiếng Việt cho kỹ sư mới �
 | [T04 · CPU, MMU và tín hiệu](src/content/lessons/t04/lesson.md) | Xác định năm mapping, kiểm tra mask, rà sơ đồ LED trên giấy | [maps.c, bank.c, pages.c](labs/t04/) |
 | [T05 · GDB và dấu vết bộ nhớ](src/content/lessons/t05/lesson.md) | Tách lỗi heartbeat khỏi leak tại nhánh thoát sớm | [decoder.c, inspect.gdb, unwind.c](labs/t05/) |
 | [T06 · Syscall và VFS](src/content/lessons/t06/lesson.md) | Đo offset, xử lý short read, trạng thái chờ và EOF | [offsets.c, stream.c, events.c](labs/t06/) |
+| [T07 · P1 trình thu dữ liệu](src/content/lessons/t07/lesson.md) | Wire protocol, parser FSM, queue, poll/HUP, monotonic timeout, TTY | [collector.c, pty_demo.c, test_collector.py](labs/t07/) |
+| [T08 · P1 phát hành và cross-build](src/content/lessons/t08/lesson.md) | ABI, sysroot, ELF, loader, 10k oracle và manifest | [abi.c, Makefile, manifest.sh](labs/t08/) |
+| [T09 · Kernel có thể tái tạo](src/content/lessons/t09/lesson.md) | Buildroot/QEMU system, boot, rootfs, release gate, P1 smoke | [guest_probe.c, smoke.sh, check_release.sh](labs/t09/) |
+| [T10 · Vòng đời module](src/content/lessons/t10/lesson.md) | Kbuild, load/init/exit, context, GFP, unwind và fault injection | [lifecycle.c, model.c, Makefile](labs/t10/) |
 | [T11 · Character Device Driver (bài mẫu)](src/content/lessons/t11/lesson.md) | 26 mục, /dev/vchar, dev_t/cdev/fops, user copy, test ABI và rollback | [vchar.c, vchar_ram.h, test.c, Makefile](labs/t11/) |
 
-T11 mở trước theo yêu cầu để đánh giá chiều sâu. T07–T10 vẫn chờ; tiến trình bình thường tiếp tục từ T07. T11 có sơ đồ luồng mở/thu gọn trong phần lý thuyết, code trùng gói lab. Chạy `make -C labs/t11 check client` để test policy và compile client không cần kernel headers. Với module, xem [hướng dẫn guest](labs/t11/README.md); CI có bước build-only với distro headers. Load/run/unload chỉ trong VM snapshot riêng, không chạy trên CI hay host.
+T11 mở trước theo yêu cầu để đánh giá chiều sâu. T07–T10 đã phát hành theo chuẩn đó; T12 là tuần tiếp theo. Bốn chương mới có 97 mục, hơn 24.000 từ phân cách bằng khoảng trắng, 12 lab + 4 thử thách, trong đó P1 có test host 100/10.000 frame, PTY và missing interpreter. T09/T10 có bài guest riêng, probe và model host; kết quả host không thay cho boot ARM, build .ko đúng guest hay runtime. CI build-only T10/T11 trên distro headers, không load. T11 có sơ đồ luồng mở/thu gọn trong phần lý thuyết, code trùng gói lab. Chạy `make -C labs/t11 check client` để test policy và compile client không cần kernel headers. Với module, xem [hướng dẫn guest](labs/t11/README.md); CI có bước build-only với distro headers. Load/run/unload chỉ trong VM snapshot riêng, không chạy trên CI hay host.
 
 Markdown là chương lý thuyết chính. Đọc [nghiên cứu giáo trình](CURRICULUM_RESEARCH.md) để hiểu cách phân bổ theo sách và tài liệu kỹ thuật. T01–T06 đã được mở rộng theo chuẩn T11 mà người học duyệt: hơn 40.000 từ phân cách bằng khoảng trắng, tổng 162 mục H2, 28 sơ đồ luồng nội tuyến, sáu chương trình C mới chạy được và sáu lab tương ứng. Nội dung đi từ mô hình trực quan tới cơ chế nội bộ và contract, code hoàn chỉnh, giải thích từng bước, ca biên, debug và kế hoạch sáu buổi. ID, checklist và mọi câu hỏi/thẻ/lab cũ được giữ nguyên; nội dung mới bổ sung ID mới. Vì chương dài hơn, vị trí cuộn theo pixel cũ có thể không trùng đoạn cũ. Web ghép thêm module.json, video, sơ đồ, bài tập và công cụ ôn luyện. Xem [lộ trình](ROADMAP.md) và [ma trận thực hành](PRACTICE_MAP.md). [Linux Embedded Level 2 – Tech HD](https://www.youtube.com/playlist?list=PLj8OZpgBcVFubDGtEh46kL4BiGh6kXcN8) là nguồn video tùy chọn. Bài viết, mã và quiz là học liệu chính.
 

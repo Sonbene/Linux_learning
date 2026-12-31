@@ -48,3 +48,13 @@
 - [x] TypeScript, ESLint, 12 test Vitest, build và gói ZIP đều thành công; bộ C lab PASS (ASan/UBSan với detect_leaks=0, không có GDB/Valgrind, chưa chạy strace hay trên hardware thật).
 - [x] Chromium: 24 ca hồi quy đạt; ca mới sau khi sửa kỳ vọng cho nhãn Gợi ý 1 đạt riêng. Kiểm tra 360/390/768/1440, theme, offline, nhập lại backup v1, đọc bài, sơ đồ, lab, quiz và thẻ.
 - [x] Cập nhật chuẩn biên soạn, hướng dẫn agent và prompt để tiếp tục T07.
+
+## Hoàn thành T07–T10 theo chuẩn giáo trình
+
+- [x] Bốn chương (97 mục H2, 16 sơ đồ luồng, hơn 24.000 từ kể cả mã), 12 lab hướng dẫn và 4 thử thách; mỗi bài 21 quiz, 21 flashcards và 8 câu phỏng vấn. Không đổi ID/tiến độ T01–06/T11.
+- [x] T07 collector wire format/FSM, checksum, sequence, queue, poll/deadline và PTY; test 100 frame mỗi chunk 1/7/64, ca lỗi, HUP preloaded và raw PTY.
+- [x] T08 cùng collector, native 10.000 frame mỗi chunk 1/7/64, ABI probe, manifest SHA-256 và đối chứng missing PT_INTERP/ENOENT.
+- [x] T09 hướng dẫn Buildroot 6.12.y/VExpress và overlay; host probe/smoke + synthetic release-gate test. T10 module lifecycle + host model 5 cases và 10 cycles, build-only CI T10/T11; no load trên CI/host.
+- [x] Gói ZIP khớp source, bộ Linux labs PASS (ASan/UBSan với detect_leaks=0; GDB/Valgrind chưa có, strace không bật). Chưa cross-build ARM, boot QEMU guest hay build/load .ko vì thiếu SDK/QEMU/KDIR tại host.
+- [x] Lint, TypeScript, 13 Vitest, production build và 30 Playwright E2E (Chromium khôi phục từ binary cache; 360/390/768/1440 px, hai theme, quiz, lab, offline, import backup cũ) PASS.
+- [x] Đồng bộ README/ROADMAP/nghiên cứu; T12 là tuần tiếp theo, T12–48 vẫn Coming Soon.
