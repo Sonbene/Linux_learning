@@ -67,3 +67,10 @@
 - [x] Lint, TypeScript, 14 Vitest và production build PASS; 34 Playwright E2E trên Chromium 149 (360/390/768/1440, quiz 14 bài, hai theme, notes, lab/hints, backup v1 và offline).
 - [x] Giới hạn: chưa có matching kernel headers/guest nên chưa build/load/test .ko tại host, CI thêm build-only T12–T14; -m32 thiếu multilib header, GDB/Valgrind không cài, ptrace bị từ chối. Không đánh dấu hardware/compat runtime PASS.
 - [x] Đồng bộ README, lộ trình và nghiên cứu. T15 là tuần tiếp theo; 34 tuần chưa viết chi tiết giữ Coming Soon.
+
+## Sửa hiển thị bảng Markdown
+
+- [x] Rà 26 bảng ở 13 chương; tất cả dùng cú pháp pipe-table hợp lệ, không sửa nội dung hay stable ID.
+- [x] Thêm remark-gfm cho MD dùng chung bài học/sổ tay; table semantic, viền/hàng xen kẽ theo theme, khung cuộn ngang focus được.
+- [x] Playwright so số hàng/cột với source ở cả bốn viewport và offline; ca T13 kiểm header/cell, cuộn phím và hai theme; sổ tay kiểm inline code trong bảng.
+- [x] 14 Vitest, TypeScript, lint, production build và 35 Playwright PASS; Linux lab suite PASS với ASan/UBSan detect_leaks=0 (GDB/Valgrind thiếu, strace giới hạn như trước). Không thay đổi driver/lab.

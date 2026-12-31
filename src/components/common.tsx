@@ -2,6 +2,7 @@ import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, Copy, Download, Search, X } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import '../lib/highlighting'
 import { Highlight, themes, type Language } from 'prism-react-renderer'
 import { useStore } from '../lib/store'
@@ -233,7 +234,18 @@ function FlowMap({ source }: { source: string }) {
 export const MD = memo(function MD({ text }: { text: string }) {
   return (
     <ReactMarkdown
+      remarkPlugins={[remarkGfm]}
       components={{
+        table: ({ children }) => (
+          <div
+            className="mdTableScroll"
+            role="region"
+            aria-label="Bảng nội dung · cuộn ngang khi cần"
+            tabIndex={0}
+          >
+            <table className="mdTable">{children}</table>
+          </div>
+        ),
         pre: ({ children }) => <>{children}</>,
         code: ({ className, children }) =>
           className === 'language-flow' ? (

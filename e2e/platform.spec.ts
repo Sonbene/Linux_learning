@@ -20,6 +20,37 @@ test.beforeEach(({ page }) => {
 })
 test.afterEach(({ page }) => expect(errors.get(page)).toEqual([]))
 const data = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('elm:v1') || '{}'))
+// Compare every authored table against the rendered DOM. Fenced code (including flow maps)
+// is excluded so C operators, logging examples and terminal pipes aren't counted as tables.
+function tableShapes(id: string) {
+  const source = readFileSync('src/content/lessons/' + id + '/lesson.md', 'utf8')
+  const prose = source.replace(/^\x60{3}[^\n]*\n[\s\S]*?^\x60{3}[ \t]*$/gm, '')
+  return [...prose.matchAll(/^(\|[^\n]+\|)\n(\|(?:\s*:?-+:?\s*\|)+)\n((?:\|[^\n]+\|(?:\n|$))*)/gm)].map(
+    ([, header, , body]) => ({
+      columns: header.split(/(?<!\\)\|/).length - 2,
+      rows: body.trim().split('\n').filter(Boolean).length,
+    }),
+  )
+}
+async function checkLessonTables(page: Page, id: string) {
+  const tables = page.locator('article table.mdTable')
+  const expected = tableShapes(id)
+  await expect(tables, id + ': authored table count').toHaveCount(expected.length)
+  const shapes = await tables.evaluateAll((nodes) =>
+    nodes.map((node) => ({
+      columns: node.querySelectorAll('thead th').length,
+      rows: node.querySelectorAll('tbody tr').length,
+    })),
+  )
+  expect(shapes, id + ': table dimensions').toEqual(expected)
+  const wrongRow = await tables.evaluateAll((nodes) =>
+    nodes.some((node) => {
+      const columns = node.querySelectorAll('thead th').length
+      return [...node.querySelectorAll('tbody tr')].some((row) => row.children.length !== columns)
+    }),
+  )
+  expect(wrongRow, id + ': complete table rows').toBe(false)
+}
 for (const width of [360, 390, 768, 1440]) {
   test('navigation and content at ' + width, async ({ page }) => {
     await page.setViewportSize({ width, height: 850 })
@@ -58,6 +89,7 @@ for (const width of [360, 390, 768, 1440]) {
         await expect(page.locator('main h1')).toHaveText(entry.title)
         await expect(page.getByText(/Engineering Mindset/).first()).toBeAttached()
         await expect(page.locator('article pre').first()).toBeAttached()
+        await checkLessonTables(page, entry.id)
         const step = page.locator('.diagram button').last()
         await step.click()
         await expect(step).toHaveAttribute('aria-pressed', 'true')
@@ -177,6 +209,7 @@ test('production cache survives offline reload', async ({ page, context }) => {
     await page.reload()
     await expect(page.locator('main h1')).toHaveText(weeks.find((w) => w.id === lesson.id)!.title)
     await expect(page.locator('article pre').first()).toBeAttached()
+    await checkLessonTables(page, lesson.id)
   }
   const archive = await page.evaluate(
     async () => (await (await fetch('labs.zip')).arrayBuffer()).byteLength,
@@ -202,10 +235,17 @@ test('Markdown import, export, pinned note, journal and personal card', async ({
   await page.goto('/#/so-tay')
   await page
     .locator('input[type=file]')
-    .setInputFiles({ name: 'VFS.md', mimeType: 'text/markdown', buffer: Buffer.from('## Test read') })
+    .setInputFiles({
+      name: 'VFS.md',
+      mimeType: 'text/markdown',
+      buffer: Buffer.from('## Test read\n\n| Command | Result |\n|---|---:|\n| `read()` | 4 |'),
+    })
   await page.getByLabel('Ghim', { exact: true }).click()
   await page.getByText('Xem trước Markdown').click()
   await expect(page.getByRole('heading', { name: 'Test read' })).toBeVisible()
+  await expect(page.getByRole('table')).toHaveCount(1)
+  await expect(page.getByRole('columnheader', { name: 'Command' })).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'read()' }).locator('code')).toHaveText('read()')
   const exported = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Markdown', exact: true }).click()
   const file = await (await exported).path()
@@ -496,5 +536,40 @@ test('T12–T14 expose full chapters, progressive hints and independent challeng
     await expect(page.getByText('Gợi ý 1 · ' + lab.hints[0], { exact: true })).toBeVisible()
     await page.goto('/#/bai/' + m.id)
     await expect(page.locator('article a[href="#/lab/' + m.challenge.id + '"]')).toHaveCount(1)
+  }
+})
+
+test('T13 ioctl table is readable, scrollable and complete on mobile in both themes', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 850 })
+  await page.goto('/#/bai/t13')
+  const section = page.locator('article section').filter({
+    has: page.getByRole('heading', { name: '7. Hướng copy và validation chính xác', exact: true }),
+  })
+  const table = section.getByRole('table')
+  await expect(table.getByRole('columnheader')).toHaveText([
+    'Command', 'Buffer ứng dụng', 'Kernel thao tác', 'Thành công',
+  ])
+  await expect(table.locator('tbody tr')).toHaveCount(3)
+  await expect(table.locator('tbody tr').last().getByRole('cell')).toHaveText([
+    'Unknown', 'không cần truy cập', 'từ chối theo exact cmd', 'ENOTTY',
+  ])
+  const wrapper = section.getByRole('region', { name: 'Bảng nội dung · cuộn ngang khi cần' })
+  await wrapper.scrollIntoViewIfNeeded()
+  await expect(wrapper).toBeVisible()
+  expect(await wrapper.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+  await wrapper.focus()
+  await expect(wrapper).toBeFocused()
+  await wrapper.press('ArrowRight')
+  await expect.poll(() => wrapper.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+  const header = table.getByRole('columnheader').first()
+  const darkBackground = await header.evaluate((el) => getComputedStyle(el).backgroundColor)
+  await page.getByLabel('Chế độ sáng').click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  expect(await header.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(darkBackground)
+  await expect(table.locator('tbody tr')).toHaveCount(3)
+  if (process.env.QA_IMAGES) {
+    await wrapper.evaluate((el) => { el.scrollLeft = 0 })
+    await wrapper.screenshot({ path: '/tmp/elm-table-mobile.png' })
   }
 })
