@@ -60,6 +60,7 @@ const q = z
   )
 const schema = z.object({
   id: key,
+  sample: z.boolean().optional(),
   summary: s,
   objectives: items.min(3),
   diagram: z.array(z.tuple([s, s])).min(3),

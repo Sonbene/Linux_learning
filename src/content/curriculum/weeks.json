@@ -374,11 +374,11 @@
   },
   {
     "id": "t11",
-    "title": "Device number và cdev",
+    "title": "Character Device Driver – từ cơ chế đến triển khai",
     "phase": 2,
     "requires": ["t06", "t10"],
-    "prereq": "Callback, struct file, lỗi init",
-    "objective": "Đăng ký cdev rồi truy cập được từ client, hiểu đường publish.",
+    "prereq": "C pointer, Linux syscall/VFS (T06), kernel build và lifecycle (T09–10; phần tối thiểu được giải thích trong bài mẫu)",
+    "objective": "Hiểu đầy đủ character device, registration và dispatch; build module RAM /dev/vchar, kiểm chứng ABI và lifetime.",
     "videos": [
       {
         "video": 1,
@@ -407,7 +407,9 @@
       "cdev_init/add/del, class/device và uevent",
       "devtmpfs/udev, /dev node và quyền truy cập",
       "Device publish ordering và lỗi đăng ký từng bước",
-      "User client open/close và kiểm tra lifetime"
+      "User client open/close và kiểm tra lifetime",
+      "User copy, finite RAM ABI, offset, short I/O, EOF, mutex và các đường lỗi",
+      "Kbuild, runtime test, ioctl/blocking/IRQ và liên hệ subsystem phần cứng"
     ]
   },
   {

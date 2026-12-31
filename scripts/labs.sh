@@ -83,3 +83,8 @@ if [ "${TRACE_LABS:-0}" = 1 ]; then
     grep -q ESPIPE stream.log
     grep -q EAGAIN stream.log
 else echo 'SKIP strace (set TRACE_LABS=1 on a Linux host with ptrace)'; fi
+
+cd ../t11
+# Host-only: shared buffer policy and userspace-client compilation.
+# Never load a kernel module in the build/test host.
+make check client

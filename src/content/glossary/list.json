@@ -313,5 +313,122 @@
     "example": "Stub trả -1 và đặt errno thành EINTR.",
     "related": "System call, Short read",
     "lesson": "t06"
+  },
+  {
+    "term": "Character device",
+    "vi": "Thiết bị ký tự",
+    "definition": "Giao diện character special file có file_operations theo ABI của driver.",
+    "plain": "Thiết bị được truy cập qua fd, có thể là byte, event hoặc control.",
+    "example": "/dev/vchar, /dev/null",
+    "related": "VFS, cdev, dev_t",
+    "lesson": "t11"
+  },
+  {
+    "term": "dev_t",
+    "vi": "Số thiết bị",
+    "definition": "Kiểu biểu diễn cặp major/minor trong kernel.",
+    "plain": "Địa chỉ logic để core tra registration; không phải địa chỉ MMIO.",
+    "example": "MAJOR(devno), MINOR(devno)",
+    "related": "Character device, cdev",
+    "lesson": "t11"
+  },
+  {
+    "term": "cdev",
+    "vi": "Character device registration",
+    "definition": "Đối tượng kernel liên kết dải dev_t với file_operations.",
+    "plain": "Bảng dispatch live sau cdev_add.",
+    "example": "cdev_init(&d->cdev, &fops)",
+    "related": "dev_t, file_operations",
+    "lesson": "t11"
+  },
+  {
+    "term": "file_operations",
+    "vi": "Bảng thao tác file",
+    "definition": "Tập callback được VFS dùng cho struct file.",
+    "plain": "Cầu nối read/write/open của app tới code driver.",
+    "example": ".read = vchar_read",
+    "related": "VFS, cdev, File descriptor",
+    "lesson": "t11"
+  },
+  {
+    "term": "private_data",
+    "vi": "Ngữ cảnh mỗi lần mở",
+    "definition": "Pointer driver/subsystem dùng trong struct file.",
+    "plain": "Gắn instance hoặc session để callback truy cập đúng state.",
+    "example": "file->private_data = d",
+    "related": "Ownership, Lifetime, cdev",
+    "lesson": "t11"
+  },
+  {
+    "term": "uaccess",
+    "vi": "Truy cập user memory",
+    "definition": "API kernel đọc/ghi vùng địa chỉ user theo contract và context.",
+    "plain": "Không dereference user pointer như kernel RAM.",
+    "example": "copy_from_user(tmp, buf, n)",
+    "related": "System call, MMU, Buffer",
+    "lesson": "t11"
+  },
+  {
+    "term": "devtmpfs",
+    "vi": "Filesystem node thiết bị",
+    "definition": "Filesystem do kernel duy trì node thiết bị theo device model khi được cấu hình và mount.",
+    "plain": "Cung cấp node /dev; udev có thể áp policy thêm.",
+    "example": "ls -l /dev/vchar",
+    "related": "dev_t, Character device",
+    "lesson": "t11"
+  },
+  {
+    "term": "uevent",
+    "vi": "Thông báo device model",
+    "definition": "Sự kiện kernel xuất cho userspace về thay đổi object/device.",
+    "plain": "Manager như udev dùng để xử lý node/policy.",
+    "example": "device_create công bố device",
+    "related": "devtmpfs, Device Tree",
+    "lesson": "t11"
+  },
+  {
+    "term": "ERR_PTR",
+    "vi": "Con trỏ mã lỗi",
+    "definition": "Convention kernel mã hóa negative errno trong pointer.",
+    "plain": "Dùng IS_ERR và PTR_ERR, không chỉ check NULL.",
+    "example": "class_create(name)",
+    "related": "Lifetime, cdev",
+    "lesson": "t11"
+  },
+  {
+    "term": "Mutex",
+    "vi": "Khóa loại trừ có thể ngủ",
+    "definition": "Primitive bảo vệ critical section trong context cho phép sleep.",
+    "plain": "Chỉ một holder truy cập state khi giữ lock.",
+    "example": "mutex_lock_interruptible(&d->lock)",
+    "related": "Buffer, Invariant, Lifetime",
+    "lesson": "t11"
+  },
+  {
+    "term": "Wait queue",
+    "vi": "Hàng đợi chờ sự kiện",
+    "definition": "Cơ chế kernel cho task chờ predicate và thức khi sự kiện xảy ra.",
+    "plain": "Không busy-loop khi stream tạm rỗng.",
+    "example": "wait_event_interruptible(...)",
+    "related": "EAGAIN, Interrupt",
+    "lesson": "t11"
+  },
+  {
+    "term": "ioctl",
+    "vi": "Lệnh điều khiển thiết bị",
+    "definition": "Syscall gửi request và argument theo ABI do driver công bố.",
+    "plain": "Control path khi read/write không đủ diễn tả operation.",
+    "example": "ioctl(fd, request, arg)",
+    "related": "ABI, file_operations",
+    "lesson": "t11"
+  },
+  {
+    "term": "Kbuild",
+    "vi": "Hệ thống build kernel",
+    "definition": "Hạ tầng build theo config, architecture, generated headers và symbol metadata.",
+    "plain": "Compile module bằng tree phù hợp target.",
+    "example": "make -C KDIR M=PWD modules",
+    "related": "Dependency, ELF, ABI",
+    "lesson": "t11"
   }
 ]

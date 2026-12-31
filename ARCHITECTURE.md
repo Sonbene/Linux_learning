@@ -17,7 +17,7 @@
 
 ## Luồng nội dung
 
-Mỗi tuần có ID tNN. Danh sách tuần xác định thứ tự, điều kiện và mốc video. Có module hợp lệ thì sinh bài học, quiz, lab, thẻ, chỉ mục tìm kiếm và đường dẫn liên quan. Tuần chưa có module chỉ hiện kế hoạch. Nội dung được đóng gói lúc build để có thể học ngoại tuyến. Khi số bài lớn hơn, có thể chia bundle theo module và thêm cơ chế tải trước theo tuần.
+Mỗi tuần có ID tNN. Danh sách tuần xác định thứ tự, điều kiện và mốc video. Có module hợp lệ thì sinh bài học, quiz, lab, thẻ, chỉ mục tìm kiếm và đường dẫn liên quan. Tuần chưa có module chỉ hiện kế hoạch. Khi có yêu cầu mở trước, module có cờ sample: true, hiển thị nhãn bài mẫu và liên kết tiên quyết, không thay đổi thứ tự tuần. Fence flow trong Markdown gồm một bước trên mỗi dòng theo dạng nhãn | diễn giải, render thành sơ đồ HTML thu gọn bằng bàn phím; không chạy mã hay script từ nội dung. Nội dung được đóng gói lúc build để có thể học ngoại tuyến. Khi số bài lớn hơn, có thể chia bundle theo module và thêm cơ chế tải trước theo tuần.
 
 ## Trạng thái người học
 

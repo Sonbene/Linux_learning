@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import {
   allLabs,
@@ -42,7 +43,11 @@ it('guards IDs, order, links, lab volume, section depth and playlist bounds', ()
     for (const n of c.related.split(' ')) expect(commands.map((x) => x.name)).toContain(n)
 })
 it('keeps lessons discoverable, complete and in curriculum order', () => {
-  expect(ready.map((w) => w.id)).toEqual(weeks.slice(0, ready.length).map((w) => w.id))
+  expect(ready.map((w) => w.id)).toEqual(weeks.filter((w) => modules[w.id]).map((w) => w.id))
+  const firstMissing = weeks.findIndex((w) => !modules[w.id])
+  if (firstMissing >= 0)
+    for (const w of ready.filter((w) => weeks.indexOf(w) > firstMissing))
+      expect(modules[w.id]?.sample).toBe(true)
   const files = Object.keys(import.meta.glob('../src/content/lessons/*/lesson.md'))
   expect(files.length).toBe(ready.length)
   expect(new Set(glossary.map((g) => g.term)).size).toBe(glossary.length)
@@ -59,4 +64,22 @@ it('keeps lessons discoverable, complete and in curriculum order', () => {
       expect(new URL(url).protocol).toBe('https:')
     }
   }
+})
+
+it('keeps the complete T11 teaching sources identical to the downloadable lab', () => {
+  const lesson = modules.t11!
+  const code = [...lesson.markdown.matchAll(/^\x60{3}(?:c|makefile)\n([\s\S]*?)^\x60{3}/gm)].map(
+    (match) => match[1].trim(),
+  )
+  for (const file of ['vchar_ram.h', 'vchar.c', 'Makefile', 'test.c'])
+    expect(code).toContain(readFileSync('labs/t11/' + file, 'utf8').trim())
+  const flows = [...lesson.markdown.matchAll(/^\x60{3}flow\n([\s\S]*?)^\x60{3}/gm)]
+  expect(flows).toHaveLength(7)
+  for (const flow of flows)
+    expect(
+      flow[1]
+        .trim()
+        .split('\n')
+        .every((line) => /^.+\|.+$/.test(line)),
+    ).toBe(true)
 })

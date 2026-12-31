@@ -159,6 +159,9 @@ export function Roadmap({ id }: { id?: string }) {
                   <span className="serial">{num(w)}</span>
                   <span className="grow">
                     <b>{w.title}</b>
+                    {modules[w.id]?.sample && (
+                      <small className="sampleLabel">Bài mẫu chuyên sâu · mở trước</small>
+                    )}
                     <small>
                       {w.level} · {w.hours} giờ · {w.videos.length ? 'Tech HD + bổ sung' : 'Bổ sung'}
                     </small>

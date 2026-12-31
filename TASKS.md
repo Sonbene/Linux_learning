@@ -31,3 +31,11 @@
 - [x] Xác nhận TypeScript, lint, unit/integration test, build, test Chromium bốn viewport, offline và bản sao v1
 - [x] Build/gói mã C; test ASan/UBSan với detect_leaks=0. GDB và Valgrind không có trong môi trường hiện tại, strace bị chặn ptrace; cần CI/Linux host phù hợp
 - [x] Cập nhật chuẩn cho tác nhân và template tạo bài sau
+
+## Bài mẫu chuyên sâu T11 — Character Device Driver
+
+- [x] Mở trước theo yêu cầu, giữ nguyên T01–T06 và thứ tự 48 tuần; T07–T10 vẫn Coming Soon.
+- [x] Viết chương 26 mục, 7 sơ đồ trong nội dung, mã driver RAM và client đầy đủ, 24 câu quiz, 26 thẻ, 10 câu phỏng vấn và ba hoạt động thực hành.
+- [x] Đối chiếu VFS và API Linux 6.12, bổ sung các điều kiện/giới hạn của code, tránh timestamp chưa xác minh.
+- [x] Chạy lint, TypeScript, 11 test Vitest, production build, bộ lab C (policy model T11 PASS và client compile), kiểm tra ZIP và 4 viewport Chromium. Sửa lỗi thu gọn sơ đồ phát hiện trong E2E và chạy lại ca kiểm thử thành công.
+- [x] Ghi rõ module .ko chưa build/load tại host thiếu headers; CI có build-only, runtime phải kiểm chứng trong guest.

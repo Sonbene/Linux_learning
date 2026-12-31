@@ -311,7 +311,8 @@ test('new practical modules, manual disclosure and next roadmap node', async ({ 
       await page.getByText('Về bài học').click()
     }
   }
-  const next = weeks[published.length]
+  const lastId = published.at(-1)?.id
+  const next = weeks[weeks.findIndex((w) => w.id === lastId) + 1]
   if (next) {
     await page.getByRole('link', { name: /Tiếp theo.*Coming Soon/ }).click()
     await expect(page.locator('#' + next.id + ' button[aria-expanded]')).toHaveAttribute(
@@ -407,4 +408,27 @@ test('textbook syllabus, long chapter TOC and optional videos', async ({ page })
   await page.getByText('Xem video liên quan và mốc tham khảo').click()
   await expect(page.getByRole('button', { name: 'Tải video YouTube' }).first()).toBeVisible()
   await expect(page.locator('iframe')).toHaveCount(0)
+})
+
+test('out-of-order character device sample, inline flow and prerequisite links', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 850 })
+  await page.goto('/')
+  await page.locator('.sampleLink[href="#/bai/t11"]').click()
+  await expect(page.locator('main h1')).toContainText('Character Device Driver')
+  await expect(page.getByLabel('Bài mẫu chuyên sâu', { exact: true })).toBeVisible()
+  await expect(page.locator('article section > h2')).toHaveCount(26)
+  await expect(page.locator('.flowMap')).toHaveCount(7)
+  const detail = page.locator('.flowMap details').first()
+  await expect(detail).toHaveAttribute('open', '')
+  await detail.locator('summary').click()
+  await expect(detail).not.toHaveAttribute('open', '')
+  await detail.locator('summary').click()
+  await expect(detail).toHaveAttribute('open', '')
+  await page.getByRole('button', { name: 'Mục lục', exact: true }).click()
+  await page.getByRole('button', { name: /16 · Mã nguồn hoàn chỉnh/ }).click()
+  await expect(page.locator('article h2').filter({ hasText: '16 · Mã nguồn hoàn chỉnh' })).toBeVisible()
+  await expect(page.locator('article pre').filter({ hasText: 'module_init(vchar_init)' })).toHaveCount(1)
+  await page.goto('/#/lo-trinh/t07')
+  await expect(page.locator('#t07').getByText('Coming Soon', { exact: true })).toBeVisible()
+  await expect(page.locator('#t11').getByText('Bài mẫu chuyên sâu · mở trước')).toBeVisible()
 })

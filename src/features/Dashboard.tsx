@@ -251,6 +251,18 @@ export function Dashboard() {
         </div>
       }
     >
+      {ready
+        .filter((item) => modules[item.id]?.sample)
+        .map((item) => (
+          <Link className="panel sampleLink" to={'/bai/' + item.id} key={item.id}>
+            <BookOpen aria-hidden="true" />
+            <div>
+              <small>Bài mẫu chuyên sâu · đọc trước</small>
+              <b>{item.title}</b>
+            </div>
+            <span className="sub">Mở bài</span>
+          </Link>
+        ))}
       <div className="dashGrid">
         <section className="panel hero">
           <Board />

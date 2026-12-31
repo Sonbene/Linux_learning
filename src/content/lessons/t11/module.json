@@ -1,0 +1,594 @@
+{
+  "id": "t11",
+  "sample": true,
+  "summary": "Chương mẫu chuyên sâu gồm 26 phần. Đi từ mô hình driver, VFS và dev_t tới mã nguồn hoàn chỉnh của /dev/vchar, một thiết bị RAM 256 byte, cùng bài test boundary, error unwind, concurrency và định hướng driver phần cứng.",
+  "objectives": [
+    "Tự giải thích đường open/read/write/close qua VFS và callback; phân biệt inode, struct file, device number, cdev, device model.",
+    "Thiết kế ABI byte hữu hạn, kiểm tra count/offset/length và xử lý user copy một phần đúng nghĩa.",
+    "Đọc và viết module cdev với state trước publish, .owner, mutex và cleanup từng nhánh.",
+    "Build đúng kernel headers; đối chiếu /dev, sysfs, log, client test và failure injection trong guest.",
+    "Phân biệt lab RAM với thiết bị thật, chọn subsystem, mô hình blocking/IRQ và lifetime phù hợp."
+  ],
+  "diagram": [
+    [
+      "Application",
+      "App gọi open/read/write bằng libc; fd là handle trong bảng descriptor, không phải địa chỉ thiết bị."
+    ],
+    [
+      "VFS / inode",
+      "Path lookup tìm character special inode chứa i_rdev. chrdev_open tìm cdev và thay f_op."
+    ],
+    [
+      "dev_t / cdev",
+      "alloc_chrdev_region dành số; cdev_add publish mapping; device model và node là lớp riêng."
+    ],
+    [
+      "file_operations",
+      "open gắn private_data; read/write kiểm hợp đồng; release theo reference cuối. .owner giữ module reference."
+    ],
+    [
+      "RAM và uaccess",
+      "Mutex bảo vệ bytes/len; copy_from_user trả residual; chỉ commit prefix; read helper cập nhật offset."
+    ],
+    [
+      "Board thật",
+      "Thay backing RAM bằng subsystem/resource phù hợp, xử lý IRQ/DMA, clock, lifetime và kiểm chứng hardware. Không thực hiện ở lab này."
+    ]
+  ],
+  "interviews": [
+    "Mô tả toàn bộ đường open('/dev/vchar') đến vchar_open; giải thích vai trò của i_rdev và replace_fops.",
+    "Major/minor, struct cdev, class/device và /dev node khác nhau ở gì? Vì sao node có thể thiếu dù module live?",
+    "Một open, hai dup, một open mới: bao nhiêu struct file và release? Offset, data được chia sẻ thế nào?",
+    "Tại sao không memcpy user pointer? copy_from_user trả 3 khi n=10, bạn xử lý ret và RAM ra sao?",
+    "Chỉ ra invariant capacity/len/pos và cách write 257 byte báo short, rồi ENOSPC.",
+    "Giải thích .owner, cdev_del và hot-unplug; có thể free state ngay khi remove không?",
+    "init fail sau device_create cần unwind những gì? Khi nào dùng IS_ERR/PTR_ERR?",
+    "So sánh mutex, spinlock, atomic/refcount và wait queue; context nào cho phép copy user?",
+    "Nếu cảm biến stream chưa có dữ liệu, vì sao read0 không giống -EAGAIN? poll phối hợp thế nào?",
+    "Khi đưa driver lên SoC thật, chọn cdev hay subsystem? Kiểm tra đường resource và lỗi build/load ra sao?"
+  ],
+  "check": [
+    "Vẽ được quan hệ fd → struct file → file_operations → vchar_dev và inode/dev_t/cdev.",
+    "Giải thích chính xác major/minor, sysfs, node và module lifecycle, bao gồm publish/unwind.",
+    "Tự tính pos, len, return cho read/write, dup, short copy, EOF và ENOSPC.",
+    "Đọc được toàn bộ vchar.c, nêu lý do staging, uaccess, mutex và owner, giới hạn concurrent shared fd.",
+    "Chạy host model/client build; nếu có guest, ghi bằng chứng build/load, node, ABI test và cleanup; nếu chưa có thì đánh dấu việc còn nợ trong ghi chú.",
+    "Nêu được khác biệt giữa finite RAM và stream/hardware driver, chọn next subsystem/teardown."
+  ],
+  "ai": "AI nói: 'copy_from_user trả số byte đã ghi, cứ return kết quả đó; cdev_add chỉ đăng ký tên nên cứ gọi trước mutex_init. Có mutex rồi thì dup đọc đồng thời chắc chắn atomic, và xóa node là đủ để unload.' Review từng mệnh đề theo hợp đồng API, residual, publish timing, f_pos và lifetime. Thiết kế test phản ví dụ trong guest an toàn, không force unload.",
+  "resources": [
+    ["Linux 6.12 · VFS / struct file_operations", "https://docs.kernel.org/6.12/filesystems/vfs.html"],
+    [
+      "Linux 6.12 · Kernel API / character devices",
+      "https://docs.kernel.org/6.12/core-api/kernel-api.html"
+    ],
+    [
+      "Linux 6.12 · fs/char_dev.c (source, Cregit)",
+      "https://cregit.linuxsources.org/code/6.12/fs/char_dev.c.html"
+    ],
+    [
+      "Linux 6.12 · fs/libfs.c / simple_read_from_buffer",
+      "https://cregit.linuxsources.org/code/6.12/fs/libfs.c.html"
+    ],
+    [
+      "Linux 6.12 · kernel hacking / user copy and context",
+      "https://docs.kernel.org/6.12/kernel-hacking/hacking.html"
+    ],
+    ["Linux 6.12 · Building external modules", "https://docs.kernel.org/6.12/kbuild/modules.html"],
+    ["Linux 6.12 · Device model", "https://docs.kernel.org/6.12/driver-api/driver-model/device.html"],
+    ["Linux 6.12 · ioctl interfaces", "https://docs.kernel.org/6.12/driver-api/ioctl.html"],
+    ["Linux 6.12 · Miscellaneous devices", "https://docs.kernel.org/6.12/driver-api/misc_devices.html"],
+    ["man-pages · open(2)", "https://man7.org/linux/man-pages/man2/open.2.html"],
+    ["man-pages · dup(2)", "https://man7.org/linux/man-pages/man2/dup.2.html"],
+    ["man-pages · mknod(2)", "https://man7.org/linux/man-pages/man2/mknod.2.html"]
+  ],
+  "labs": [
+    {
+      "id": "t11-l1",
+      "title": "Từ vchar_ram.h đến node /dev/vchar",
+      "goal": "Kiểm chứng buffer policy trên host rồi lần theo region, device model, cdev và node trong guest.",
+      "minutes": 90,
+      "env": "VM Linux có snapshot và quyền quản trị riêng; kernel >=6.4 (bài đối chiếu Linux 6.12). Không nạp trên host, board công ty, Android hoặc terminal mô phỏng.",
+      "tools": "GCC, GNU Make, kbuild và headers đúng guest, lsmod, modinfo, /proc, /sys, dmesg",
+      "steps": [
+        "Tải labs/t11, đọc ABI; viết bảng len/pos/capacity và predict output model check.",
+        "Chạy make check client, xác nhận build user space; đây không phải kernel runtime.",
+        "Trong guest, snapshot, xác nhận headers, make module và kiểm file/modinfo. Không force load.",
+        "Nạp vchar; ghi major/minor thực tế từ sysfs, /proc/devices, ls -l /dev/vchar. Nếu node thiếu, xem mục 15 và chỉ tạo node khi đúng lab.",
+        "Với buffer mới rỗng, tee/cat, thu log open/release rồi unload bình thường."
+      ],
+      "commands": "make check client\n# Các lệnh dưới chỉ guest VM có headers và đúng /dev/vchar\nuname -r\nmake module\nmodinfo ./vchar.ko\nsudo insmod ./vchar.ko\ncat /sys/class/vchar/vchar/dev\nls -l /dev/vchar\ngrep -w vchar /proc/devices\n# Xác nhận major/minor thật khớp trước khi ghi\nprintf 'Hello Embedded Linux\\n' | sudo tee /dev/vchar\nsudo cat /dev/vchar\nsudo dmesg | grep 'vchar:' | tail -12\nsudo rmmod vchar",
+      "expected": "Host model dự kiến PASS: shared buffer policy, cap, prefix, gaps, zero and overwrite và compiler exit 0. Guest dự kiến M:0 khớp node c, tee/cat trả chuỗi 21 byte gồm newline, log ready/open/release/removed. Không cố định M hay timestamp.",
+      "why": "Cấp số, dispatch, device model và tên node là các lớp độc lập. cat dùng open mới bắt đầu offset 0; helper read đến len rồi EOF.",
+      "pitfall": "Không dùng kernel headers lệch release, không ghi node cũ chưa so major/minor, không chmod 777 hoặc rmmod -f.",
+      "debug": "Nếu build fail xem kernel headers và signature class_create; insmod fail xem dmesg/vermagic; ENOENT kiểm devtmpfs/udev, ENXIO so dev_t/cdev; EACCES kiểm policy.",
+      "criteria": [
+        "Ghi đúng output host check và compiler; phân biệt đã chạy host hay guest.",
+        "Nếu có guest, lưu actual major:minor từ sysfs, node c tương ứng, output cat, log cleanup; nếu chưa có guest ghi việc còn nợ, không bịa log."
+      ],
+      "extra": "Trên guest đọc /sys/dev/char/M:m theo major đã quan sát. So sánh dev_t với inode number bằng stat, không sửa device khác.",
+      "hints": [
+        "Vùng số vchar có thể nằm trong /proc/devices ngay cả trước khi cdev live. Tìm bằng chứng từng lớp.",
+        "Tại sao node file không có size bằng 256? Dùng ls -l đọc cặp major/minor và so nội dung sysfs."
+      ],
+      "solution": "make check client chạy phần policy và compile test. Trong guest đúng headers, insmod tạo vùng số và sysfs, node do cơ chế /dev quản. Vẽ path → inode.i_rdev → cdev → fops rồi đo tee/cat trên instance đã xác minh. Khi unload, cdev_del ngăn open, device/class/region được thu hồi; chỉ xóa node thủ công do mình tạo."
+    },
+    {
+      "id": "t11-l2",
+      "title": "Kiểm chứng read/write, dup, NUL và giới hạn 256 byte",
+      "goal": "Dùng test.c và dự đoán state để phân biệt short I/O, offset, EOF, ENOSPC và reference.",
+      "minutes": 100,
+      "env": "VM Linux có snapshot và quyền quản trị riêng; kernel >=6.4 (bài đối chiếu Linux 6.12). Không nạp trên host, board công ty, Android hoặc terminal mô phỏng.",
+      "tools": "vchar_test, gcc, strace (nếu guest cho phép), dmesg, od",
+      "steps": [
+        "Đọc test.c. Vẽ bảng pA, pDup, pC, len; ghi expected cho binary packet, count257, lần write tiếp và lseek.",
+        "Đảm bảo guest module vừa load, đúng node và không có process khác. Chạy client, ghi ret/log thật; không dùng kết quả model thay runtime.",
+        "Sau khi thực nghiệm hoàn tất, unload và nạp fresh; dùng terminal A giữ fd, B thử normal rmmod (không force), Enter A rồi unload.",
+        "Đối chiếu mỗi open/release với open descriptions, không đếm fd riêng lẻ; nếu test fail, lưu bước và errno."
+      ],
+      "commands": "# Guest: fresh instance, đúng node đã xác minh.\nsudo insmod ./vchar.ko\ncat /sys/class/vchar/vchar/dev\nls -l /dev/vchar\nsudo ./vchar_test\nsudo dmesg | grep 'vchar:' | tail -20\nsudo rmmod vchar\n# Held-fd test: module mới; A: sudo ./vchar_test --hold\n# B: sudo rmmod vchar (dự kiến từ chối); Enter A rồi B unload bình thường.",
+      "expected": "Dự kiến 3 PASS lines của test.c, write257 trả256, write tiếp ENOSPC, lseek ESPIPE, dup đọc NUL sau A trong khi independent open đọc A. Held fd ngăn normal unload. Không phải log thu từ host.",
+      "why": "Hai fd dup dùng chung open file description, open mới riêng offset. len shared, p theo lần mở. EOF không mất dữ liệu. .owner/ref bảo vệ module khi fd sống.",
+      "pitfall": "Client cần buffer rỗng ban đầu; tee/cat lab trước còn data thì reload. Không chạy trên node khác; không force unload; không kết luận shared-offset concurrency atomic.",
+      "debug": "Fail read ngay đầu là module chưa fresh hoặc node sai. Fail NUL kiểm byte và length; fail cap kiểm min/copy residual, không strlen. Ghi return và errno trước cleanup.",
+      "criteria": [
+        "Dự đoán đủ 6 trạng thái, giải thích short read/write, binary NUL và dup.",
+        "Nếu guest có sẵn, lưu 3 PASS hoặc lỗi thật và kiểm held-fd; nếu chưa, compile client và ghi test runtime chưa thực hiện."
+      ],
+      "extra": "Tự thêm một ca overwrite X sau ABCD (giữ suffix), cập nhật fixture rồi viết regression test riêng trong VM.",
+      "hints": [
+        "Sau write4 qua A, offset nào thay? B=dup(A) có file struct mới không?",
+        "Count dương tại pos=256 khác count=0: đọc ABI và return; test chỉ coi success theo số byte thật."
+      ],
+      "solution": "A/dup chung p, C independent p=0. Dữ liệu chứa NUL phải kiểm memcmp/byte. Lần ghi 257 chỉ commit 256, zero write 0, positive write tiếp ENOSPC. nonseekable_open khiến lseek ESPIPE. .owner giữ reference tới khi fd cuối đóng; normal unload sau đó."
+    }
+  ],
+  "challenge": {
+    "id": "t11-l3",
+    "title": "Failure injection và review thiết kế publish/unwind",
+    "goal": "Tự kiểm chứng ba lỗi init, lý do cdev_add cuối và viết đặc tả cho driver nhiều instance.",
+    "minutes": 90,
+    "env": "VM Linux có snapshot và quyền quản trị riêng; kernel >=6.4 (bài đối chiếu Linux 6.12). Không nạp trên host, board công ty, Android hoặc terminal mô phỏng.",
+    "tools": "module parameter fail_step, dmesg, sysfs, /proc/devices, source vchar.c và API docs",
+    "steps": [
+      "Trước khi chạy, vẽ bảng resource region/class/device/cdev cho mỗi fail_step, dự đoán labels và trạng thái sau rollback.",
+      "Chạy trong guest unloaded; tập hợp exit status, sysfs, /proc/devices và dmesg cho ba lần fail. Không buộc crash hoặc thao tác MMIO.",
+      "Nạp bình thường sau fail, chạy test.c trên fresh instance rồi unload. Nếu có residue, điều tra node manager riêng.",
+      "Độc lập viết đặc tả 2 instances, mô hình private_data, lỗi registration từng bước và teardown khi open fd; không sửa kernel thật nếu chưa review."
+    ],
+    "commands": " # Chỉ guest VM, module unloaded, đã build\nfor step in 1 2 3; do\n  if sudo insmod ./vchar.ko fail_step=\"$step\"; then\n    echo \"unexpected success $step\"; sudo rmmod vchar; break\n  fi\n  test ! -e /sys/class/vchar || break\n  if grep -w vchar /proc/devices; then break; fi\ndone\nsudo dmesg | grep 'vchar:' | tail -20\nsudo insmod ./vchar.ko\n# So node với /sys/class/vchar/vchar/dev trước khi chạy\nsudo ./vchar_test\nsudo rmmod vchar",
+    "expected": "Ba init bị inject fail, mỗi vùng số/class đã lấy được giải phóng; sysfs vchar biến mất, cdev không publish. Sau đó module load bình thường nếu môi trường phù hợp. /dev có thể remove async; log actual từ guest mới là bằng chứng.",
+    "why": "Không dùng module_exit để unwind init fail; theo thứ tự ngược và chỉ xử lý resource đã lấy. Node visible có thể trước mapping. Cdev_del không hủy fd đang mở.",
+    "pitfall": "Không gọi class_destroy(ERR_PTR) hay cdev_del trước add, không hardcode major, không rmmod -f. Một init thất bại không đảm bảo kernel gọi exit.",
+    "debug": "Nếu /proc/devices còn vchar hoặc class còn, map label theo step; nếu chỉ node còn, kiểm manual node/udev. Kiểm dmesg và đúng binary/version trước kết luận.",
+    "criteria": [
+      "Bảng resource ownership và labels đúng cho 3 step, nêu publish window.",
+      "Ghi evidence nếu guest sẵn, nếu chưa thì nêu chưa runtime; design hai instance, per-device/per-open state và ref/teardown."
+    ],
+    "extra": "Đọc kernel API cdev_device_add và cdev_del, so lifetime với thiết kế tĩnh, viết phản ví dụ cho câu 'node mất thì callback không còn gọi được'.",
+    "hints": [
+      "Step1 có region; step2 có class; step3 có device. Cdev publish chưa xảy ra.",
+      "Vẽ reverse dependencies, không dựa vào node filename để biết mapping/refs còn hay không."
+    ],
+    "solution": "Step1 unregister region; step2 destroy class rồi unregister; step3 device_destroy → class_destroy → unregister. Nếu cdev_add lỗi sau init thì put kobject đã init. Normal exit cdev_del trước destroy device/class/region. Per-instance struct chứa cdev/lock/state; open giữ ref + private_data; hot-unplug offline/wake/cancel và ref cuối mới free."
+  },
+  "quiz": [
+    {
+      "id": "t11-q1",
+      "type": "Chọn một",
+      "topic": "Device model",
+      "prompt": "Character device chỉ nhận mỗi lần một byte, đúng không?",
+      "options": [
+        "Không; count và số byte thực phụ thuộc ABI của driver",
+        "Đúng; luôn 1 byte",
+        "Chỉ block device được read nhiều byte"
+      ],
+      "correct": [0],
+      "explanation": "Character interface cung cấp thao tác byte hoặc command/event; read có thể trả nhiều byte hoặc thiếu. Block subsystem là mô hình khác."
+    },
+    {
+      "id": "t11-q2",
+      "type": "Chọn nhiều",
+      "topic": "Device registration",
+      "prompt": "Chọn những phát biểu đúng về alloc_chrdev_region, cdev_add và device_create.",
+      "options": [
+        "alloc_chrdev_region dành dải số",
+        "cdev_add làm mapping dispatch live",
+        "device_create luôn bảo đảm node xuất hiện bất kể /dev",
+        "device_create công bố đối tượng device model và dev_t"
+      ],
+      "correct": [0, 1, 3],
+      "explanation": "Cấp số, dispatch và device model là ba trách nhiệm. Node còn phụ thuộc devtmpfs/udev."
+    },
+    {
+      "id": "t11-q3",
+      "type": "Đúng / Sai",
+      "topic": "Device node",
+      "prompt": "Xóa /dev/vchar sẽ chắc chắn giải phóng RAM module ngay.",
+      "options": ["Đúng", "Sai"],
+      "correct": [1],
+      "explanation": "Node chỉ là tên chứa dev_t; fd đang mở và module còn refs. Không tự unload hoặc hủy RAM."
+    },
+    {
+      "id": "t11-q4",
+      "type": "Đọc code",
+      "topic": "Device number",
+      "prompt": "MKDEV(240, 3), sau đó MAJOR(dev) và MINOR(dev) cho giá trị nào?",
+      "options": ["3 và 240", "240 và 3", "243 và 0"],
+      "correct": [1],
+      "explanation": "Macros lấy đúng hai thành phần. Không hardcode số ví dụ khi đăng ký thực."
+    },
+    {
+      "id": "t11-q5",
+      "type": "Dự đoán",
+      "topic": "Descriptor",
+      "prompt": "A=open, B=dup(A), C=open độc lập; A đọc 1 byte từ buffer ABCD. B và C lần lượt đọc byte nào?",
+      "options": ["A và A", "B và A", "B và C"],
+      "correct": [1],
+      "explanation": "B chia sẻ struct file và offset A. C có struct file mới bắt đầu 0. Nội dung RAM shared."
+    },
+    {
+      "id": "t11-q6",
+      "type": "Debug",
+      "topic": "Dispatch",
+      "prompt": "Module live, /sys/class/vchar/vchar/dev tồn tại nhưng /dev/vchar không thấy. Nên kiểm gì?",
+      "options": ["devtmpfs/udev, node policy", "Chèn sleep vào read", "Ép cdev major 240"],
+      "correct": [0],
+      "explanation": "Sysfs chứng minh device model đã publish. Thiếu node liên quan mount/manager; chưa có path để open, sửa read vô nghĩa."
+    },
+    {
+      "id": "t11-q7",
+      "type": "Tự luận",
+      "topic": "VFS",
+      "prompt": "Mô tả đường open(\"/dev/vchar\") tới vchar_open và vai trò của i_rdev, cdev, f_op.",
+      "options": [],
+      "correct": [],
+      "explanation": "Nêu path lookup và quyền; special inode i_rdev; chrdev_open tìm mapping/cdev, lấy fops, thay file->f_op, gọi vchar_open để gắn private_data; fd trả khi thành công. Không phải lookup major mỗi lần read."
+    },
+    {
+      "id": "t11-q8",
+      "type": "Tình huống",
+      "topic": "Lifetime",
+      "prompt": "App giữ một fd đang mở, đồng nghiệp muốn rmmod -f để test teardown. Bạn làm gì?",
+      "options": [
+        "Force unload ngay cho nhanh",
+        "Đóng fd và unload bình thường trong guest; nghiên cứu reference và remove riêng",
+        "Xóa node rồi force unload"
+      ],
+      "correct": [1],
+      "explanation": "Force có thể làm callback vào code/state đã bỏ. Node không biểu diễn reference. Giữ an toàn, kiểm normal unload và mô hình hot-unplug."
+    },
+    {
+      "id": "t11-q9",
+      "type": "Chọn một",
+      "topic": "User copy",
+      "prompt": "copy_from_user(tmp, buf, 10) trả 3. Có bao nhiêu byte đã copy thành công?",
+      "options": ["3", "10", "7"],
+      "correct": [2],
+      "explanation": "Return là residual, 10-3=7. Nếu có prefix, xử lý số byte thực; không trả3."
+    },
+    {
+      "id": "t11-q10",
+      "type": "Chọn nhiều",
+      "topic": "User copy",
+      "prompt": "Vì sao không memcpy trực tiếp từ user pointer vào state driver?",
+      "options": [
+        "Pointer có thể invalid/fault",
+        "count không tự giới hạn memory đích",
+        "memcpy kiểm mọi quyền và return errno",
+        "copy user có contract residual và có thể sleep"
+      ],
+      "correct": [0, 1, 3],
+      "explanation": "memcpy không phải API uaccess. Validate length và context, dùng copy_from_user; không gọi dưới spinlock."
+    },
+    {
+      "id": "t11-q11",
+      "type": "Dự đoán",
+      "topic": "Buffer ABI",
+      "prompt": "vchar len=4 chứa ABCD. Mở fd mới ghi X rồi một fd khác đọc 10 byte. Kết quả?",
+      "options": ["X, len=1", "XBCD, read=4", "ABCDX, read=5"],
+      "correct": [1],
+      "explanation": "Sample overwrite từ offset0, không truncate và không append. len=max(old,pos+n)=4."
+    },
+    {
+      "id": "t11-q12",
+      "type": "Dự đoán",
+      "topic": "Partial I/O",
+      "prompt": "p=254, count=10; copy toàn bộ số byte có thể chứa. Return và offset?",
+      "options": ["10,264", "0,254", "2,256"],
+      "correct": [2],
+      "explanation": "Giới hạn capacity: min(10,256-254)=2. Lần ghi tiếp dương báo ENOSPC, không overflow."
+    },
+    {
+      "id": "t11-q13",
+      "type": "Đọc code",
+      "topic": "Error handling",
+      "prompt": "class_create trả ERR_PTR(-ENOMEM). Đường xử lý đúng?",
+      "options": [
+        "Nếu !ptr mới báo lỗi",
+        "IS_ERR(ptr), PTR_ERR(ptr), unregister region",
+        "class_destroy(ptr) rồi return0"
+      ],
+      "correct": [1],
+      "explanation": "Pointer lỗi không NULL. Không destroy resource chưa tạo; release vùng số đã lấy."
+    },
+    {
+      "id": "t11-q14",
+      "type": "Đúng / Sai",
+      "topic": "Lifecycle",
+      "prompt": "Nếu module init fail, kernel luôn tự gọi module exit để dọn resource driver.",
+      "options": ["Đúng", "Sai"],
+      "correct": [1],
+      "explanation": "Init phải tự unwind phần acquisition thành công; exit dùng normal unload."
+    },
+    {
+      "id": "t11-q15",
+      "type": "Chọn một",
+      "topic": "Publish",
+      "prompt": "Vì sao sample cdev_add đặt cuối init?",
+      "options": [
+        "Để node chắc chắn xuất hiện trước mọi process",
+        "Không còn registration dễ fail sau khi callbacks live; state đã init",
+        "cdev_add chỉ ghi log"
+      ],
+      "correct": [1],
+      "explanation": "Mapping live ngay khi add thành công. Có thể có khoảng node visible nhưng không open được; chờ successful load."
+    },
+    {
+      "id": "t11-q16",
+      "type": "Debug",
+      "topic": "EOF",
+      "prompt": "cat đọc liên tục dù buffer hữu hạn khi read luôn trả 4. Kiểm gì trước?",
+      "options": [
+        "ppos và EOF condition, từng read ret",
+        "Tăng capacity vô hạn",
+        "Thêm pr_info(\"PASS\")"
+      ],
+      "correct": [0],
+      "explanation": "Nếu không tiến pos/read hết vẫn return positive thì cat không thấy EOF. Log pos/count/len trước sau."
+    },
+    {
+      "id": "t11-q17",
+      "type": "Chọn nhiều",
+      "topic": "Concurrency",
+      "prompt": "Các phát biểu đúng về mutex trong sample?",
+      "options": [
+        "Bảo vệ bytes và len trong callback",
+        "Được giữ trong hard IRQ cùng copy_to_user",
+        "Không tự đảm bảo positional atomicity cho shared OFD",
+        "copy user có thể sleep khi giữ mutex ở process context"
+      ],
+      "correct": [0, 2, 3],
+      "explanation": "Mutex phù hợp process context. VFS có thể snapshot pos ngoài callback; same-fd concurrency cần contract thêm."
+    },
+    {
+      "id": "t11-q18",
+      "type": "Tình huống",
+      "topic": "Blocking I/O",
+      "prompt": "Với stream sensor active nhưng tạm rỗng, nonblocking read nên làm gì theo thiết kế thông thường?",
+      "options": ["Trả0 mọi lúc", "Trả -EAGAIN và app chờ readiness", "Luôn busy-loop"],
+      "correct": [1],
+      "explanation": "EOF khác tạm chưa có dữ liệu; nonblocking không nên sleep hoặc spin. Driver sample là finite RAM, không phải stream."
+    },
+    {
+      "id": "t11-q19",
+      "type": "Chọn một",
+      "topic": "Control path",
+      "prompt": "ioctl request không hỗ trợ thường trả gì trong kernel?",
+      "options": ["0", "-ENOTTY", "-ENOSPC"],
+      "correct": [1],
+      "explanation": "ENOTTY là lỗi request không phù hợp. ENOSPC là capacity, 0 báo thành công."
+    },
+    {
+      "id": "t11-q20",
+      "type": "Tự luận",
+      "topic": "Hardware",
+      "prompt": "Tại sao không viết cdev riêng cho mọi sensor I2C, UART và LED? Đề xuất subsystem và cách nối app tới hardware.",
+      "options": [],
+      "correct": [],
+      "explanation": "Nêu hwmon/IIO, TTY, LED class/gpio-leds. Device Tree mô tả tài nguyên, driver callback xử lý protocol, framework cung cấp ABI. IRQ/DMA/MMIO context và lifetime có API riêng; dev_t không phải địa chỉ hardware."
+    },
+    {
+      "id": "t11-q21",
+      "type": "Debug",
+      "topic": "Build",
+      "prompt": "insmod báo Invalid module format. Dữ kiện nào cần kiểm trước?",
+      "options": [
+        "uname -r, modinfo vermagic, file machine, đúng headers và dmesg",
+        "Thay major/minor",
+        "Force insmod"
+      ],
+      "correct": [0],
+      "explanation": "Build ABI/config phải phù hợp target. Dmesg giúp xác định mismatch hoặc policy; không bỏ kiểm tra."
+    },
+    {
+      "id": "t11-q22",
+      "type": "Đọc code",
+      "topic": "Buffer ABI",
+      "prompt": "Driver viết vào staging tmp; copy_from_user(tmp,buf,8) trả 8. Nó nên làm gì?",
+      "options": ["Commit 8 byte zero", "Giữ RAM và pos, trả -EFAULT", "Return8 thành công"],
+      "correct": [1],
+      "explanation": "Không byte nào copy; staging ngăn zero-padding làm hỏng RAM cũ. Không tiến state."
+    },
+    {
+      "id": "t11-q23",
+      "type": "Tình huống",
+      "topic": "Udev",
+      "prompt": "Node /dev/vchar từ lần load trước có major 245; sysfs lần này báo 246:0. Bạn xử lý ra sao?",
+      "options": [
+        "Ghi thử lên node cũ",
+        "Xác minh manager; điều chỉnh đúng node lab bằng số hiện tại, không ghi node chưa kiểm",
+        "Sửa module dùng 245 bằng mọi giá"
+      ],
+      "correct": [1],
+      "explanation": "Major động có thể đổi; node stale có thể mở thiết bị khác. So số trước access, giữ quyền tối thiểu."
+    },
+    {
+      "id": "t11-q24",
+      "type": "Chọn một",
+      "topic": "Release",
+      "prompt": "open một lần, dup 2 lần, đóng lần lượt cả 3 fd. Bình thường callback release bao nhiêu lần nếu không refs khác?",
+      "options": ["3", "0", "1"],
+      "correct": [2],
+      "explanation": "Ba fd cùng OFD, release khi reference cuối. open counter đếm OFD, không phải fd."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t11-c1",
+      "topic": "Device model",
+      "front": "Character device có bắt buộc mỗi call chỉ một byte?",
+      "back": "Không. Count và số byte trả phụ thuộc ABI; có thể stream, finite buffer, command hoặc event."
+    },
+    {
+      "id": "t11-c2",
+      "topic": "Device registration",
+      "front": "dev_t biểu diễn gì?",
+      "back": "Cặp major/minor. Dùng macros MAJOR, MINOR, MKDEV; không hardcode bit layout."
+    },
+    {
+      "id": "t11-c3",
+      "topic": "Device registration",
+      "front": "alloc_chrdev_region khác cdev_add?",
+      "back": "Cấp dải số khác với publish mapping tới struct cdev và operations."
+    },
+    {
+      "id": "t11-c4",
+      "topic": "Device model",
+      "front": "device_create có tạo node chắc chắn?",
+      "back": "Công bố struct device và dev_t, uevent/sysfs; /dev còn phụ thuộc devtmpfs/udev/mdev hoặc node thủ công."
+    },
+    {
+      "id": "t11-c5",
+      "topic": "VFS",
+      "front": "chrdev_open làm gì trong Linux?",
+      "back": "Tìm cdev theo i_rdev hoặc cache, lấy fops, thay file->f_op và gọi open của driver."
+    },
+    {
+      "id": "t11-c6",
+      "topic": "VFS",
+      "front": "struct inode khác struct file thế nào?",
+      "back": "Inode đối tượng filesystem/metadata và i_rdev; file là open description có ops, flags, pos, private_data, refs."
+    },
+    {
+      "id": "t11-c7",
+      "topic": "Descriptor",
+      "front": "dup khác open mới?",
+      "back": "dup tham chiếu cùng struct file/offset; open mới tạo description khác và pos riêng."
+    },
+    {
+      "id": "t11-c8",
+      "topic": "Device state",
+      "front": "container_of dùng cho gì?",
+      "back": "Lấy pointer struct cha từ member hợp lệ; ở đây inode->i_cdev tới struct vchar_dev."
+    },
+    {
+      "id": "t11-c9",
+      "topic": "Device state",
+      "front": "private_data dùng cho gì?",
+      "back": "Gắn context instance/session tại open để callbacks khác lấy lại; driver quản lifetime."
+    },
+    {
+      "id": "t11-c10",
+      "topic": "Lifetime",
+      "front": ".owner=THIS_MODULE bảo vệ gì?",
+      "back": "Module reference giúp ngăn normal unload khi fops đang được dùng; không giữ hardware hoặc lock state."
+    },
+    {
+      "id": "t11-c11",
+      "topic": "Lifetime",
+      "front": "cdev_del có hủy fd đang mở?",
+      "back": "Không. Chặn open mới, fops trên fd cũ có thể tiếp tục; teardown phải quản refs/offline."
+    },
+    {
+      "id": "t11-c12",
+      "topic": "User copy",
+      "front": "copy_from_user trả giá trị nào?",
+      "back": "Số byte chưa copy, 0 là full success. copied=n-residual; không phải errno âm."
+    },
+    {
+      "id": "t11-c13",
+      "topic": "User copy",
+      "front": "Vì sao copy user không đặt trong spinlock/hard IRQ?",
+      "back": "Có thể page fault và sleep; context atomic không cho phép."
+    },
+    {
+      "id": "t11-c14",
+      "topic": "Buffer ABI",
+      "front": "len khác capacity?",
+      "back": "len là byte hợp lệ hiện tại; capacity là kích thước max 256. Read chỉ tới len."
+    },
+    {
+      "id": "t11-c15",
+      "topic": "Buffer ABI",
+      "front": "read trả0 trong sample nghĩa gì?",
+      "back": "Nếu request dương thì hết dữ liệu tại offset (finite EOF); không đồng nhất stream tạm rỗng."
+    },
+    {
+      "id": "t11-c16",
+      "topic": "Partial I/O",
+      "front": "Vì sao write count257 chỉ trả256?",
+      "back": "Chặn theo dung lượng; app phải xử lý short write, write tiếp tại cap ENOSPC."
+    },
+    {
+      "id": "t11-c17",
+      "topic": "Buffer ABI",
+      "front": "Ghi ABCD rồi mở mới ghi X ra gì?",
+      "back": "XBCD, len vẫn4. Lab overwrite không truncate, reject append."
+    },
+    {
+      "id": "t11-c18",
+      "topic": "Error handling",
+      "front": "IS_ERR/PTR_ERR dùng khi nào?",
+      "back": "API pointer-or-error như class_create/device_create; kiểm IS_ERR rồi trích negative errno."
+    },
+    {
+      "id": "t11-c19",
+      "topic": "Lifecycle",
+      "front": "Vì sao init phải tự lỗi unwind?",
+      "back": "Exit không tự chạy để thu tài nguyên init fail; giải phóng đúng resource đã nhận theo ngược thứ tự."
+    },
+    {
+      "id": "t11-c20",
+      "topic": "Publish",
+      "front": "Cdev_add làm gì với concurrency?",
+      "back": "Mapping live ngay; state/init/lifetime phải sẵn. Sample add cuối, có thể node visible sớm."
+    },
+    {
+      "id": "t11-c21",
+      "topic": "Concurrency",
+      "front": "Mutex khác atomic counter thế nào?",
+      "back": "Mutex bảo vệ invariant nhiều field và critical section; atomic counter chỉ update counter độc lập."
+    },
+    {
+      "id": "t11-c22",
+      "topic": "Blocking I/O",
+      "front": "EOF khác EAGAIN?",
+      "back": "EOF kết thúc theo ABI; EAGAIN tạm chưa sẵn sàng trong nonblocking, app chờ sự kiện."
+    },
+    {
+      "id": "t11-c23",
+      "topic": "Control path",
+      "front": "ioctl ABI cần chú ý gì?",
+      "back": "Request, direction/size/type, validate, UAPI layout và compat; unsupported ENOTTY."
+    },
+    {
+      "id": "t11-c24",
+      "topic": "Build",
+      "front": "Vì sao cần headers/build tree đúng kernel?",
+      "back": "Kbuild dùng config, generated headers, symbol/version/arch. .ko không giống binary user space."
+    },
+    {
+      "id": "t11-c25",
+      "topic": "Hardware",
+      "front": "Từ vchar RAM sang peripheral thật cần thêm gì?",
+      "back": "Subsystem, resource từ firmware/bus, MMIO/DMA/IRQ/context, synchronization, error/teardown và phép đo."
+    },
+    {
+      "id": "t11-c26",
+      "topic": "Debug",
+      "front": "ENOENT vs ENXIO khi open device node?",
+      "back": "ENOENT thường path thiếu; ENXIO có thể node có số nhưng không tìm mapping. So /sys và /dev."
+    }
+  ]
+}

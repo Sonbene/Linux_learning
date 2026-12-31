@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, Copy, Download, Search, X } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
@@ -205,13 +205,40 @@ export function Code({ code, lang = 'bash' }: { code: string; lang?: string }) {
     </div>
   )
 }
-export function MD({ text }: { text: string }) {
+function FlowMap({ source }: { source: string }) {
+  const steps = source
+    .trim()
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      const i = line.indexOf('|')
+      return i > -1 ? [line.slice(0, i).trim(), line.slice(i + 1).trim()] : [line.trim(), '']
+    })
+  return (
+    <figure className="flowMap" aria-label="Sơ đồ luồng thực thi">
+      <ol>
+        {steps.map(([label, explanation], i) => (
+          <li key={label + i}>
+            <details open>
+              <summary>{label}</summary>
+              <p>{explanation}</p>
+            </details>
+          </li>
+        ))}
+      </ol>
+    </figure>
+  )
+}
+// Keep Markdown subtrees mounted during reading-position updates, including open flow steps.
+export const MD = memo(function MD({ text }: { text: string }) {
   return (
     <ReactMarkdown
       components={{
         pre: ({ children }) => <>{children}</>,
         code: ({ className, children }) =>
-          className ? (
+          className === 'language-flow' ? (
+            <FlowMap source={String(children)} />
+          ) : className ? (
             <Code lang={className.replace('language-', '')} code={String(children)} />
           ) : (
             <code>{children}</code>
@@ -227,7 +254,7 @@ export function MD({ text }: { text: string }) {
       {text}
     </ReactMarkdown>
   )
-}
+})
 export function Terms({ week }: { week: Week }) {
   return (
     <div className="flex">

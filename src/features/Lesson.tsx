@@ -225,6 +225,23 @@ export function Lesson({
           </div>
           <h1>{w.title}</h1>
           <p>{m.summary}</p>
+          {m.sample && (
+            <aside className="callout stack" aria-label="Bài mẫu chuyên sâu">
+              <strong>Bài mẫu chuyên sâu · mở trước lộ trình</strong>
+              <span>
+                Đọc trước để làm quen với cơ chế. Các bài tiên quyết và các bước thực hành kernel vẫn cần
+                học và kiểm chứng theo lộ trình.
+              </span>
+              <div className="flex">
+                {w.requires.map((id) => (
+                  <Link key={id} to={modules[id] ? '/bai/' + id : '/lo-trinh/' + id}>
+                    {weeks.find((item) => item.id === id)?.title}
+                    {!modules[id] && ' (Coming Soon)'}
+                  </Link>
+                ))}
+              </div>
+            </aside>
+          )}
           <h2 id={block(0)}>{sections[0]}</h2>
           <ul>
             {m.objectives.map((s) => (
