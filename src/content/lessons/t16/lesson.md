@@ -356,6 +356,11 @@ Một trường hợp khác là lỗi khi module init thất bại ở allocatio
 
 Giả sử giả thuyết rằng mỗi run độc lập và failure có xác suất cố định p. Nếu p là 0,01, xác suất không gặp lỗi sau 100 run là 0,99 mũ 100, xấp xỉ 0,366. Vẫn có hơn một phần ba cơ hội bỏ lỡ lỗi. Nếu các run dùng cùng CPU schedule gần giống nhau thì giả định độc lập không còn đúng, con số này không thể dùng để tuyên bố confidence. Muốn tăng khả năng detection có thể thay số thread, CPU affinity trong guest, kích thước input, debug config và tạo barrier hướng tới cửa sổ race. Đừng chỉ tăng số loop mà không thay chất lượng stimulus. Không suy 100 test pass thành "99% reliable" khi không có mô hình thống kê phù hợp.
 
+```formula
+Xác suất bỏ lỡ lỗi sau N lần độc lập :: P_miss = pow(1−p;N) :: Giả định xác suất failure p cố định, các lần chạy độc lập.
+Với p = 0,01 và 100 lần :: P_miss = pow(0.99;100) ≈ 0.366 :: Khoảng 36,6% cơ hội không gặp lỗi dù lỗi tồn tại theo giả định.
+```
+
 ### Bảng review kết quả có thể áp dụng ngay
 
 | Quan sát | Câu hỏi kế tiếp | Thí nghiệm |

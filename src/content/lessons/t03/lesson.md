@@ -28,6 +28,12 @@ Array 1000 record 16 byte = 16.000 byte payload cộng metadata, alignment. Link
 
 Yêu cầu giả định 1 kHz, 16 byte/record, service có thể ngừng 30 ms, producer vẫn chạy. Tối thiểu khoảng 30 record, cần margin phase và backlog cũ; 64 slot ×16=1024 byte plus metadata. Nếu consumer average 900/s, queue tăng 100/s khi hoạt động ổn định, dù cap64 cuối cùng đầy. Tăng buffer mua thời gian, không giải quyết mất cân bằng dài hạn. Phải giảm producer, tăng service, drop có policy hoặc đổi requirement.
 
+```formula
+Backlog sinh trong 30 ms :: 1000 × 0.030 = 30 :: Khoảng 30 record, chưa tính phase và backlog cũ.
+Dung lượng payload của 64 slot :: 64 × 16 = 1024 :: Đơn vị byte; chưa tính metadata.
+Tốc độ backlog tăng :: 1000 − 900 = 100 :: Record/giây khi cả hai chạy ở tốc độ trung bình giả định.
+```
+
 Đo arrival rate, burst length, worst-case scheduling, record size, tolerated loss. Sensor chỉ cần trạng thái gần nhất có thể drop-oldest; frame command không idempotent drop/reorder có hậu quả khác. Không ghi đè silent. Thống kê dropped count, high water, sequence gap và timestamp. Số trên là giả định, không đo hardware.
 
 ## Năng lực xử lý, buffer và backpressure
@@ -88,6 +94,11 @@ Mô hình một luồng, q hợp lệ đã zero-init. Quy ước 1 thành công,
 ## Tính từng bước head, tail, count với capacity 4
 
 Head slot ghi kế, tail slot đọc kế, count số phần tử valid, 0 <= count <= CAP, head=(tail+count)%CAP. Bắt đầu q={0}. Cửa sổ valid có thể cắt mép array; physical memory liên tục không đồng nghĩa logical order liên tục.
+
+```formula
+Bất biến count :: 0 ≤ count ≤ CAP :: CAP là tổng số slot; cả CAP slot đều dùng được.
+Head ghi, tail đọc (quy ước T03) :: head = (tail + count) mod CAP :: Không nhầm với quy ước tên head/tail ngược lại ở T14.
+```
 
 | Operation | H | T | Count | FIFO |
 |---|---:|---:|---:|---|

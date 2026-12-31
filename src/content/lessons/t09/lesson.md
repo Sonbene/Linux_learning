@@ -46,9 +46,9 @@ Kbuild | obj-y link built-in, obj-m tạo module nếu tùy config.
 
 ## 05 · Kbuild và lựa chọn compiler
 
-Makefile cấp cao dùng ARCH và config. ARCH=arm chọn ARM32, ARCH=arm64 chọn AArch64; x86 có alias theo build. CROSS_COMPILE là prefix toolchain có dấu gạch cuối, không kèm gcc. HOSTCC compile tool chạy trên host, target CC tạo code guest. Kernel không link libc user space; generated config, flags, ABI và compiler phải đồng bộ. Buildroot điều phối cả kernel và userspace.
+Makefile cấp cao dùng ARCH và config. `ARCH=arm` chọn ARM32, `ARCH=arm64` chọn AArch64; x86 có alias theo build. `CROSS_COMPILE` là prefix toolchain có dấu gạch cuối, không kèm gcc. `HOSTCC` compile tool chạy trên host, target CC tạo code guest. Kernel không link libc user space; generated config, flags, ABI và compiler phải đồng bộ. Buildroot điều phối cả kernel và userspace.
 
-O=/path/output tạo out-of-tree output. Nếu dùng O= thì các lần make sau phải cùng O hoặc make từ output dir thích hợp. Có thể source chung nhưng output arm-debug và arm-release khác config. Không chạy mrproper trên tree module còn cần; sẽ mất generated files/.config. Lưu artifact trước clean. make kernelrelease theo đúng ARCH/CROSS_COMPILE/KDIR; release gồm version, localversion, SCM suffix và config, không chỉ tag.
+`O=/path/output` tạo out-of-tree output. Nếu dùng O= thì các lần make sau phải cùng O hoặc make từ output dir thích hợp. Có thể source chung nhưng output arm-debug và arm-release khác config. Không chạy mrproper trên tree module còn cần; sẽ mất generated files/.config. Lưu artifact trước clean. make kernelrelease theo đúng ARCH/CROSS_COMPILE/KDIR; release gồm version, localversion, SCM suffix và config, không chỉ tag.
 
 ```bash
 # Khi đã có source và toolchain đúng, minh họa standalone:

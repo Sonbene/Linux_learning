@@ -52,6 +52,12 @@ Input đọc mức, output push-pull có thể chủ động drive high hoặc l
 
 Direction input/output nói ai drive signal. Active-low nói logical assertion tương ứng electrical low. Raw 1 thường là electrical high được hardware sampler báo; logical 1 nghĩa active theo consumer. Công thức cơ bản trong mô hình: logical_active = raw_level XOR active_low. Với active_low=1, raw 0 là active 1. Với active_low=0, raw và logical giống nhau. Không XOR lần nữa nếu API đã áp dụng inversion.
 
+```formula
+Polarity trong mô hình :: logical_active = raw_level xor active_low :: XOR một lần nếu chưa áp dụng polarity; trong C là ^ với input 0/1.
+Nút active-low khi nhấn :: 0 xor 1 = 1 :: Electrical low tương ứng logical active.
+Nút active-low khi thả :: 1 xor 1 = 0 :: Electrical high tương ứng logical inactive.
+```
+
 | Raw | active-low | Logical |
 |---:|---:|---:|
 | 0 | 0 | 0 |

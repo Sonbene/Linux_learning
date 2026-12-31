@@ -40,7 +40,18 @@ Ta chọn định dạng nhỏ cho bài học. Đây là protocol P1 mới, khô
 
 Tổng độ dài là L+5, nhỏ nhất 5 và lớn nhất 37 octet. Length bằng 0 là heartbeat hợp lệ, sequence vẫn tăng. Phiên bắt đầu sequence 0 và tăng modulo 65536. Receiver không tự đoán sequence đầu, vì vậy bắt đầu thu giữa phiên sẽ báo sai thứ tự. Nếu có reconnect, cần handshake xác định phiên mới; P1 chọn dừng và bắt đầu lại thay vì âm thầm bỏ mất dữ liệu. Đây là quyết định thiết kế, không phải tính chất tự động của checksum.
 
+```formula
+Tổng thể frame :: frame_bytes = L + 5 :: 0 ≤ L ≤ 32, vì vậy tổng nằm trong [5, 37] octet.
+Sequence kế tiếp :: next = (seq + 1) mod 65536 :: Wrap của counter 16 bit theo wire protocol.
+```
+
 Ví dụ sequence 0x1234, payload 41 00 42: header sau magic là 03 34 12, tổng hex 03+34+12+41+00+42 = CC. Byte cuối 34 làm tổng 100 hex, 8 bit thấp bằng 0. Frame là A5 03 34 12 41 00 42 34. Nếu đây là frame đầu thì parser chấp nhận checksum nhưng consumer từ chối sequence, vì expected là 0. Hai kiểm tra độc lập: một cái hỏi dữ liệu có đúng codeword, cái kia hỏi thứ tự phiên.
+
+```formula
+Tổng trước checksum :: 0x03 + 0x34 + 0x12 + 0x41 + 0x00 + 0x42 = 0xCC :: Cộng length, hai byte sequence và payload; không cộng magic.
+Byte checksum :: (−0xCC) mod 256 = 0x34 :: Chọn byte để tổng thấp 8 bit bằng 0.
+Kiểm tổng :: (0xCC + 0x34) mod 256 = 0 :: Checksum đúng không chứng minh sequence đúng.
+```
 
 ## 04 · Serialization, endian và kiểm soát giới hạn
 

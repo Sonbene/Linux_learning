@@ -51,6 +51,16 @@ async function checkLessonTables(page: Page, id: string) {
   )
   expect(wrongRow, id + ': complete table rows').toBe(false)
 }
+async function checkLessonFormulas(page: Page, id: string) {
+  const source = readFileSync('src/content/lessons/' + id + '/lesson.md', 'utf8')
+  const expected = [...source.matchAll(/^\x60{3}formula\n([\s\S]*?)^\x60{3}/gm)]
+    .flatMap(([, body]) => body.trim().split('\n').map((line) => line.split('::')[1].trim()))
+  const formulas = page.locator('article .formulaCard math')
+  await expect(formulas).toHaveCount(expected.length)
+  expect(await formulas.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('aria-label')))).toEqual(expected)
+  expect(await formulas.evaluateAll((nodes) => nodes.every((node) => node.namespaceURI === 'http://www.w3.org/1998/Math/MathML'))).toBe(true)
+  await expect(page.locator('article .formulaFallback')).toHaveCount(0)
+}
 for (const width of [360, 390, 768, 1440]) {
   test('navigation and content at ' + width, async ({ page }) => {
     await page.setViewportSize({ width, height: 850 })
@@ -90,6 +100,7 @@ for (const width of [360, 390, 768, 1440]) {
         await expect(page.getByText(/Engineering Mindset/).first()).toBeAttached()
         await expect(page.locator('article pre').first()).toBeAttached()
         await checkLessonTables(page, entry.id)
+        await checkLessonFormulas(page, entry.id)
         const step = page.locator('.diagram button').last()
         await step.click()
         await expect(step).toHaveAttribute('aria-pressed', 'true')
@@ -591,3 +602,38 @@ for (const m of published.filter((m) => ['t15', 't16', 't17', 't18', 't19', 't20
     await expect(page.getByText('Gợi ý 1 · ' + lab.hints[0], { exact: true })).toBeVisible()
   })
 }
+
+
+test('T14 FIFO derivation and math formatting remain readable in both themes', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 850 })
+  await page.goto('/#/bai/t14')
+  const section = page.locator('article section').filter({
+    has: page.getByRole('heading', { name: '8. Xây dựng mô hình producer/consumer', exact: true }),
+  })
+  const cards = section.locator('.formulaCard')
+  await expect(cards).toHaveCount(2)
+  const example = cards.last()
+  await expect(example.locator('.formulaLabel')).toHaveText([
+    '1. Ban đầu — head = 6, used = 2',
+    '2. Writer enqueue vào slot 0',
+    '3. Reader pop slot 6',
+    '4. Tính slot cho writer tiếp theo',
+  ])
+  await expect(example.locator('math').last()).toHaveAttribute('aria-label', 'tail = (7 + 2) mod 8 = 1')
+  await expect(example.locator('.formulaDetail').last()).toContainText('7 → 0 → 1')
+  await example.scrollIntoViewIfNeeded()
+  const formula = example.locator('.formulaScroll').last()
+  await formula.focus()
+  await expect(formula).toBeFocused()
+  expect(await formula.evaluate((el) => el.clientWidth)).toBeGreaterThan(100)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+  const dark = await formula.evaluate((el) => getComputedStyle(el).color)
+  if (process.env.QA_IMAGES) await example.screenshot({ path: '/tmp/elm-fifo-dark.png' })
+  await page.getByLabel('Chế độ sáng').click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  expect(await formula.evaluate((el) => getComputedStyle(el).color)).not.toBe(dark)
+  if (process.env.QA_IMAGES) await example.screenshot({ path: '/tmp/elm-fifo-light.png' })
+  await page.goto('/#/bai/t02')
+  await expect(page.locator('.formulaCard mfrac')).toHaveCount(1)
+  await expect(page.locator('.formulaCard msup')).toHaveCount(3)
+})

@@ -4,6 +4,7 @@ import { Check, Copy, Download, Search, X } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import '../lib/highlighting'
+import { Formula } from './Formula'
 import { Highlight, themes, type Language } from 'prism-react-renderer'
 import { useStore } from '../lib/store'
 import { glossary, ready, type Week } from '../content'
@@ -250,6 +251,8 @@ export const MD = memo(function MD({ text }: { text: string }) {
         code: ({ className, children }) =>
           className === 'language-flow' ? (
             <FlowMap source={String(children)} />
+          ) : className === 'language-formula' ? (
+            <Formula source={String(children)} />
           ) : className ? (
             <Code lang={className.replace('language-', '')} code={String(children)} />
           ) : (

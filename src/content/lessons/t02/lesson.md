@@ -40,6 +40,12 @@ printf '' | cc -dM -E - | grep -E '__SIZEOF_(INT|LONG|POINTER)__|__CHAR_BIT__|__
 
 Một byte trong C gồm CHAR_BIT bit; Linux thông dụng dùng 8. Một byte không dấu có 256 giá trị từ 0 đến 255. Với biểu diễn nhị phân, mỗi bit ở vị trí k đóng góp 2^k khi bật. Ví dụ 0x35 = 00110101 = 32 + 16 + 4 + 1 = 53. Hex rất tiện khi đọc dữ liệu từ thiết bị vì hai chữ hex biểu diễn một byte 8 bit.
 
+```formula
+Trọng số bit k :: pow(2;k) :: Bit k bật thì đóng góp 2 mũ k.
+Ví dụ byte 0x35 :: 32 + 16 + 4 + 1 = 53 :: 00110101₂: các bit 5, 4, 2, 0 bật.
+Số giá trị của byte 8 bit :: pow(2;8) = 256 :: Miền unsigned từ 0 đến 255.
+```
+
 ### Chọn kiểu dựa trên ý nghĩa
 
 - int thường đủ cho bộ đếm nhỏ hoặc mã trả về. Không mặc định rằng int luôn có 32 bit.
@@ -49,6 +55,12 @@ Một byte trong C gồm CHAR_BIT bit; Linux thông dụng dùng 8. Một byte k
 - uintptr_t (nếu có) là kiểu số nguyên không dấu có thể giữ biểu diễn con trỏ void round-trip. Nó không biến con trỏ thành địa chỉ vật lý.
 
 Số không dấu tính theo modulo 2^N. Tràn signed integer trong phép cộng thông thường là UB. Ví dụ size_t n=0; n-1 tạo số rất lớn, khiến kiểm tra độ dài sai. Khi tính tổng dung lượng header và payload, kiểm tra payload <= SIZE_MAX - header trước khi cộng. Khi cấp phát count phần tử, kiểm tra count <= SIZE_MAX / sizeof *ptr trước khi nhân.
+
+```formula
+Điều kiện trước khi cộng :: payload ≤ SIZE_MAX − header :: Chỉ tính header + payload sau khi guard thành công.
+Điều kiện trước khi nhân :: count ≤ ⌊frac(SIZE_MAX;sizeof_element)⌋ :: Chia nguyên, lấy sizeof *ptr làm mẫu số dương; guard trước khi cấp phát.
+Unsigned N bit :: result = value mod pow(2;N) :: Mô hình toán của phép chuyển về miền unsigned; không áp dụng cho signed overflow.
+```
 
 ### Phép bit và phép logic
 

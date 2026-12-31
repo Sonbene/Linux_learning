@@ -86,6 +86,12 @@ Sự kiện remove gồm nhiều bước có quan hệ thứ tự. Không gọi 
 
 Nếu R gọi dup, VFS giữ description cho đến khi cả hai numeric fd được đóng; bảng session không đổi ở thời điểm dup. Sau STOP nếu START tạo B, B có một reference riêng và không được cộng vào cột A. Hãy tự tính trường hợp close W trước STOP: count giảm còn 2; STOP bỏ owner còn 1; R release cuối kích hoạt destroy. Dù thứ tự của các close thay đổi, destroy đúng một lần.
 
+```formula
+Lifetime của instance A :: refs = owner + sessions :: Đếm owner được publish và các session sở hữu reference, không đếm numeric fd sau dup.
+Sau open R và W :: refs = 1 + 1 + 1 = 3 :: STOP bỏ 1 owner; còn 2 session.
+Sau close hai session :: refs = 2 − 1 − 1 = 0 :: Reference cuối kích hoạt release đúng một lần.
+```
+
 ## 9. Locking: bảo vệ cái gì và theo thứ tự nào?
 
 P2 sử dụng control_lock tuần tự hóa START và STOP để hai ioctl quản lý không đan xen. gate bảo vệ global active và quyền lấy reference. lock bên trong instance bảo vệ offline, record, generation, và work_runs. Không cần giữ control_lock trong data read/write: session đã có reference riêng. Các đường cần cả gate lẫn instance lock luôn đi gate trước, rồi lock. Worker chỉ lấy instance lock.

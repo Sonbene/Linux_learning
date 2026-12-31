@@ -1862,3 +1862,61 @@ pre {
 .sampleLink > span {
   white-space: nowrap;
 }
+
+/* Technical derivations: native MathML, no CDN or runtime evaluator. */
+.formulaCard {
+  margin: 1.2em 0;
+  min-width: 0;
+  max-width: 100%;
+  border: var(--border);
+  border-inline-start: 3px solid var(--accent);
+  border-radius: 10px;
+  background: var(--panel);
+  overflow: hidden;
+}
+.formulaRow {
+  padding: 0.85em 1em;
+  min-width: 0;
+}
+.formulaRow + .formulaRow {
+  border-top: var(--border);
+}
+.formulaLabel {
+  color: var(--text);
+  font-size: 0.83em;
+  font-weight: 650;
+  line-height: 1.5;
+}
+.formulaScroll {
+  overflow-x: auto;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0.45em 0;
+  scrollbar-color: var(--dim) var(--panel);
+  color: var(--accent);
+}
+.formulaScroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.formulaScroll math {
+  display: block;
+  width: max-content;
+  font-size: 1.2em;
+  margin: 0;
+  math-style: normal;
+}
+.formulaDetail {
+  font-size: 0.88em;
+  line-height: 1.65;
+  color: var(--body);
+  overflow-wrap: anywhere;
+}
+.formulaFallback {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.prose :not(pre) > code {
+  overflow-wrap: anywhere;
+}

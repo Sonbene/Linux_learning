@@ -33,6 +33,11 @@ GPIO event timestamp không phải analog voltage measurement. Có thể hardwar
 
 Giả định nút ban đầu thả logical inactive0. Trace: rising tại 100ms, falling103ms, rising107ms, sau đó giữ active. Nếu window=20ms, state ổn định active chỉ được commit tại 127ms (107+20), không phải 120ms (first rising+20). Sau đó falling160ms, rising164ms, falling168ms; commit release tại188ms. Output có duy nhất press127 và release188. Những thời điểm là timestamp lý thuyết của fixture, không phải thời điểm stdout thực sự xuất hiện.
 
+```formula
+Press — từ cạnh ổn định cuối :: 107 + 20 = 127 ms :: Cạnh ở 100ms bị hủy bởi bounce; bắt đầu lại tại 107ms.
+Release — từ cạnh ổn định cuối :: 168 + 20 = 188 ms :: Cạnh ở 160ms bị hủy bởi bounce; bắt đầu lại tại 168ms.
+```
+
 | t (ms) | Raw logical edge | Candidate | Stable sau xử lý |
 |---:|---|---|---|
 | 100 | 1 | active từ100 | 0 |
@@ -62,6 +67,12 @@ Nếu app control motor/door/safety, debounce không phải safety interlock. C�
 ## 7. State machine: stable, candidate, since
 
 State stable là logical value đã publish; candidate là logical value mới nhất quan sát; since là timestamp bắt đầu candidate. Ban đầu stable=candidate=0. On event ở t: trước tiên settle previous candidate nếu t-since >=W; sau đó set candidate=event level, since=t. Nếu candidate==stable, không pending action. Nếu candidate != stable, deadline=since+W. On timer/end tại now: nếu now>=deadline commit stable=candidate, emit press hoặc release tại deadline. No edge không đồng nghĩa không cần xử lý; timer cần thiết để commit khi người dùng giữ nút lâu.
+
+```formula
+Thời lượng ổn định :: elapsed = now − since :: Chỉ trừ khi timestamp không giảm. Hai mốc phải cùng clock domain.
+Điều kiện commit :: candidate ≠ stable; elapsed ≥ W :: Cần cả hai điều kiện; settle candidate cũ trước khi apply edge mới.
+Deadline lý thuyết :: deadline = since + W :: Đường commit trong lab đã kiểm elapsed ≥ W; production timer tính trước cần guard overflow.
+```
 
 ```flow
 Stable inactive | stable=0, candidate=0

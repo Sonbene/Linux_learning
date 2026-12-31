@@ -175,6 +175,11 @@ int write_all(int fd, const unsigned char *p, size_t len) {
 
 Caller bảo đảm p hợp lệ với len byte, mỗi request trong giới hạn hỗ trợ của write, fd blocking phù hợp. Nếu write trả 2 khi xin 5, vòng lặp tiếp ở p+2 còn 3 byte. Nếu -1/EINTR trước tiến triển, thử lại theo chính sách; nếu -1/EAGAIN trong nonblocking thì cần lưu phần còn lại và chờ, bản hàm đơn giản này chưa hỗ trợ. Nếu gặp EPIPE khi pipe không còn reader, SIGPIPE có thể chấm dứt chương trình theo mặc định; ứng dụng cần chính sách signal phù hợp. Lỗi sau một phần không tự rollback dữ liệu đã ghi. Trong hệ nhúng, timeout và shutdown phải là phần thiết kế.
 
+```formula
+Ghi một phần :: remaining = 5 − 2 = 3 :: write yêu cầu 5 byte, thực tế trả 2.
+Địa chỉ cho lần ghi tiếp :: next = p + 2 :: Dịch con trỏ byte qua đúng phần đã ghi, không ghi lặp prefix.
+```
+
 ## Mã đầy đủ offsets.c và bảng open file description
 
 ```c

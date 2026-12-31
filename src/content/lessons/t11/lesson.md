@@ -190,6 +190,10 @@ if (!copied)
 
 **copy_from_user/copy_to_user trả số byte CHƯA copy**, không trả số byte đã copy hay errno âm. n=10, return3 nghĩa prefix 7 byte copy được. get_user/put_user cho giá trị một kiểu có convention 0 hoặc -EFAULT. Khi n dương mà không tiến triển, trả -EFAULT; khi có prefix, trả số dương và cập nhật state đúng. Staging tmp[256] nhỏ cố định giúp không sửa vùng device ngoài prefix; copy_from_user có thể zero-pad phần chưa copy trong đích. Không copy thẳng vào data rồi giả vờ không thay đổi gì ở nhánh lỗi.
 
+```formula
+Số byte copy được :: done = n − remain = 10 − 3 = 7 :: remain là số byte chưa copy, không phải errno.
+```
+
 Read dùng simple_read_from_buffer trong fs/libfs.c: kiểm pos/count/available, copy_to_user, cập nhật pos theo số byte thực. Helper không tự lock, không quản lifetime và không hiểu policy device; phải truyền len đúng. Ta sẽ dùng helper dưới mutex.
 
 ## 13 · Thiết kế ABI vchar trước khi code
@@ -201,6 +205,12 @@ Một driver cần hợp đồng rõ, nếu không app và test không biết be
 - Mở mới không truncate. Ghi ABCD rồi mở mới ghi X cho XBCD, len vẫn 4. Đây là policy của sample, không tự có regular-file O_TRUNC semantics. O_APPEND bị từ chối lúc open và với write count dương nếu flag được bật sau open; seek/pread/pwrite tắt bằng nonseekable_open.
 - Hai open độc lập có offset riêng, dup chia sẻ offset. Bytes/len dùng chung. Mutex bảo vệ dữ liệu. Nếu nhiều thread cùng thao tác một open description cần serialize phía caller để có vị trí nhất quán.
 - Dữ liệu mất khi unload; không có storage, event/stream, wait queue hoặc ioctl thật.
+
+```formula
+Read khi offset còn hợp lệ :: n = min(count, len − p) :: Chỉ tính nếu p < len; count dương và p ≥ len thì EOF.
+Write khi offset còn chỗ :: n = min(count, 256 − p) :: Chỉ tính nếu p < 256; biên hết chỗ với count dương là -ENOSPC.
+Metadata sau write có tiến triển :: len_new = max(len, p + written) :: p là offset trước write. Chỉ tăng theo số byte thực tế đã ghi.
+```
 
 ### Dự đoán trên giấy
 

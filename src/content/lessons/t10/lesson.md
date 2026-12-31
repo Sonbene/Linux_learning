@@ -54,7 +54,7 @@ MODULE_LICENSE("GPL");
 
 ## 05 · Kbuild external và tạo ELF .ko
 
-obj-m := lifecycle.o chỉ Kbuild compile lifecycle.c thành object, MODPOST kiểm references/export/version, tạo metadata .mod.c, link relocatable .ko. Generated config/arch headers và kernel C flags từ KDIR đúng T09. -C đổi directory; M=absolute external module dir. KDIR có prepared tree và artifacts, không /usr/include/linux user UAPI. Với O= riêng dùng output tree. Không gọi gcc lifecycle.c -o lifecycle.
+`obj-m := lifecycle.o` chỉ Kbuild compile lifecycle.c thành object, MODPOST kiểm references/export/version, tạo metadata .mod.c, link relocatable .ko. Generated config/arch headers và kernel C flags từ KDIR đúng T09. -C đổi directory; M=absolute external module dir. KDIR có prepared tree và artifacts, không /usr/include/linux user UAPI. Với O= riêng dùng output tree. Không gọi gcc lifecycle.c -o lifecycle.
 
 ```flow
 External sources | lifecycle.c và Kbuild Makefile, tree/config đúng.
@@ -118,7 +118,13 @@ Resource gồm allocation, region/device number, mapped MMIO, IRQ registration, 
 
 Sample A/B là RAM nhỏ, b[0] đọc a[0] sau acquire. Không mutex vì không publish interface hay schedule work, init/exit tuần tự, parameter read-only. Không suy globals mọi driver an toàn. T11 cdev_add publish có thể open ngay; state/locks sẵn trước publish. Platform driver module init register driver, mỗi device probe acquire riêng; module lifetime khác device lifetime, module live không đồng nghĩa probe thành công. T10 singleton RAM, không hotplug, không hardware.
 
-Ghi invariant: a != NULL khi A acquired; b != NULL khi B acquired; B usable khi A/B owned; lúc module live cả hai valid; sau rollback/exit không còn ownership A/B. Gán NULL sau free giúp code đọc rõ, không phải synchronization. Null check trong concurrent callback không giữ lifetime nếu thread khác free ngay sau check.
+Ghi invariant:
+
+- `a != NULL` khi A acquired; `b != NULL` khi B acquired.
+- B usable khi A/B owned; lúc module live cả hai valid.
+- Sau rollback/exit không còn ownership A/B.
+
+Gán NULL sau free giúp code đọc rõ, không phải synchronization. Null check trong concurrent callback không giữ lifetime nếu thread khác free ngay sau check.
 
 ## 10 · kmalloc, kzalloc, kfree: kernel allocator
 

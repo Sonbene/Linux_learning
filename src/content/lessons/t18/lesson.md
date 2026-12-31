@@ -73,9 +73,19 @@ Vì trace sẽ dùng cho FSM T20, ta đưa vào hợp đồng: trước READY li
 
 Monotonic time có điểm gốc không cần biết và không đi lùi do chỉnh system wall clock. CLOCK_REALTIME có thể nhảy khi người dùng/NTP chỉnh thời gian; tốt cho timestamp ngày giờ nhưng subtract để debounce có nguy cơ sai. GPIO v2 event clock mặc định monotonic trừ flag khác; lib client chọn MONOTONIC rõ ràng. Một số hardware timestamp mode có quy tắc riêng. Ta ghi ns uint64, không cast xuống int; 1ms = 1,000,000ns, 20ms = 20,000,000ns. Không chuyển dữ liệu float gây rounding gần boundary. 0 time không đặc biệt, sequence start1 mới là marker.
 
+```formula
+Đổi ms sang ns :: 1 ms = pow(10;6) ns :: Một millisecond bằng một triệu nanosecond.
+Window 20 ms :: 20 × 1000000 = 20000000 ns :: Giữ integer ns khi so sánh exact boundary.
+```
+
 ### Hai loại latency khác nhau
 
 Timestamp edge e, userspace đọc r, action a: r-e ước tính delivery/processing delay theo cùng clock nếu timestamp hợp lệ; a-r là processing của app. Delta giữa hai edge timestamps biểu diễn interval theo nguồn clock đó, không phụ thuộc reader lấy cả batch cùng lúc. Đừng đo bounce bằng khoảng cách giữa hai lần printf. CLOCK_MONOTONIC không bao gồm time suspended như CLOCK_BOOTTIME; capture lab không suspend giữa chừng. Nếu target requirement cần ngủ/resume, phải định nghĩa clock domain và handling rõ.
+
+```formula
+Delivery / processing đến lúc đọc :: delivery = r − e :: Chỉ so sánh khi edge timestamp và timestamp đọc cùng clock domain.
+Xử lý phía app :: processing = a − r :: a là thời điểm action; r là thời điểm đọc.
+```
 
 ## 10. Kernel queue, userspace buffer và overflow
 

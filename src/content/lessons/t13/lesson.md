@@ -83,11 +83,20 @@ Tổng 24 byte, không có khoảng trống không đặt tên theo các ABI đ�
 
 Ta đặt __u64 generation ở đầu, theo sau bốn __u32; cả 24 byte đều có tên. rec_clear gồm 8+4+4 = 16. Offset các trường giống trên những ABI Linux phổ biến như x86-64/i386 và ARM EABI, nhưng vẫn phải kiểm bằng toolchain tương ứng; chưa chạy 32-bit thì không khẳng định đã test compat. __u32/ __u64 lấy từ linux/types.h được dùng chung user/kernel. Không dùng size_t, long, enum có size phụ thuộc compiler hoặc pointer C trong layout. Các framework UAPI đôi khi dùng __aligned_u64 để giữ alignment cụ thể; đọc tài liệu subsystem.
 
+```formula
+Kích thước rec_stats :: 8 + 4 × 4 = 24 :: Một __u64 và bốn __u32, đơn vị byte; đo layout thực tế bằng toolchain.
+Kích thước rec_clear :: 8 + 4 + 4 = 16 :: Một __u64 và hai __u32, đơn vị byte.
+```
+
 ## 9. Endianness, signedness và khoảng giá trị
 
 Struct UAPI của ioctl thông thường là native endian giữa userspace và kernel của cùng máy. Đây không phải network packet hay format lưu trên flash trao đổi giữa thiết bị. Nếu chuyển metadata qua mạng, phải serialize từng field theo wire spec (little/big endian rõ). Dù cùng size, 8 byte native endian trên máy little-endian đọc khác với máy big-endian khi mở file raw. Không memcpy toàn struct ra file rồi coi đó là format portable.
 
 generation là __u64, counter unsigned tăng modulo 2^64. Nó không phải timestamp, không phải monotonic vĩnh viễn sau module reload; chỉ để so sánh equality tại thời điểm kiểm dưới lock. Trong một lifetime, wrap sau 2^64 update có thể tạo ABA, một giới hạn lý thuyết rõ ràng. Không dùng generation làm secret token hoặc quyền truy cập. len và capacity là unsigned, đơn vị byte; len <= 64. Version định nghĩa layout và semantics; reserved phải zero khi input, output luôn zero. Ghi rõ đơn vị giúp tránh lỗi giữa số byte và số record trong client.
+
+```formula
+Counter 64 bit :: next = (generation + 1) mod pow(2;64) :: Chỉ so equality theo hợp đồng dưới lock; không coi là timestamp.
+```
 
 ## 10. Phiên bản hóa mà không phá binary cũ
 

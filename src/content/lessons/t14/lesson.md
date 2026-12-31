@@ -58,9 +58,31 @@ READ_ONCE và WRITE_ONCE sử dụng cho used và finished ở phần predicate/
 
 ## 8. Xây dựng mô hình producer/consumer
 
-FIFO có capacity K=8. head chỉ slot đầu valid khi used>0. Dữ liệu valid ở offset (head+i)%K với 0<=i<used. tail tính (head+used)%K khi chưa đầy. Khi enqueue một record, copy payload vào tail rồi tăng used. Khi dequeue, đọc slot head, tăng head modulo K, giảm used. head luôn trong [0,K), used trong [0,K]. Không dùng head==tail đơn độc để phân biệt empty và full; cả hai có thể bằng nhau.
+FIFO có capacity **8 slot** (`K = 8`). Trong bài này, `head` là slot đọc đầu tiên khi `used > 0`; `used` đếm record còn hợp lệ. `tail` là slot ghi tiếp khi queue chưa đầy. Khi enqueue, copy payload vào tail rồi tăng used. Khi dequeue, đọc slot head, tăng head modulo K rồi giảm used. Quy ước tên head/tail khác T03, nhưng invariant FIFO như nhau.
 
-Ví dụ ban đầu head=6, used=2: record ở slot6 và7; tail=0. Writer enqueue slot0, used=3. Reader pop slot6, head=7, used=2; record còn slot7 và0. Writer tiếp theo tail=(7+2)%8=1. Chỉ số vật lý quay vòng nhưng thứ tự FIFO giữ nguyên. Nếu hai reader pop dưới cùng lock, reader đến sau nhìn head mới; không lấy cùng slot. Completion order của thread sau unlock có thể khác dequeue order; không dùng printf xen kẽ làm bằng chứng thứ tự FIFO. Để kiểm thứ tự cần sequence tại điểm dequeue hoặc một reader đơn.
+```formula
+Miền chỉ số head :: 0 ≤ head < K :: head luôn là chỉ số vật lý trong array.
+Miền số record :: 0 ≤ used ≤ K :: used là số record đang chờ.
+Vị trí record thứ i :: slot(i) = (head + i) mod K :: Điều kiện 0 ≤ i < used. Trong C, với các số không âm ở đây dùng toán tử %.
+Vị trí ghi tiếp :: tail = (head + used) mod K :: Chỉ enqueue khi used < K.
+Head sau dequeue :: head_new = (head + 1) mod K :: Chỉ pop khi used > 0.
+Số record sau dequeue :: used_new = used − 1 :: Cập nhật head và used dưới cùng lock.
+```
+
+Không dùng `head == tail` đơn độc để phân biệt empty và full; cả hai có thể bằng nhau.
+
+### Ví dụ: vòng qua mép array 8 slot
+
+Theo dõi queue qua ba thao tác. Mỗi dòng dưới đây biểu diễn trạng thái sau khi thao tác hoàn thành; thứ tự queue đọc từ trái sang phải, không phải thứ tự chỉ số vật lý.
+
+```formula
+1. Ban đầu — head = 6, used = 2 :: tail = (6 + 2) mod 8 = 0 :: FIFO: slot 6 → 7. Slot ghi tiếp là 0 (wrap-around).
+2. Writer enqueue vào slot 0 :: used = 2 + 1 = 3 :: head vẫn là 6; FIFO: slot 6 → 7 → 0.
+3. Reader pop slot 6 :: head = (6 + 1) mod 8 = 7 :: used giảm từ 3 xuống 2; FIFO còn lại: slot 7 → 0.
+4. Tính slot cho writer tiếp theo :: tail = (7 + 2) mod 8 = 1 :: Nếu enqueue: used = 3, FIFO trở thành slot 7 → 0 → 1.
+```
+
+**Điều cần nhớ:** Chỉ số vật lý quay vòng nhưng thứ tự FIFO giữ nguyên. Nếu hai reader pop dưới cùng lock, reader đến sau nhìn head mới; không lấy cùng slot. Completion order của thread sau unlock có thể khác dequeue order; không dùng `printf` xen kẽ làm bằng chứng thứ tự FIFO. Để kiểm thứ tự cần sequence tại điểm dequeue hoặc một reader đơn.
 
 ## 9. Hợp đồng stream cho từng trạng thái
 

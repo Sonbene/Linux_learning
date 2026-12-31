@@ -89,6 +89,12 @@ Firmware được nạp từ nguồn nonvolatile như SPI NOR, eMMC, NAND qua bo
 
 Virtual address (VA) là địa chỉ CPU dùng trong ngữ cảnh address space. MMU lấy mapping chọn physical page frame, kiểm quyền, kết hợp page offset. Ví dụ page size 4096 (2^12) minh họa, VA 0x00403abc có page number 0x403, offset 0xabc. Nếu page table map page đó tới physical base 0x81234000 thì PA=0x81234abc. Đây là phép tính mô hình, không phải địa chỉ board. Page size có thể khác, huge pages có offset lớn hơn. Hai process có thể cùng VA nhưng mapping khác, hoặc map cùng physical shared page. Kernel cũng có mapping riêng; pointer kernel không thay thế DMA address.
 
+```formula
+Page size :: pow(2;12) = 4096 :: Byte, theo giả định page 4 KiB.
+Page offset :: 0x00403abc mod 0x1000 = 0xabc :: Offset trong page; VA thuộc virtual page number 0x403.
+Địa chỉ vật lý minh họa :: 0x81234000 + 0xabc = 0x81234abc :: Kết hợp physical frame base từ mapping giả định với offset.
+```
+
 ```flow
 Virtual address | Chia page index nhiều cấp và offset theo page size architecture.
 TLB lookup | Nếu có translation còn hợp lệ, dùng translation + permission cached.
@@ -276,6 +282,11 @@ Nếu wait status không như dự đoán, ghi page size, Linux environment, for
 CPU cần giao tiếp với ngoại vi thông qua interconnect, chẳng hạn bus nội bộ SoC và cầu tới controller. Memory-mapped I/O (MMIO) đặt thanh ghi thiết bị vào các vùng địa chỉ dành cho thiết bị. Đọc/ghi có thể tạo tác dụng phụ: đọc FIFO lấy một phần tử, ghi control khởi động hoạt động, ghi status xử lý cờ. RAM thông thường không có hợp đồng này.
 
 Tài liệu TRM thường cung cấp register base, byte offset, access width, field bit, reset value và quyền RO/RW/WO. Ví dụ giả định có base P, DATA offset 0x10, bit 3 chọn một chức năng; địa chỉ register là P+0x10, mask là 1<<3. Base, offset và bit là ba đại lượng riêng. Chỉ dùng số thật sau khi xác định chính xác revision và quyền sở hữu thiết bị.
+
+```formula
+Địa chỉ register :: P + 0x10 :: P là register base giả định; offset tính theo byte.
+Mask chọn bit 3 :: pow(2;3) = 8 = 0x08 :: Trong C: 1U << 3. Đây là toán học, không phải lệnh ghi phần cứng.
+```
 
 ### Quy tắc truy cập thanh ghi
 

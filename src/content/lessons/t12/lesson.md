@@ -54,11 +54,20 @@ size_t done = n - remain;
 
 Nếu remain = 3 thì done = 9. API copy_from_user thông thường zero phần chưa sao chép ở đích khi copy ngắn; tuyệt đối không dựa vào zero đó để coi user data hợp lệ. Các biến thể __copy_from_user không có cùng bảo đảm. Đọc tài liệu uaccess theo phiên bản. Ở driver truyền byte liên tục có thể chấp nhận prefix và trả 9, nhưng thiết bị thay nguyên record phải từ chối toàn bộ bằng -EFAULT trước khi sửa state. Đó là quyết định ABI chủ động. Không được đổi tùy hứng giữa các lần gọi.
 
+```formula
+Số byte copy thành công :: done = 12 − 3 = 9 :: Với API thay nguyên record, prefix 9 byte chưa đủ để commit.
+```
+
 ## 7. Count, capacity, length và offset là bốn đại lượng khác nhau
 
 Capacity là giới hạn bộ nhớ được cấp; cố định 64. Length là số byte valid trong record hiện tại; 0 đến 64. Count là lượng ứng dụng muốn lấy hoặc gửi lần này, có thể lớn hơn capacity. Offset là vị trí kế tiếp trong đối tượng đọc; thuộc file description, không phải số byte valid của device. Dùng một biến cho hai nhiệm vụ này là nguồn lỗi kinh điển.
 
 Với snapshot length 4, pos 1 và count 99, số byte có thể đọc chỉ là min(99, 4-1)=3. Nếu pos >= length, read yêu cầu dương trả EOF. Nếu pos âm, helper báo lỗi. Kiểm pos trước phép trừ; nếu tính length - pos trên unsigned khi pos lớn hơn length, kết quả có thể underflow thành số khổng lồ. Không tính pos+count rồi mới lấy min nếu phép cộng có thể tràn. Có thể lấy phần còn lại bằng phép trừ sau khi biết pos hợp lệ.
+
+```formula
+Số byte còn lại :: available = 4 − 1 = 3 :: Chỉ trừ khi offset đã được kiểm tra hợp lệ.
+Số byte tối đa của read :: n = min(99, 3) = 3 :: Count 99 không đồng nghĩa có 99 byte hợp lệ.
+```
 
 ### Ví dụ truy vết
 

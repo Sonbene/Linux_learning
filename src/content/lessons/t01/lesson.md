@@ -275,6 +275,13 @@ Directory khác regular file: read cho liệt kê tên, execute cho search/trave
 
 Bit r=4, w=2, x=1 mỗi nhóm; 0640 nghĩa owner đọc+ghi, group đọc, others không có quyền. Trong C, 0 đứng đầu literal biểu thị octal. Không dùng 640 thập phân thay cho 0640. Khi tạo file với mode 0666 và umask 0027, mode permission thông thường là 0640 (0666 & ~0027); directory 0777 thành 0750. Default ACL có thể thay đổi cách tính. umask không đổi quyền file đã tồn tại.
 
+```formula
+Quyền của owner :: 6 = 4 + 2 :: Read + write, không execute.
+Quyền của group và others :: 4 = 4 + 0; 0 = 0 :: Group chỉ read; others không có quyền.
+File mới — bitmask bát phân :: 0666 AND NOT 0027 = 0640 :: Trong C: 0666 & ~0027; áp dụng các bit quyền, giả sử không có default ACL.
+Directory mới — bitmask bát phân :: 0777 AND NOT 0027 = 0750 :: Chỉ xét các bit permission thông thường.
+```
+
 ```bash
 (
   umask 027

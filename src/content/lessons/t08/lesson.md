@@ -166,6 +166,11 @@ int main(void)
 
 Host x86_64 LP64 thông dụng: pointer=8 long=8 size_t=8, record=16 seq_offset=4 owner_offset=8, bytes 04 03 02 01. ARM32 EABI ILP32 thông dụng: pointer=4 long=4 size_t=4, record=12 seq_offset=4 owner_offset=8, little endian bytes giống. Đây là kỳ vọng theo ABI; test thực tế vẫn cần. Padding có thể chứa phần representation không xác định; không truyền cả struct ra ngoài. __attribute__((packed)) không giải quyết endian hoặc pointer lifetime, còn tạo alignment concern. P1 dùng serialization từng octet nên oracle giống dù layout khác. So sánh bằng cùng payload test, không dùng raw struct memcmp giữa hai kiến trúc.
 
+```formula
+LP64 — kích thước record dự kiến :: 8 + 8 = 16 :: 8 byte đầu chứa dữ liệu và padding; owner pointer 8 byte ở offset 8.
+ILP32 — kích thước record dự kiến :: 8 + 4 = 12 :: Owner pointer 4 byte ở offset 8; cần đo sizeof/offsetof trên target.
+```
+
 Nếu sau này firmware gửi uint32_t timestamp, phải chọn wire order và width rồi dùng shift/mask. C types size_t và long thích hợp cho host-native API nhưng không phù hợp wire. Với mapped register layout, đặc tả hardware khác protocol, phải dùng accessor/width và kernel APIs chứ không copy ABI từ userspace vào MMIO.
 
 ## 12 · QEMU user mode và system mode

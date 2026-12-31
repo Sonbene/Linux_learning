@@ -190,6 +190,12 @@ int main(void)
 
 decode check !src||n==0 trước src[0]. malloc scratch4, fail -2. Validate len<=4 và len==n-1. Nhánh invalid free trước -1; LEAK_LAB cố bỏ free. Copy payload, lấy len, free. BUG_LAB reject len0 sau free, logic bug không leak case đó. Main heartbeat {0}, good {2,65,66}, short {3,65}. Expected 0,2,-1. BUG_LAB heartbeat=-1 exit1. LEAK_LAB output logic có thể đúng, memory leak ở invalid. Hai lớp test.
 
+```formula
+Độ dài fixture hợp lệ :: len = n − 1 :: Chỉ trừ sau khi đã biết n > 0; một byte đầu chứa length.
+Heartbeat {0} :: n = 1; len = 0 :: Vẫn hợp lệ; không có payload.
+Frame thiếu payload {3,65} :: n − 1 = 1 ≠ 3 :: Khai báo 3 byte, chỉ có 1; từ chối.
+```
+
 ```bash
 cc -std=c11 -g3 -Og -fno-inline -Wall -Wextra -DBUG_LAB decoder.c -o broken
 ./broken; printf 'status=%s\n' "$?"

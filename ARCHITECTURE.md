@@ -1,6 +1,6 @@
 # Kiến trúc
 
-Ứng dụng tĩnh React, TypeScript strict, Vite và React Router HashRouter. Đường dẫn hash giữ nguyên khi triển khai trong thư mục con. CSS dùng biến màu, font Inter và JetBrains Mono phục vụ tại chỗ. Lucide cung cấp biểu tượng. Sơ đồ dùng các nút HTML có trạng thái, phù hợp phím Tab và màn hình hẹp. Markdown đi qua react-markdown với remark-gfm trên cả bài học và sổ tay, hỗ trợ bảng có header/cell ngữ nghĩa; khung cuộn ngang riêng cho bảng rộng, có thể focus bằng bàn phím. Không render HTML thô. Prism tô C, shell và Makefile với hai grammar rút gọn cho lệnh mẫu.
+Ứng dụng tĩnh React, TypeScript strict, Vite và React Router HashRouter. Đường dẫn hash giữ nguyên khi triển khai trong thư mục con. CSS dùng biến màu, font Inter và JetBrains Mono phục vụ tại chỗ. Lucide cung cấp biểu tượng. Sơ đồ dùng các nút HTML có trạng thái, phù hợp phím Tab và màn hình hẹp. Markdown đi qua react-markdown với remark-gfm trên cả bài học và sổ tay, hỗ trợ bảng có header/cell ngữ nghĩa; khung cuộn ngang riêng cho bảng rộng, có thể focus bằng bàn phím. Fence formula render từng dòng nhãn, biểu thức MathML gốc và diễn giải; không dùng CDN, eval hoặc HTML thô. Biểu thức dài cuộn ngang riêng, dùng được ngoại tuyến. Không render HTML thô. Prism tô C, shell và Makefile với hai grammar rút gọn cho lệnh mẫu.
 
 | Lớp | Trách nhiệm |
 |---|---|

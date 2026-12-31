@@ -81,6 +81,11 @@ Ví dụ minh họa dùng biến lab. Không tự append NUL vào output count; 
 
 store nhận const char *buf và size_t count. Sysfs đảm bảo buffer được NUL terminate theo docs, nhưng text ABI không phải C string tùy ý. Nếu user ghi embedded NUL rồi thêm suffix, strlen chỉ thấy prefix và vô tình accept. Dùng count để kiểm từng byte. Parser lab chấp nhận optional newline cuối bằng cách giảm n một lần; nếu còn ký tự newline trong giữa hoặc thêm newline thứ hai, vòng digit check fail. Không trim arbitrary whitespace nếu contract không cho phép. Check length trước parse ngăn overflow: 3 chữ số tối đa 999, rồi range check 100. Value candidate local chỉ được ghi ra pointer out sau khi mọi validation thành công.
 
+```formula
+Tích lũy từng chữ số :: v_new = 10 × v + digit :: digit là giá trị 0–9. Bắt đầu v = 0 và kiểm syntax từng byte.
+Miền tối đa ba chữ số :: 999 = 9 × 100 + 9 × 10 + 9 :: Không overflow kiểu unsigned int ở fixture; vẫn phải từ chối giá trị > 100 theo ABI.
+```
+
 ```flow
 write(buffer,count) | Bytes đã copy vào sysfs kernel buffer
 Syntax check | Optional one newline; length 1..3; digits ASCII
