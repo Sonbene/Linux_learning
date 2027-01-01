@@ -1,0 +1,666 @@
+{
+  "id": "t32",
+  "summary": "Kernel image và boot protocol ARM/AArch64, DTB, memory layout, console, initramfs, rootfs và PID 1.",
+  "objectives": [
+    "Ghép image format với U-Boot commands.",
+    "Giải thích CPU handoff và DTB fixups.",
+    "Audit memory ranges và overflow.",
+    "Phân biệt kernel/initramfs/root/PID1 failure bằng evidence."
+  ],
+  "diagram": [
+    [
+      "Loader",
+      "Image, DTB, arguments"
+    ],
+    [
+      "Entry",
+      "CPU boot protocol"
+    ],
+    [
+      "Kernel",
+      "Setup, console, drivers"
+    ],
+    [
+      "Root",
+      "Initramfs hoặc block mount"
+    ],
+    [
+      "PID 1",
+      "exec init"
+    ],
+    [
+      "Services",
+      "Product readiness riêng"
+    ]
+  ],
+  "interviews": [
+    "vmlinux/zImage/Image/FIT?",
+    "ARM32/ARM64 DT pointer?",
+    "Memory overlap và decompression?",
+    "Initramfs khác initrd?",
+    "rootwait làm gì?",
+    "Init ENOENT dù file có?",
+    "No console vs mount failure?",
+    "PID1 và app readiness?"
+  ],
+  "check": [
+    "Chọn boot command",
+    "Vẽ boot protocol",
+    "Tính memory intervals",
+    "Giải thích root/initramfs",
+    "Test classifier",
+    "Lập recovery matrix"
+  ],
+  "ai": "Review AI claim rằng Starting kernel im nghĩa kernel chết, rootwait load driver thiếu, mọi adjacent range overlap. Đối chiếu Linux v6.12 và test fixture, giữ guest/HW pending nếu chưa chạy.",
+  "resources": [
+    [
+      "ARM Linux booting",
+      "https://docs.kernel.org/6.12/arch/arm/booting.html"
+    ],
+    [
+      "AArch64 Linux booting",
+      "https://docs.kernel.org/6.12/arch/arm64/booting.html"
+    ],
+    [
+      "Kernel parameters",
+      "https://docs.kernel.org/6.12/admin-guide/kernel-parameters.html"
+    ],
+    [
+      "Ramfs/rootfs/initramfs",
+      "https://docs.kernel.org/6.12/filesystems/ramfs-rootfs-initramfs.html"
+    ],
+    [
+      "init/main.c",
+      "https://github.com/torvalds/linux/blob/v6.12/init/main.c"
+    ],
+    [
+      "root mount source",
+      "https://github.com/torvalds/linux/blob/v6.12/init/do_mounts.c"
+    ],
+    [
+      "U-Boot booti",
+      "https://docs.u-boot.org/en/v2025.01/usage/cmd/booti.html"
+    ],
+    [
+      "U-Boot bootz",
+      "https://docs.u-boot.org/en/v2025.01/usage/cmd/bootz.html"
+    ],
+    [
+      "U-Boot bootm",
+      "https://docs.u-boot.org/en/v2025.01/usage/cmd/bootm.html"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t32-l1",
+      "title": "Kiểm overlap và memory bounds",
+      "goal": "Kiểm half-open intervals, overflow và reservation.",
+      "minutes": 45,
+      "env": "Linux/WSL2/VM, gcc, make, Python3 tùy lab. Chỉ dùng thư mục bản copy, không root, không ghi thiết bị thật.",
+      "tools": "GCC, Make, notebook",
+      "steps": [
+        "Tính start/end năm spans trên giấy.",
+        "Chạy C model và đối chiếu.",
+        "Đổi <= thành < trong copy; kiểm adjacent failure và restore."
+      ],
+      "commands": "cd labs/t32\nmake check",
+      "expected": "Output [0x12000000,0x13000000), DTB adjacent; overlap/outside/wrap/empty reject; PASS.",
+      "why": "End exclusive; kiểm overflow trước cộng.",
+      "pitfall": "Nhầm adjacent là overlap hoặc chỉ kiểm start.",
+      "debug": "Trace end, contained, disjoint, audit.",
+      "criteria": [
+        "Năm range đúng",
+        "Bốn negative/edge tests"
+      ],
+      "extra": "Thêm range 1 byte chạm RAM end và reservation.",
+      "hints": [
+        "End không thuộc range.",
+        "Contained không đồng nghĩa disjoint."
+      ],
+      "solution": "Kiểm valid range trước subtraction/addition, rồi pairwise overlap."
+    },
+    {
+      "id": "t32-l2",
+      "title": "Phân loại lỗi boot bằng fixture",
+      "goal": "Tách HANDOFF, KERNEL, ROOT_MOUNT và PID1; uncertainty nếu thiếu log.",
+      "minutes": 45,
+      "env": "Linux/WSL2/VM, gcc, make, Python3 tùy lab. Chỉ dùng thư mục bản copy, không root, không ghi thiết bị thật.",
+      "tools": "GCC, Make, notebook",
+      "steps": [
+        "Dự đoán 8 synthetic cases.",
+        "Chạy classifier, ghi actual.",
+        "Thêm case capture muộn; thử bỏ rank check trong copy."
+      ],
+      "commands": "cd labs/t32\npython3 diagnose.py",
+      "expected": "8 cases PASS; HANDOFF/CONSOLE_UNKNOWN không kết luận kernel chết.",
+      "why": "Marker contract quyết định evidence.",
+      "pitfall": "Dùng log text substring làm proof.",
+      "debug": "Kiểm exact labels, last và issue.",
+      "criteria": [
+        "Có prediction đủ 8",
+        "Negative và regression"
+      ],
+      "extra": "Thêm nhánh initramfs theo sơ đồ riêng.",
+      "hints": [
+        "Last và issue là 2 field.",
+        "PID1 late capture không tự ghi ROOT_MOUNT."
+      ],
+      "solution": "Giữ exact marker, không suy root cause từ label."
+    },
+    {
+      "id": "t32-l4",
+      "title": "QEMU rootfs sai và phục hồi",
+      "goal": "Thử một biến root= trong guest read-only với timeout.",
+      "minutes": 90,
+      "env": "QEMU virt riêng, artifact AArch64 đã kiểm, toolchain phù hợp, không kết nối storage hoặc board thật. Nếu thiếu ghi GUEST_PENDING.",
+      "tools": "QEMU AArch64, compatible Image, read-only guest rootfs",
+      "steps": [
+        "Kiểm kernel config, raw ext4, không có /init built-in chọn root.",
+        "Chạy baseline nếu artifact phù hợp, giữ log; đổi duy nhất root=/dev/vdz trong guest.",
+        "Quay lại baseline và so hash; thiếu artifact ghi pending."
+      ],
+      "commands": "sha256sum Image rootfs.ext4\ntimeout 30s qemu-system-aarch64 -M virt -cpu cortex-a57 -m 512 -display none -serial stdio -monitor none -no-reboot -kernel Image -drive if=none,id=root,file=rootfs.ext4,format=raw,readonly=on -device virtio-blk-device,drive=root -append \"console=ttyAMA0 root=/dev/vda rootfstype=ext4 ro rootwait\"",
+      "expected": "Biểu hiện phụ thuộc guest; sai device có thể chờ rootwait; không dự đoán literal log.",
+      "why": "Thay đúng một variable, quan sát root selection.",
+      "pitfall": "Dùng image partition mà root=/dev/vda.",
+      "debug": "Check driver, command line, dev enumeration, init.",
+      "criteria": [
+        "Baseline/failure/recovered hoặc pending",
+        "Hash unchanged và giải thích scope"
+      ],
+      "extra": "So direct initramfs path A.",
+      "hints": [
+        "Timeout không phải kernel exit status.",
+        "Read-only guest phải hỗ trợ writable runtime riêng."
+      ],
+      "solution": "Đúng image/bus/driver và root args; chỉ thử guest copy."
+    }
+  ],
+  "challenge": {
+    "id": "t32-l3",
+    "title": "Thiết kế kiểm chứng handoff và root",
+    "goal": "Mở rộng range oracle, classify failure và lập rollback plan.",
+    "minutes": 80,
+    "env": "Linux/WSL2/VM, gcc, make, Python3 tùy lab. Chỉ dùng thư mục bản copy, không root, không ghi thiết bị thật.",
+    "tools": "GCC, Make, notebook",
+    "steps": [
+      "Thêm 4 test: touch, overlap 1B, out of RAM, wrap.",
+      "Mutate một điều kiện, chứng minh fail rồi sửa.",
+      "Vẽ block root vs initramfs, lập evidence matrix."
+    ],
+    "commands": "cd labs/t32\nmake check",
+    "expected": "Test independent PASS, regression bắt lỗi; guest chưa có thì pending.",
+    "why": "Range valid và boot success là claim riêng.",
+    "pitfall": "Sửa expected để pass.",
+    "debug": "Kiểm units, representation, lifetimes và root owner.",
+    "criteria": [
+      "Bốn test mới và log",
+      "Recovery checklist và limitation"
+    ],
+    "extra": "Thiết kế kiểm alignment từ protocol không gán board address.",
+    "hints": [
+      "Tách placement, handoff, console, root, PID1.",
+      "Read-only artifact kiểm hash."
+    ],
+    "solution": "Audit intervals, dùng source đúng version và log từ guest có thể phục hồi."
+  },
+  "quiz": [
+    {
+      "id": "t32-q1",
+      "type": "Chọn một",
+      "topic": "Image",
+      "prompt": "vmlinux thường là gì?",
+      "options": [
+        "ELF debug/link artifact",
+        "DTB",
+        "Raw SD partition",
+        "Initramfs archive"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "vmlinux là ELF; boot artifact architecture-specific có header/format riêng."
+    },
+    {
+      "id": "t32-q2",
+      "type": "Chọn nhiều",
+      "topic": "Image",
+      "prompt": "Mapping thông thường đúng?",
+      "options": [
+        "ARM32 zImage→bootz",
+        "ARM64 Image→booti",
+        "FIT→bootm khi hỗ trợ",
+        "Mọi file→bootz"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Format và command/config phải phù hợp, không chỉ tên file."
+    },
+    {
+      "id": "t32-q3",
+      "type": "Đúng / Sai",
+      "topic": "Image",
+      "prompt": "Đổi tên Image.gz thành zImage tự biến format.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Filename không đổi nội dung/header/decompression contract."
+    },
+    {
+      "id": "t32-q4",
+      "type": "Chọn một",
+      "topic": "Handoff",
+      "prompt": "ARM64 DT protocol x0 thường chứa?",
+      "options": [
+        "Physical DTB pointer",
+        "PID 1",
+        "Root device major",
+        "U-Boot filename"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "AArch64 Linux DT boot truyền DTB pointer qua x0, x1–x3 zero theo protocol."
+    },
+    {
+      "id": "t32-q5",
+      "type": "Chọn một",
+      "topic": "Handoff",
+      "prompt": "ARM32 boot data pointer thường trong?",
+      "options": [
+        "r2",
+        "r0",
+        "x0",
+        "sp"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "ARM Linux boot protocol đặt physical boot-data pointer ở r2."
+    },
+    {
+      "id": "t32-q6",
+      "type": "Chọn nhiều",
+      "topic": "DT",
+      "prompt": "DTB artifact và live tree có thể khác vì?",
+      "options": [
+        "Loader fixups",
+        "/chosen bootargs",
+        "Memory/reservation updates",
+        "DTB là executable"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Loader có thể cập nhật boot info theo platform; DTB là data."
+    },
+    {
+      "id": "t32-q7",
+      "type": "Dự đoán",
+      "topic": "Ranges",
+      "prompt": "Output 0x12000000 size0x01000000 end?",
+      "options": [
+        "0x13000000",
+        "0x12100000",
+        "0x12ffffff",
+        "0x14000000"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "End exclusive = start+size, byte cuối end−1."
+    },
+    {
+      "id": "t32-q8",
+      "type": "Đọc code",
+      "topic": "Ranges",
+      "prompt": "A.end==B.start, [lo,hi). Kết quả disjoint?",
+      "options": [
+        "True",
+        "False",
+        "Overflow",
+        "Không xác định"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Adjacent không overlap vì end excluded."
+    },
+    {
+      "id": "t32-q9",
+      "type": "Dự đoán",
+      "topic": "Ranges",
+      "prompt": "DTB sai tại 0x12fff000, output end0x13000000. Giao?",
+      "options": [
+        "4096 byte",
+        "65536 byte",
+        "1 byte",
+        "0"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Overlap length 0x1000 bytes = 4096 với DTB size0x10000."
+    },
+    {
+      "id": "t32-q10",
+      "type": "Đọc code",
+      "topic": "Ranges",
+      "prompt": "uint64_t lo=MAX−3,size8; check trước cộng?",
+      "options": [
+        "size > MAX−lo thì reject",
+        "Cộng rồi cast",
+        "Luôn valid",
+        "Dùng signed thêm"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Overflow reject trước addition; wrap unsigned không là valid address."
+    },
+    {
+      "id": "t32-q11",
+      "type": "Đúng / Sai",
+      "topic": "Ranges",
+      "prompt": "File sizes không chồng chứng minh kernel decompression an toàn.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Runtime/output/workspace/reservation khác file placement."
+    },
+    {
+      "id": "t32-q12",
+      "type": "Debug",
+      "topic": "Console",
+      "prompt": "Starting kernel rồi không log. Kết luận?",
+      "options": [
+        "Kernel/console chưa xác định",
+        "Panic chắc chắn",
+        "Rootfs fail chắc",
+        "PID1 chạy"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Marker loader không phải kernel execution; kiểm protocol, image, console."
+    },
+    {
+      "id": "t32-q13",
+      "type": "Chọn một",
+      "topic": "Rootfs",
+      "prompt": "Initramfs là gì?",
+      "options": [
+        "CPIO archive unpack vào rootfs",
+        "GPT partition",
+        "U-Boot env",
+        "Kernel ELF"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Archive chứa early user space, có thể có /init. Không phải block mount."
+    },
+    {
+      "id": "t32-q14",
+      "type": "Chọn nhiều",
+      "topic": "Rootfs",
+      "prompt": "Để mount block root cần?",
+      "options": [
+        "Storage bus/driver",
+        "Filesystem driver",
+        "Root device đúng",
+        "Mọi module nằm trong root chưa mount"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Built-in hoặc initramfs giúp giải dependency; root= đúng và FS support."
+    },
+    {
+      "id": "t32-q15",
+      "type": "Đúng / Sai",
+      "topic": "Rootfs",
+      "prompt": "rootwait tự load driver thiếu.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "rootwait đợi device theo kernel semantics, không tạo driver."
+    },
+    {
+      "id": "t32-q16",
+      "type": "Debug",
+      "topic": "Init",
+      "prompt": "/sbin/init tồn tại nhưng ENOENT. Kiểm?",
+      "options": [
+        "ELF interpreter, symlink, script interpreter",
+        "Đổi UART",
+        "Tăng DDR ngẫu nhiên",
+        "Ghi lại bootloader"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Exec có thể ENOENT do interpreter hoặc symlink target thiếu."
+    },
+    {
+      "id": "t32-q17",
+      "type": "Chọn một",
+      "topic": "Init",
+      "prompt": "exec thành công PID1 có đổi PID?",
+      "options": [
+        "Không",
+        "Có luôn thành PID2",
+        "Chỉ rootfs ext4",
+        "Tùy baud"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "exec thay executable/address space, giữ process ID."
+    },
+    {
+      "id": "t32-q18",
+      "type": "Đọc code",
+      "topic": "Evidence",
+      "prompt": "Fixture [KERNEL,ROOT_MOUNT,INIT_EXEC_ERROR]. Last?",
+      "options": [
+        "ROOT_MOUNT",
+        "PID1",
+        "HANDOFF",
+        "UNKNOWN"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Last observed root mount; issue init exec, chưa biết PID1."
+    },
+    {
+      "id": "t32-q19",
+      "type": "Tình huống",
+      "topic": "QEMU",
+      "prompt": "Direct rootfs.ext4 fail khi root=/dev/vda; image chứa partition. Next?",
+      "options": [
+        "Kiểm partition and correct root device",
+        "Sửa tất cả bootargs",
+        "Ghi disk thật",
+        "Bỏ driver"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Raw filesystem và partitioned disk khác; audit topology."
+    },
+    {
+      "id": "t32-q20",
+      "type": "Debug",
+      "topic": "Evidence",
+      "prompt": "PID1 marker nhưng app không chạy. Debug ưu tiên?",
+      "options": [
+        "Init/service dependencies, logs và config",
+        "BootROM chắc hỏng",
+        "Reflash SPL",
+        "Root device không có"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Init running không đảm bảo app ready; kiểm tầng user space."
+    },
+    {
+      "id": "t32-q21",
+      "type": "Tự luận",
+      "topic": "Engineering",
+      "prompt": "Lập plan baseline, negative root= và recovery; chỉ rõ ba mức evidence.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: compatible guest, DT/args, artifact hashes, timeout/read-only, one change, logs, range model tách guest/HW."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t32-c1",
+      "topic": "Image",
+      "front": "vmlinux khác Image thế nào?",
+      "back": "vmlinux là ELF; boot artifact architecture-specific có header/format riêng."
+    },
+    {
+      "id": "t32-c2",
+      "topic": "Image",
+      "front": "Ghép image format với boot command?",
+      "back": "Format và command/config phải phù hợp, không chỉ tên file."
+    },
+    {
+      "id": "t32-c3",
+      "topic": "Image",
+      "front": "Đổi tên binary có đổi format?",
+      "back": "Filename không đổi nội dung/header/decompression contract."
+    },
+    {
+      "id": "t32-c4",
+      "topic": "Handoff",
+      "front": "x0 trong ARM64 handoff?",
+      "back": "AArch64 Linux DT boot truyền DTB pointer qua x0, x1–x3 zero theo protocol."
+    },
+    {
+      "id": "t32-c5",
+      "topic": "Handoff",
+      "front": "ARM32 DT data register?",
+      "back": "ARM Linux boot protocol đặt physical boot-data pointer ở r2."
+    },
+    {
+      "id": "t32-c6",
+      "topic": "DT",
+      "front": "Tại sao DTB live khác file?",
+      "back": "Loader có thể cập nhật boot info theo platform; DTB là data."
+    },
+    {
+      "id": "t32-c7",
+      "topic": "Ranges",
+      "front": "Tính output end?",
+      "back": "End exclusive = start+size, byte cuối end−1."
+    },
+    {
+      "id": "t32-c8",
+      "topic": "Ranges",
+      "front": "Adjacent interval?",
+      "back": "Adjacent không overlap vì end excluded."
+    },
+    {
+      "id": "t32-c9",
+      "topic": "Ranges",
+      "front": "Tính overlap DTB?",
+      "back": "Overlap length 0x1000 bytes = 4096 với DTB size0x10000."
+    },
+    {
+      "id": "t32-c10",
+      "topic": "Ranges",
+      "front": "Overflow check hợp lệ?",
+      "back": "Overflow reject trước addition; wrap unsigned không là valid address."
+    },
+    {
+      "id": "t32-c11",
+      "topic": "Ranges",
+      "front": "Tại sao audit runtime ranges?",
+      "back": "Runtime/output/workspace/reservation khác file placement."
+    },
+    {
+      "id": "t32-c12",
+      "topic": "Console",
+      "front": "No console nghĩa gì?",
+      "back": "Marker loader không phải kernel execution; kiểm protocol, image, console."
+    },
+    {
+      "id": "t32-c13",
+      "topic": "Rootfs",
+      "front": "Initramfs vs initrd?",
+      "back": "Archive chứa early user space, có thể có /init. Không phải block mount."
+    },
+    {
+      "id": "t32-c14",
+      "topic": "Rootfs",
+      "front": "Điều kiện mount root?",
+      "back": "Built-in hoặc initramfs giúp giải dependency; root= đúng và FS support."
+    },
+    {
+      "id": "t32-c15",
+      "topic": "Rootfs",
+      "front": "rootwait giới hạn?",
+      "back": "rootwait đợi device theo kernel semantics, không tạo driver."
+    },
+    {
+      "id": "t32-c16",
+      "topic": "Init",
+      "front": "Init tồn tại nhưng exec lỗi?",
+      "back": "Exec có thể ENOENT do interpreter hoặc symlink target thiếu."
+    },
+    {
+      "id": "t32-c17",
+      "topic": "Init",
+      "front": "Exec và PID1?",
+      "back": "exec thay executable/address space, giữ process ID."
+    },
+    {
+      "id": "t32-c18",
+      "topic": "Evidence",
+      "front": "Phân loại init exec error?",
+      "back": "Last observed root mount; issue init exec, chưa biết PID1."
+    },
+    {
+      "id": "t32-c19",
+      "topic": "QEMU",
+      "front": "Root device và partition?",
+      "back": "Raw filesystem và partitioned disk khác; audit topology."
+    },
+    {
+      "id": "t32-c20",
+      "topic": "Evidence",
+      "front": "PID1 vs product ready?",
+      "back": "Init running không đảm bảo app ready; kiểm tầng user space."
+    },
+    {
+      "id": "t32-c21",
+      "topic": "Engineering",
+      "front": "Thiết kế boot recovery experiment?",
+      "back": "Rubric: compatible guest, DT/args, artifact hashes, timeout/read-only, one change, logs, range model tách guest/HW."
+    }
+  ]
+}

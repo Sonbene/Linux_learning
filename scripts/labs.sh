@@ -250,3 +250,7 @@ if command -v dtc >/dev/null 2>&1 && command -v fdtget >/dev/null 2>&1; then
 else
     echo 'SKIP dtc/fdtget (T30 PWM policy model tested)'
 fi
+cd ../t31
+make check
+cd ../t32
+make check

@@ -557,5 +557,7 @@
   "Pad, alternate function, pinmux/pinconf, mapping schematic–DT và bitfield an toàn.": "Pad routing, alternate functions, pinmux/pinconf, schematic-to-DT mapping and safe bitfields.",
   "Named pinctrl states, init/default/sleep, PM, ownership, partial failure, snapshot audit và recovery.": "Named pinctrl states, init/default/sleep, PM, ownership, partial failure, snapshot audit and recovery.",
   "PWM period/duty/polarity, timer counter, framework, quantization và kiểm dạng sóng.": "PWM period/duty/polarity, timer counters, framework, quantization and waveform verification.",
-  "PWM consumer, LED brightness, policy freshness/fault, error handling và evidence gate cho P4.": "PWM consumers, LED brightness, freshness/fault policy, error handling and evidence gates for P4."
+  "PWM consumer, LED brightness, policy freshness/fault, error handling và evidence gate cho P4.": "PWM consumers, LED brightness, freshness/fault policy, error handling and evidence gates for P4.",
+  "Reset, Boot ROM, SRAM/DDR, xPL, U-Boot proper, image format và bằng chứng từng tầng boot.": "Reset, Boot ROM, SRAM/DDR, xPL, U-Boot proper, image formats and boot-stage evidence.",
+  "Kernel image và boot protocol ARM/AArch64, DTB, memory layout, console, initramfs, rootfs và PID 1.": "Kernel images and ARM/AArch64 boot protocols, DTB, memory layout, console, initramfs, rootfs and PID 1."
 }

@@ -588,7 +588,7 @@ test('T13 ioctl table is readable, scrollable and complete on mobile in both the
   }
 })
 
-for (const m of published.filter((m) => ['t15', 't16', 't17', 't18', 't19', 't20', 't21', 't22', 't23', 't24', 't25', 't26', 't27', 't28', 't29', 't30'].includes(m.id))) {
+for (const m of published.filter((m) => ['t15', 't16', 't17', 't18', 't19', 't20', 't21', 't22', 't23', 't24', 't25', 't26', 't27', 't28', 't29', 't30', 't31', 't32'].includes(m.id))) {
   test(m.id + ' renders the full textbook, lab and hidden hints', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 850 })
     await page.goto('/#/bai/' + m.id)

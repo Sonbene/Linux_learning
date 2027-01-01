@@ -1897,5 +1897,140 @@
     "example": "Negative test và scope",
     "related": "Verification",
     "lesson": "t30"
+  },
+  {
+    "term": "Boot ROM",
+    "vi": "ROM khởi động",
+    "definition": "Mã đầu được nhà sản xuất tích hợp để boot theo SoC.",
+    "plain": "Chương trình trước loader.",
+    "example": "Chọn media theo strap",
+    "related": "Reset vector",
+    "lesson": "t31"
+  },
+  {
+    "term": "Reset vector",
+    "vi": "Điểm bắt đầu sau reset",
+    "definition": "Entry theo architecture và SoC.",
+    "plain": "CPU bắt đầu lấy lệnh ở đường quy định.",
+    "example": "SoC boot flow",
+    "related": "Boot ROM",
+    "lesson": "t31"
+  },
+  {
+    "term": "SRAM",
+    "vi": "RAM tĩnh",
+    "definition": "Bộ nhớ thường nhỏ có thể dùng sớm theo SoC.",
+    "plain": "Không cần DDR training.",
+    "example": "SPL workspace",
+    "related": "DRAM",
+    "lesson": "t31"
+  },
+  {
+    "term": "SPL",
+    "vi": "Secondary Program Loader",
+    "definition": "Stage loader nhỏ phục vụ boot pipeline.",
+    "plain": "Nạp chương trình lớn hơn.",
+    "example": "SPL load proper",
+    "related": "U-Boot",
+    "lesson": "t31"
+  },
+  {
+    "term": "TPL",
+    "vi": "Tertiary Program Loader",
+    "definition": "Stage xPL tùy chọn rất sớm.",
+    "plain": "Bước nhỏ trước stage khác.",
+    "example": "TPL/SPL tùy board",
+    "related": "SPL",
+    "lesson": "t31"
+  },
+  {
+    "term": "U-Boot proper",
+    "vi": "Bootloader đầy đủ",
+    "definition": "Stage U-Boot hỗ trợ command và boot OS.",
+    "plain": "Chọn và nạp artifact.",
+    "example": "version, bdinfo",
+    "related": "SPL",
+    "lesson": "t31"
+  },
+  {
+    "term": "Relocation",
+    "vi": "Định vị lại",
+    "definition": "Di chuyển code/data và điều chỉnh địa chỉ theo architecture.",
+    "plain": "Chạy từ vùng khác.",
+    "example": "proper relocation",
+    "related": "Linker script",
+    "lesson": "t31"
+  },
+  {
+    "term": "FIT",
+    "vi": "Flattened Image Tree",
+    "definition": "Container image và configuration theo cấu trúc FDT.",
+    "plain": "Kernel, DT và metadata.",
+    "example": "FIT signature",
+    "related": "Verified boot",
+    "lesson": "t31"
+  },
+  {
+    "term": "Kernel handoff",
+    "vi": "Bàn giao kernel",
+    "definition": "Loader chuyển control và machine state theo protocol.",
+    "plain": "Tới entry kernel.",
+    "example": "ARM64 x0 DTB",
+    "related": "Boot protocol",
+    "lesson": "t32"
+  },
+  {
+    "term": "Boot protocol",
+    "vi": "Giao thức boot",
+    "definition": "Điều kiện memory/register/state khi vào kernel.",
+    "plain": "Hợp đồng giữa loader và kernel.",
+    "example": "AArch64 Image entry",
+    "related": "Kernel handoff",
+    "lesson": "t32"
+  },
+  {
+    "term": "zImage",
+    "vi": "Image ARM32 tự giải nén",
+    "definition": "Boot artifact ARM32 với wrapper decompression.",
+    "plain": "Khác flat Image.",
+    "example": "bootz",
+    "related": "Kernel image",
+    "lesson": "t32"
+  },
+  {
+    "term": "Half-open interval",
+    "vi": "Khoảng nửa mở",
+    "definition": "Chứa start, không chứa end.",
+    "plain": "Adjacent không overlap.",
+    "example": "[0x1000,0x2000)",
+    "related": "Memory layout",
+    "lesson": "t32"
+  },
+  {
+    "term": "Early console",
+    "vi": "Console sớm",
+    "definition": "Cơ chế log trước console driver thông thường tùy config.",
+    "plain": "Quan sát early boot.",
+    "example": "earlycon",
+    "related": "Kernel console",
+    "lesson": "t32"
+  },
+  {
+    "term": "rootwait",
+    "vi": "Chờ root device",
+    "definition": "Kernel command line yêu cầu đợi root device theo semantics version.",
+    "plain": "Không tự tạo driver.",
+    "example": "rootwait",
+    "related": "Root device",
+    "lesson": "t32"
+  },
+  {
+    "term": "PID 1",
+    "vi": "Tiến trình init",
+    "definition": "Process đầu user space sau exec, có semantics đặc biệt.",
+    "plain": "Khởi động/dọn dịch vụ.",
+    "example": "BusyBox init",
+    "related": "Initramfs",
+    "lesson": "t32"
   }
 ]

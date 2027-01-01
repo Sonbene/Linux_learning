@@ -296,3 +296,26 @@ it('publishes T27–T30 with exact lab sources and assessments', () => {
     expect(glossary.filter((term) => term.lesson === id).length).toBeGreaterThanOrEqual(6)
   }
 })
+
+it('publishes the boot chapters with complete models and stable assessments', () => {
+  expect(ready.slice(0, 32).map((w) => w.id)).toEqual(
+    Array.from({ length: 32 }, (_, i) => 't' + String(i + 1).padStart(2, '0')),
+  )
+  for (const id of ['t31', 't32']) {
+    const m = modules[id]!
+    const files = id === 't31' ? ['model.c', 'Makefile'] : ['model.c', 'diagnose.py', 'Makefile']
+    expect(m.markdown.match(/^## /gm)).toHaveLength(26)
+    const blocks = [...m.markdown.matchAll(/^\x60{3}(?:c|makefile|python|bash)\n([\s\S]*?)^\x60{3}/gm)].map(
+      ([, body]) => body.trim(),
+    )
+    for (const file of files)
+      expect(blocks, id + '/' + file).toContain(readFileSync('labs/' + id + '/' + file, 'utf8').trim())
+    expect(m.labs).toHaveLength(3)
+    expect(m.quiz).toHaveLength(21)
+    expect(m.cards).toHaveLength(21)
+    expect(m.interviews).toHaveLength(8)
+    expect(m.markdown.match(/^\x60{3}flow$/gm)!.length).toBeGreaterThanOrEqual(3)
+    expect(m.markdown.match(/^\x60{3}formula$/gm)!.length).toBeGreaterThanOrEqual(2)
+    expect(glossary.filter((term) => term.lesson === id).length).toBeGreaterThanOrEqual(6)
+  }
+})

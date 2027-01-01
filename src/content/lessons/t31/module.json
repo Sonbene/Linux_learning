@@ -1,0 +1,658 @@
+{
+  "id": "t31",
+  "summary": "Reset, Boot ROM, SRAM/DDR, xPL, U-Boot proper, image format và bằng chứng từng tầng boot.",
+  "objectives": [
+    "Phân biệt reset, ROM, SRAM và DRAM.",
+    "Giải thích xPL, firmware và proper theo từng platform.",
+    "Đọc environment, image/FIT và source.",
+    "Audit log theo run, tách QEMU và board."
+  ],
+  "diagram": [
+    [
+      "Reset",
+      "SoC entry"
+    ],
+    [
+      "ROM",
+      "Chọn boot source"
+    ],
+    [
+      "xPL",
+      "Khởi tạo tối thiểu, DDR"
+    ],
+    [
+      "Firmware",
+      "Optional secure/runtime services"
+    ],
+    [
+      "U-Boot",
+      "Relocation, chọn artifact"
+    ],
+    [
+      "Handoff",
+      "Kernel protocol; chưa phải kernel evidence"
+    ]
+  ],
+  "interviews": [
+    "Tại sao cần SPL?",
+    "ROM boot source khác bootcmd?",
+    "BSS và runtime footprint?",
+    "DDR cold/warm lỗi?",
+    "TF-A BL31 có vai trò gì?",
+    "Hash/signature khác gì?",
+    "Console mất log nghĩa gì?",
+    "QEMU direct boot bỏ qua gì?"
+  ],
+  "check": [
+    "Vẽ chain có optional stages",
+    "Tính SRAM budget",
+    "Map source và artifact",
+    "Phân biệt FIT integrity/authenticity",
+    "Test run parser",
+    "Nêu guest/HW gap"
+  ],
+  "ai": "Review claim AI rằng mọi ARM board dùng MLO, SPL banner chứng minh DDR và QEMU -kernel kiểm ROM thật. Đối chiếu docs/source v2025.01, vẽ phản ví dụ, chạy fixture và ghi missing evidence.",
+  "resources": [
+    [
+      "Board initialisation flow",
+      "https://docs.u-boot.org/en/v2025.01/develop/init.html"
+    ],
+    [
+      "Booting from TPL/SPL",
+      "https://docs.u-boot.org/en/v2025.01/usage/spl_boot.html"
+    ],
+    [
+      "FIT signature verification",
+      "https://docs.u-boot.org/en/v2025.01/usage/fit/signature.html"
+    ],
+    [
+      "Standard boot",
+      "https://docs.u-boot.org/en/v2025.01/develop/bootstd/index.html"
+    ],
+    [
+      "SPL source",
+      "https://github.com/u-boot/u-boot/blob/v2025.01/common/spl/spl.c"
+    ],
+    [
+      "board_init_f",
+      "https://github.com/u-boot/u-boot/blob/v2025.01/common/board_f.c"
+    ],
+    [
+      "board_init_r",
+      "https://github.com/u-boot/u-boot/blob/v2025.01/common/board_r.c"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t31-l1",
+      "title": "Audit marker và run boundary",
+      "goal": "Tách observed/unobserved, kiểm run identity và reject input lỗi.",
+      "minutes": 45,
+      "env": "Linux/WSL2/VM, gcc, make, Python3 tùy lab. Chỉ dùng thư mục bản copy, không root, không ghi thiết bị thật.",
+      "tools": "GCC, Make, notebook",
+      "steps": [
+        "Dự đoán seen, last, rejected cho từng run.",
+        "Chạy test, ghi output thực.",
+        "Bỏ kiểm run khác trong bản copy; xác minh assert fail, khôi phục."
+      ],
+      "commands": "cd labs/t31\nmake check",
+      "expected": "run7 SPL rejected4; run8 HANDOFF rejected0; run9 UNKNOWN rejected3; PASS.",
+      "why": "Marker thuộc một run; missing không nghĩa fail.",
+      "pitfall": "Nối hai lần reset hoặc thêm marker suy đoán.",
+      "debug": "Trace feed, bitmask, prefix và range check.",
+      "criteria": [
+        "Đúng prediction của 3 run",
+        "Có negative test và repaired PASS"
+      ],
+      "extra": "Thêm duplicate và overflow test.",
+      "hints": [
+        "seen chỉ thay khi accept.",
+        "Run8 không tự thêm ROM/SPL/DDR."
+      ],
+      "solution": "Giữ parser exact tag, validate run, không mutate khi reject."
+    },
+    {
+      "id": "t31-l2",
+      "title": "QEMU U-Boot và direct kernel",
+      "goal": "So đường boot có U-Boot proper và bypass; nhận rõ stage không mô phỏng.",
+      "minutes": 90,
+      "env": "QEMU virt riêng, artifact AArch64 đã kiểm, toolchain phù hợp, không kết nối storage hoặc board thật. Nếu thiếu ghi GUEST_PENDING.",
+      "tools": "QEMU, U-Boot checkout v2025.01, AArch64 compiler",
+      "steps": [
+        "Đọc config và docs, ghi version/hash.",
+        "Chạy QEMU U-Boot nếu artifact đúng; đọc version, bdinfo, help.",
+        "So sơ đồ với direct kernel T32; giữ capture gốc."
+      ],
+      "commands": "make O=out qemu_arm64_defconfig\nmake O=out CROSS_COMPILE=aarch64-linux-gnu- -j2\nsha256sum out/u-boot.bin\ntimeout 30s qemu-system-aarch64 -M virt -cpu cortex-a57 -m 512 -display none -serial stdio -monitor none -no-reboot -bios out/u-boot.bin",
+      "expected": "Marker tùy build, nếu thiếu tools ghi pending; không suy ROM/DDR thật.",
+      "why": "QEMU -bios và -kernel chọn đường khác nhau.",
+      "pitfall": "Dùng QEMU để khẳng định silicon boot.",
+      "debug": "Check machine, compiler, image format, console.",
+      "criteria": [
+        "Sơ đồ hai đường boot",
+        "Ghi guest evidence hoặc pending, không bịa log"
+      ],
+      "extra": "So một guest build khác chỉ bằng source.",
+      "hints": [
+        "Direct kernel bỏ proper.",
+        "Timeout là giới hạn host."
+      ],
+      "solution": "Tách stage được emulator cung cấp khỏi stage do firmware chạy."
+    },
+    {
+      "id": "t31-l4",
+      "title": "Đọc source và map artifact",
+      "goal": "Giải thích context trước/sau relocation, lưu version/map/hash.",
+      "minutes": 60,
+      "env": "Linux/WSL2/VM, gcc, make, Python3 tùy lab. Chỉ dùng thư mục bản copy, không root, không ghi thiết bị thật.",
+      "tools": "Git, U-Boot source, readelf, notebook",
+      "steps": [
+        "Đọc Board Initialisation Flow và SPL boot.",
+        "Theo caller, config, architecture entry; lập map RAM/stack/global data.",
+        "Ghi size vs ELF footprint, stage tiêu thụ và unknown."
+      ],
+      "commands": "git describe --tags --always\ngit grep -n \"board_init_f(\" -- common/spl common/board_f.c\ngit grep -n \"board_init_r(\" -- common/spl common/board_r.c",
+      "expected": "Bảng artifact/source có tag, vùng nhớ và điều kiện; không có board thì không gán address.",
+      "why": "Build context quyết định behavior.",
+      "pitfall": "Chỉ grep tên hàm rồi kết luận.",
+      "debug": "Kiểm Kconfig, linker map và các caller cùng board.",
+      "criteria": [
+        "Hai nguồn official",
+        "Phân biệt file/footprint và optional stage"
+      ],
+      "extra": "Tính ngân sách SRAM và dự phòng.",
+      "hints": [
+        "BSS có thể không chiếm bytes trong file.",
+        "SPL và proper build config khác."
+      ],
+      "solution": "Đối chiếu source v2025.01 và schematic/TRM nếu có."
+    }
+  ],
+  "challenge": {
+    "id": "t31-l3",
+    "title": "Log mất đầu và reset xen kẽ",
+    "goal": "Xây thêm negative tests, không suy diễn missing stage.",
+    "minutes": 75,
+    "env": "Linux/WSL2/VM, gcc, make, Python3 tùy lab. Chỉ dùng thư mục bản copy, không root, không ghi thiết bị thật.",
+    "tools": "GCC, Make, notebook",
+    "steps": [
+      "Tạo 2 instance run với marker xen kẽ.",
+      "Dự đoán seen/last/rejected trước khi chạy.",
+      "Inject bug validate run hoặc stage order, xác minh fail và repair."
+    ],
+    "commands": "cd labs/t31\nmake check",
+    "expected": "Hai run không mutation lẫn nhau; missing vẫn unobserved.",
+    "why": "Observation khác causal inference.",
+    "pitfall": "Thay expected để che bug.",
+    "debug": "Trace identity, seen, order, malformed.",
+    "criteria": [
+      "Bảng prediction độc lập",
+      "Negative + repaired PASS"
+    ],
+    "extra": "Mô hình branch skip SPL.",
+    "hints": [
+      "Prefix \"ELM run=\" là do fixture.",
+      "Có thể có stage không in log."
+    ],
+    "solution": "Giữ identity riêng; không thêm bit cho marker thiếu."
+  },
+  "quiz": [
+    {
+      "id": "t31-q1",
+      "type": "Chọn một",
+      "topic": "Reset",
+      "prompt": "Tại sao CPU không tự chạy Linux ngay khi cấp nguồn?",
+      "options": [
+        "Môi trường/entry chưa được chuẩn bị",
+        "Linux cần terminal trước",
+        "PID 1 không có shell",
+        "GCC chưa chạy"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "CPU thoát reset theo SoC; loader chuẩn bị RAM, artifact và boot state, không phải user space."
+    },
+    {
+      "id": "t31-q2",
+      "type": "Chọn nhiều",
+      "topic": "Boot ROM",
+      "prompt": "Boot source phụ thuộc gì?",
+      "options": [
+        "Straps và SoC policy",
+        "Thiết bị/format được hỗ trợ",
+        "Security state nếu có",
+        "Tên file bất kỳ"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "ROM boot policy phụ thuộc chip, metadata và hardware; tên file không đủ."
+    },
+    {
+      "id": "t31-q3",
+      "type": "Đúng / Sai",
+      "topic": "Boot ROM",
+      "prompt": "ROM bắt buộc hiểu ext4 và U-Boot environment.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "ROM có protocol boot riêng, có thể chỉ đọc raw header; proper environment khác."
+    },
+    {
+      "id": "t31-q4",
+      "type": "Chọn một",
+      "topic": "Memory",
+      "prompt": "SPL nhỏ vì?",
+      "options": [
+        "SRAM và điều kiện trước DRAM hữu hạn",
+        "Luôn phải chạy từ SD",
+        "Không dùng C được",
+        "Kernel không có RAM"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "xPL chứa tối thiểu tính năng phù hợp stage trước DRAM; SRAM budget hạn chế."
+    },
+    {
+      "id": "t31-q5",
+      "type": "Dự đoán",
+      "topic": "Memory",
+      "prompt": "SRAM128KiB, reserved16, stack12, buffer8, code90. Còn?",
+      "options": [
+        "2 KiB",
+        "12 KiB",
+        "8 KiB",
+        "0"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "128−16−12−8−90=2 KiB trước alignment khác."
+    },
+    {
+      "id": "t31-q6",
+      "type": "Đọc code",
+      "topic": "ELF",
+      "prompt": "Section BSS memory size 8KiB nhưng file nhỏ. Vì sao?",
+      "options": [
+        "BSS NOBITS được zero khi startup",
+        "BSS không dùng RAM",
+        "Linker sai chắc chắn",
+        "CPU tự tạo flash"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "BSS có footprint runtime mà không cần toàn bộ byte trong file."
+    },
+    {
+      "id": "t31-q7",
+      "type": "Đúng / Sai",
+      "topic": "DDR",
+      "prompt": "Banner báo dung lượng DRAM chứng minh đã test mọi byte.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Banner có thể phản ánh detected/configured size; không phải exhaustive memory test."
+    },
+    {
+      "id": "t31-q8",
+      "type": "Chọn nhiều",
+      "topic": "DDR",
+      "prompt": "Cold boot lỗi, warm reset được. Điều tra?",
+      "options": [
+        "Power/reset sequencing",
+        "DDR training/config",
+        "Artifact và console",
+        "Đổi tùy ý register production"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Giữ baseline, so conditions và source; không thử raw register."
+    },
+    {
+      "id": "t31-q9",
+      "type": "Chọn một",
+      "topic": "Firmware",
+      "prompt": "TF-A BL31 trên một số ARM64 thường là?",
+      "options": [
+        "Secure monitor runtime",
+        "Linux PID1",
+        "SD partition",
+        "Tên SPL bắt buộc"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "BL31 thường là EL3 runtime firmware tùy platform; BL33 có thể U-Boot."
+    },
+    {
+      "id": "t31-q10",
+      "type": "Chọn nhiều",
+      "topic": "xPL",
+      "prompt": "Những điều đúng về SPL/TPL?",
+      "options": [
+        "Stages optional",
+        "Platform config quyết định",
+        "SPL có thể load OS trực tiếp",
+        "Mọi board MLO"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "xPL pipeline khác giữa nền tảng, MLO không phổ quát."
+    },
+    {
+      "id": "t31-q11",
+      "type": "Đọc code",
+      "topic": "Source",
+      "prompt": "board_init_f trước relocation, dùng global đã zero chắc chắn?",
+      "options": [
+        "Không; kiểm startup contract",
+        "Có luôn",
+        "Chỉ nếu GCC mới",
+        "Không cần stack"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "BSS/global availability phụ thuộc giai đoạn và config."
+    },
+    {
+      "id": "t31-q12",
+      "type": "Chọn một",
+      "topic": "Environment",
+      "prompt": "bootcmd nghĩa gì?",
+      "options": [
+        "Logic autoboot trong environment",
+        "ROM reset vector",
+        "Kernel PID1",
+        "Kích thước SRAM"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "bootcmd là environment logic; không phải ROM strap/source policy."
+    },
+    {
+      "id": "t31-q13",
+      "type": "Đúng / Sai",
+      "topic": "Storage",
+      "prompt": "Artifact đúng tên đảm bảo ROM đọc được.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Cần format, vị trí, size, validation và media phù hợp."
+    },
+    {
+      "id": "t31-q14",
+      "type": "Dự đoán",
+      "topic": "Storage",
+      "prompt": "Offset2048 block512 byte là?",
+      "options": [
+        "1 MiB",
+        "2 MiB",
+        "2048 byte",
+        "512 KiB"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "2048×512=1048576 bytes. Đây là offset file, không RAM."
+    },
+    {
+      "id": "t31-q15",
+      "type": "Chọn một",
+      "topic": "Integrity",
+      "prompt": "Hash khớp manifest không tin cậy chứng minh?",
+      "options": [
+        "Chỉ nội dung khớp manifest",
+        "Authenticity",
+        "Rollback protection",
+        "Secure chain"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Cần trust anchor và policy xác thực; hash đơn thuần không chứng minh nguồn."
+    },
+    {
+      "id": "t31-q16",
+      "type": "Debug",
+      "topic": "Console",
+      "prompt": "Starting kernel rồi im. Kết luận?",
+      "options": [
+        "Handoff marker; kernel execution/console chưa biết",
+        "Kernel chết chắc",
+        "DDR hỏng chắc",
+        "Rootfs mounted"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Marker trước jump, nhiều giả thuyết console hoặc fault."
+    },
+    {
+      "id": "t31-q17",
+      "type": "Đọc code",
+      "topic": "Evidence",
+      "prompt": "Run7 ROM,SPL; run8 UBOOT. Run7 last?",
+      "options": [
+        "SPL",
+        "UBOOT",
+        "DDR",
+        "HANDOFF"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Identity run khác bị reject; state run7 không đổi."
+    },
+    {
+      "id": "t31-q18",
+      "type": "Dự đoán",
+      "topic": "Evidence",
+      "prompt": "Run8 chỉ thấy UBOOT rồi HANDOFF. Bitmask?",
+      "options": [
+        "24",
+        "31",
+        "8",
+        "0"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Bit3=8, bit4=16; chưa thấy ROM/SPL/DDR."
+    },
+    {
+      "id": "t31-q19",
+      "type": "Tình huống",
+      "topic": "QEMU",
+      "prompt": "QEMU -kernel Image chạy. Claim nào đúng?",
+      "options": [
+        "Direct path đã boot tới marker; ROM/DDR thật chưa kiểm",
+        "ROM thật OK",
+        "SPL size OK",
+        "Verified boot OK"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Emulator thiết lập điều kiện và bypass stage; scope khác board."
+    },
+    {
+      "id": "t31-q20",
+      "type": "Debug",
+      "topic": "Debug",
+      "prompt": "SPL banner không có proper. Next action?",
+      "options": [
+        "Tìm marker/source, DDR/image/auth/console, so known-good",
+        "Bỏ verify",
+        "Ghi flash nhanh",
+        "Đổi cả BSP"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Phân tầng và kiểm một biến; không phá baseline."
+    },
+    {
+      "id": "t31-q21",
+      "type": "Tự luận",
+      "topic": "Engineering",
+      "prompt": "Vẽ boot chain một thiết kế, liệt kê 3 stage optional và 3 evidence gap.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: entry, memory, ROM, xPL, firmware, proper, handoff; conditional stages và source; marker trước/sau, QEMU limits."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t31-c1",
+      "topic": "Reset",
+      "front": "Vì sao cần bootloader?",
+      "back": "CPU thoát reset theo SoC; loader chuẩn bị RAM, artifact và boot state, không phải user space."
+    },
+    {
+      "id": "t31-c2",
+      "topic": "Boot ROM",
+      "front": "ROM chọn boot source bằng gì?",
+      "back": "ROM boot policy phụ thuộc chip, metadata và hardware; tên file không đủ."
+    },
+    {
+      "id": "t31-c3",
+      "topic": "Boot ROM",
+      "front": "ROM và filesystem?",
+      "back": "ROM có protocol boot riêng, có thể chỉ đọc raw header; proper environment khác."
+    },
+    {
+      "id": "t31-c4",
+      "topic": "Memory",
+      "front": "Tại sao SPL phải nhỏ?",
+      "back": "xPL chứa tối thiểu tính năng phù hợp stage trước DRAM; SRAM budget hạn chế."
+    },
+    {
+      "id": "t31-c5",
+      "topic": "Memory",
+      "front": "Tính dự phòng SRAM?",
+      "back": "128−16−12−8−90=2 KiB trước alignment khác."
+    },
+    {
+      "id": "t31-c6",
+      "topic": "ELF",
+      "front": "BSS và file size?",
+      "back": "BSS có footprint runtime mà không cần toàn bộ byte trong file."
+    },
+    {
+      "id": "t31-c7",
+      "topic": "DDR",
+      "front": "DRAM banner giới hạn gì?",
+      "back": "Banner có thể phản ánh detected/configured size; không phải exhaustive memory test."
+    },
+    {
+      "id": "t31-c8",
+      "topic": "DDR",
+      "front": "Cold vs warm: giả thuyết?",
+      "back": "Giữ baseline, so conditions và source; không thử raw register."
+    },
+    {
+      "id": "t31-c9",
+      "topic": "Firmware",
+      "front": "Vai trò BL31?",
+      "back": "BL31 thường là EL3 runtime firmware tùy platform; BL33 có thể U-Boot."
+    },
+    {
+      "id": "t31-c10",
+      "topic": "xPL",
+      "front": "SPL/TPL có luôn cần không?",
+      "back": "xPL pipeline khác giữa nền tảng, MLO không phổ quát."
+    },
+    {
+      "id": "t31-c11",
+      "topic": "Source",
+      "front": "Pre-reloc global data?",
+      "back": "BSS/global availability phụ thuộc giai đoạn và config."
+    },
+    {
+      "id": "t31-c12",
+      "topic": "Environment",
+      "front": "bootcmd vs boot strap?",
+      "back": "bootcmd là environment logic; không phải ROM strap/source policy."
+    },
+    {
+      "id": "t31-c13",
+      "topic": "Storage",
+      "front": "Tên file có đủ không?",
+      "back": "Cần format, vị trí, size, validation và media phù hợp."
+    },
+    {
+      "id": "t31-c14",
+      "topic": "Storage",
+      "front": "Block offset đổi byte?",
+      "back": "2048×512=1048576 bytes. Đây là offset file, không RAM."
+    },
+    {
+      "id": "t31-c15",
+      "topic": "Integrity",
+      "front": "Hash vs signature?",
+      "back": "Cần trust anchor và policy xác thực; hash đơn thuần không chứng minh nguồn."
+    },
+    {
+      "id": "t31-c16",
+      "topic": "Console",
+      "front": "Handoff marker chứng minh gì?",
+      "back": "Marker trước jump, nhiều giả thuyết console hoặc fault."
+    },
+    {
+      "id": "t31-c17",
+      "topic": "Evidence",
+      "front": "Tại sao tag run quan trọng?",
+      "back": "Identity run khác bị reject; state run7 không đổi."
+    },
+    {
+      "id": "t31-c18",
+      "topic": "Evidence",
+      "front": "Tính seen khi capture muộn?",
+      "back": "Bit3=8, bit4=16; chưa thấy ROM/SPL/DDR."
+    },
+    {
+      "id": "t31-c19",
+      "topic": "QEMU",
+      "front": "Direct boot chứng minh gì?",
+      "back": "Emulator thiết lập điều kiện và bypass stage; scope khác board."
+    },
+    {
+      "id": "t31-c20",
+      "topic": "Debug",
+      "front": "Debug SPL→proper?",
+      "back": "Phân tầng và kiểm một biến; không phá baseline."
+    },
+    {
+      "id": "t31-c21",
+      "topic": "Engineering",
+      "front": "Giải thích boot chain và evidence gap?",
+      "back": "Rubric: entry, memory, ROM, xPL, firmware, proper, handoff; conditional stages và source; marker trước/sau, QEMU limits."
+    }
+  ]
+}
