@@ -1,0 +1,217 @@
+{
+  "id": "p1",
+  "title": "Trình thu dữ liệu thiết bị đo",
+  "summary": "Xây collector byte stream bằng C, kiểm parser incremental, timeout, rollover, ABI và báo cáo lỗi có thể tái lập.",
+  "prerequisite": "T02–T08; bổ sung T09 khi làm guest ARM.",
+  "outcome": "Một collector chạy được trên host, bộ test oracle, profile có điều kiện, bản build target và README tái lập.",
+  "milestones": [
+    {
+      "id": "p1-contract",
+      "title": "Đóng băng wire contract",
+      "tier": "Review",
+      "hours": 3,
+      "lessons": [
+        "t02",
+        "t06",
+        "t07"
+      ],
+      "objective": "Thiết kế format trước code; phân biệt frame và chunk của read.",
+      "actions": [
+        "Vẽ bảng byte offset: magic, length, little-endian seq, payload, checksum.",
+        "Tính tay golden vector length=1, seq=0, payload=0x41; thêm heartbeat length=0.",
+        "Viết state table SYNC/LENGTH/SEQ_LO/SEQ_HI/PAYLOAD/CHECK và policy lỗi."
+      ],
+      "commands": "# Đọc labs/t07/collector.c và labs/t07/test_collector.py\n# Dự đoán byte vector trước khi chạy host test",
+      "expected": [
+        "Golden frame a5 01 00 00 41 be; sum header+payload+checksum mod256=0.",
+        "Nêu length 0..32, seq modulo 65536, fail-stop và timeout theo byte arrival."
+      ],
+      "hints": [
+        "Magic không nằm trong checksum.",
+        "Seq phải được kiểm sau frame complete; payload có thể chứa 0xa5."
+      ],
+      "evidence": [
+        "Wire table và state transition table.",
+        "Hai golden vector và expected exit status từng lỗi."
+      ],
+      "challenge": "Thiết kế version mới có CRC-16; trình bày cách negotiation, không tự đổi ABI cũ."
+    },
+    {
+      "id": "p1-replay",
+      "title": "Build, replay và sequence rollover",
+      "tier": "HOST",
+      "hours": 5,
+      "lessons": [
+        "t03",
+        "t07",
+        "t08"
+      ],
+      "objective": "Chứng minh parser không phụ thuộc producer chunk và rollover đúng.",
+      "actions": [
+        "Giải nén labs, chạy make check trong bản copy.",
+        "Dùng Python oracle independent; đọc code p1_rollover.py, dự đoán record thứ 65537.",
+        "Đối chiếu report của cả T07/T08 và rollover, kiểm stdout byte-for-byte."
+      ],
+      "commands": "python3 labs/projects/check.py p1 --report p1-host.json",
+      "expected": [
+        "100/10.000 frame ở chunk 1,7,64; rollover 65.538 frame PASS.",
+        "Hai frame liên tiếp seq=0 phải bị từ chối, prefix đúng."
+      ],
+      "hints": [
+        "Producer chunk không đảm bảo read nhận cùng length.",
+        "uint16_t wrap có chủ đích; không áp dụng cho counter 32-bit khác."
+      ],
+      "evidence": [
+        "p1-host.json, ghi source digest và status.",
+        "Một vector gồm payload NUL/0xa5 và giải thích expected."
+      ],
+      "challenge": "Tạo seed khác, đổi chunk pattern ngẫu nhiên, tăng độ dài payload, lưu actual output và regression."
+    },
+    {
+      "id": "p1-errors",
+      "title": "Kiểm EOF, HUP, lỗi frame và idle",
+      "tier": "HOST",
+      "hours": 4,
+      "lessons": [
+        "t05",
+        "t06",
+        "t07"
+      ],
+      "objective": "Phân biệt lỗi transport, malformed frame, idle deadline và clean EOF.",
+      "actions": [
+        "Dự đoán parser.state tại EOF cho từng prefix frame.",
+        "Thực thi test_collector.py, đọc test noise và idle.",
+        "Thử mutation bỏ check seq trong bản copy, chạy negative test rồi khôi phục."
+      ],
+      "commands": "cd labs/t07\nmake check\npython3 test_collector.py ./collector 100",
+      "expected": [
+        "Clean EOF status 0; frame sai/dở hoặc sequence gap status 3; idle status 4.",
+        "Không dùng log accepted count thay oracle payload."
+      ],
+      "hints": [
+        "POLLHUP có thể kèm data; phải drain.",
+        "timeout ở đây là idle byte, không phải frame completion deadline."
+      ],
+      "evidence": [
+        "Log baseline, log negative bị bắt, diff và log repaired.",
+        "Bảng exit status và parser state."
+      ],
+      "challenge": "Thêm frame deadline riêng chống nguồn gửi một byte gần hết idle; lập test fake clock thay vì sleep dễ flaky."
+    },
+    {
+      "id": "p1-profile",
+      "title": "Đọc trace, đo tài nguyên",
+      "tier": "HOST",
+      "hours": 4,
+      "lessons": [
+        "t05",
+        "t06",
+        "t08",
+        "t40"
+      ],
+      "objective": "Chỉ kết luận performance theo phép đo thực và scope.",
+      "actions": [
+        "Thu uname -r, cc --version, N và binary hash.",
+        "Chạy bộ test với /usr/bin/time nếu tool có, giải thích process nào được đo (Python wrapper gồm child).",
+        "Nếu Valgrind/strace có trong VM, chạy golden vector một lần và kiểm log, không extrapolate."
+      ],
+      "commands": "cd labs/t07\nmake collector\nprintf \"\\245\\001\\000\\000\\101\\276\" > golden.bin\n./collector 1000 < golden.bin\n# Nếu có: valgrind --error-exitcode=99 ./collector 1000 < golden.bin",
+      "expected": [
+        "Golden output 0 1 41 và accepted=1 status=0.",
+        "Nêu measurement scope, stderr và return status; không ghi 0 invalid access nếu chưa chạy Valgrind."
+      ],
+      "hints": [
+        "Đừng đổi timing window khi trace bật mà không ghi rõ.",
+        "/usr/bin/time của wrapper không phải RSS riêng collector."
+      ],
+      "evidence": [
+        "Actual stdout/stderr + tool version.",
+        "Bảng A/B hoặc NOT_RUN với lý do tool chưa có."
+      ],
+      "challenge": "So throughput theo chunk size nhưng giữ input/output byte-for-byte; giải thích syscall count và observer effect."
+    },
+    {
+      "id": "p1-target",
+      "title": "Cross-build và guest smoke test",
+      "tier": "GUEST",
+      "hours": 6,
+      "lessons": [
+        "t08",
+        "t09"
+      ],
+      "objective": "Phân biệt ELF machine, interpreter, libc ABI và runtime target.",
+      "actions": [
+        "Dùng SDK Buildroot và guest đúng architecture theo T09; không đoán path toolchain.",
+        "So readelf header/program headers và interpreter với rootfs; copy artifact vào guest qua quy trình T09.",
+        "Chạy golden input và 10.000 frame nếu runner đã có, lưu serial/guest log và build identity."
+      ],
+      "commands": "# Trong môi trường đã chuẩn bị T09:\n# make -C labs/t08 CC=<target-cc> OUT=out-target\n# readelf -h -l -W labs/t08/out-target/collector\n# Chạy binary trong guest đúng ABI, không trên host",
+      "expected": [
+        "Guest thực chạy đúng artifact, stdout và exit status khớp oracle.",
+        "Thiếu guest/SDK: NOT_RUN, không pass bằng host output."
+      ],
+      "hints": [
+        "Exec format error khác missing ELF interpreter.",
+        "File có executable bit chưa chứng minh target ABI."
+      ],
+      "evidence": [
+        "Toolchain triple, guest uname, artifact SHA256.",
+        "Actual guest command/output/exit status."
+      ],
+      "challenge": "Tạo một binary sai architecture và giải thích dự đoán lỗi bằng readelf trước khi chạy guest."
+    },
+    {
+      "id": "p1-handoff",
+      "title": "Đóng gói portfolio P1",
+      "tier": "Review",
+      "hours": 3,
+      "lessons": [
+        "t07",
+        "t08",
+        "t48"
+      ],
+      "objective": "Bàn giao source, test, debug evidence và giới hạn cho người khác.",
+      "actions": [
+        "Viết README từ sạch tới make check và report.",
+        "Lập matrix R1–R5, mỗi requirement có test, tier, expected/actual.",
+        "Viết RCA một lỗi thật hoặc mutation và ADR checksum/timeout."
+      ],
+      "commands": "# git diff --check\n# sha256sum <artifact> (thay bằng file của bạn)",
+      "expected": [
+        "README có dependencies, flow và chính sách lỗi.",
+        "Không claim HW, target hoặc memory result chưa chạy."
+      ],
+      "hints": [
+        "Tách fixture data với actual output.",
+        "Include known issues và cách chạy lại independent oracle."
+      ],
+      "evidence": [
+        "README + 1 ADR + 1 RCA.",
+        "Report đã ẩn dữ liệu riêng và test command/version."
+      ],
+      "challenge": "Demo 5 phút: frame dở, giải thích state và test khôi phục; reviewer đổi một assumption."
+    }
+  ],
+  "resources": [
+    [
+      "read(2)",
+      "https://man7.org/linux/man-pages/man2/read.2.html"
+    ],
+    [
+      "poll(2)",
+      "https://man7.org/linux/man-pages/man2/poll.2.html"
+    ],
+    [
+      "termios(3)",
+      "https://man7.org/linux/man-pages/man3/termios.3.html"
+    ],
+    [
+      "clock_gettime(3)",
+      "https://man7.org/linux/man-pages/man3/clock_gettime.3.html"
+    ],
+    [
+      "Buildroot manual",
+      "https://buildroot.org/downloads/manual/manual.html"
+    ]
+  ]
+}

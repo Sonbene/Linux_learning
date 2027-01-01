@@ -288,3 +288,7 @@ cd ../t47
 make check
 cd ../t48
 make check
+
+# Integrated projects P1–P5: reproducible Linux-host evidence only.
+cd "$root"
+python3 labs/projects/check.py all

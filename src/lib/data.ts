@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { tiers } from '../content/projects'
+import { hasEvidence } from './projectProgress'
 import { allLabs, bank, modules, ready, type Question } from '../content'
 const text = z.string(),
   id = text
@@ -63,10 +65,20 @@ export const fsSchema = z
     wins: z.array(nat),
   })
   .refine((v) => v.files['/']?.dir && v.files[v.cwd]?.dir && v.files['/home/dev']?.dir)
+const projectRecord = z.object({
+  tier: z.enum(tiers),
+  status: z.enum(['NOT_RUN', 'PASS', 'FAIL']),
+  prediction: text,
+  actual: text,
+  artifact: text,
+  reflection: text,
+  updated: time,
+}).strict().refine(r => r.status !== 'PASS' || hasEvidence(r), 'Project PASS needs evidence')
 const data = z
   .object({
     version: z.literal(1),
     readiness: dict(nat.max(2)).default({}),
+    projectWork: dict(projectRecord).default({}),
     sessions: dict(checks).default({}),
     theme: z.enum(['dark', 'light']),
     mode: z.enum(['Tự lập', 'Hướng dẫn', 'Có AI']),
@@ -105,6 +117,7 @@ export type FS = z.infer<typeof fsSchema>
 export const fresh = (): Data => ({
   version: 1,
   readiness: {},
+  projectWork: {},
   sessions: {},
   theme: 'dark',
   mode: 'Hướng dẫn',

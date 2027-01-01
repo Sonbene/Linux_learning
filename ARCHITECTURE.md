@@ -35,3 +35,6 @@ Khi đổi schema, giữ parser cũ, chuyển dần theo version bằng hàm thu
 ## Môi trường chạy
 
 Trình mô phỏng chỉ xử lý danh sách lệnh có sẵn, không eval hay gọi hệ điều hành. Không mô phỏng đầy đủ Bash, tiến trình, quyền thư mục hay thiết bị. Sau mỗi lệnh, kết quả hợp lệ mới thay cây file cũ. Lỗi giữ lịch sử. PWA lập danh sách file tĩnh sau build và phiên bản hóa cache bằng nội dung. Fetch chỉ xử lý đường dẫn đã biết trong scope. Trình duyệt có thể thu hồi cache. Phiên bản mới dọn cache ứng dụng cũ khi activate, không thay localStorage.
+
+### Integrated projects
+Project content is loaded/validated from src/content/projects/ by projects.ts; projectProgress.ts computes evidence-based progress independently of lessons. Projects.tsx renders the guide, milestones, local forms and Markdown reports. projectWork is an optional-on-import field of version 1, defaulting to an empty map. It is not uploaded or used to inflate quiz/lesson mastery. The host test runner is a downloadable, standalone Python utility; the UI never executes it.

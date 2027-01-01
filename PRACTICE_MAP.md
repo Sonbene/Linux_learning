@@ -1,6 +1,6 @@
 # Ma trận thực hành và tiêu chí cho dự án
 
-Tài liệu cho người biên soạn, tổng hợp từ lộ trình gốc. Các mục dưới đây là mục tiêu để kiểm tra trong tương lai, chưa phải số liệu đã đạt. Dùng mã và tiêu chí của từng bài đã phát hành khi học. Mỗi cụm gồm tái hiện, thay đổi, tự viết, chẩn đoán và tích hợp. Thử phần cứng trên mô hình trước, chỉ ghi HW khi có đo thật.
+Tài liệu cho người biên soạn, tổng hợp từ lộ trình gốc. P1–P5 đã có hướng dẫn triển khai, milestone và mã kiểm chứng HOST tại trang Dự án thực chiến; tiêu chí GUEST/HW bên dưới chưa mặc định đạt. Xem PROJECT_GUIDE.md. Các mục dưới đây là mục tiêu để kiểm tra trong tương lai, chưa phải số liệu đã đạt. Dùng mã và tiêu chí của từng bài đã phát hành khi học. Mỗi cụm gồm tái hiện, thay đổi, tự viết, chẩn đoán và tích hợp. Thử phần cứng trên mô hình trước, chỉ ghi HW khi có đo thật.
 
 ## Năm dự án
 
@@ -8,7 +8,7 @@ Tài liệu cho người biên soạn, tổng hợp từ lộ trình gốc. Các
 
 Một thiết bị đo gửi khung qua đường byte stream. Trình thu phải nhận được dữ liệu bị chia nhỏ, báo frame dở khi mất kết nối và không treo khi nguồn im lặng.
 
-**Kiến trúc** · Generator → pipe / PTY → read + poll → parser → NDJSON và số đếm
+**Kiến trúc** · Generator → pipe / PTY → read + poll → parser → text records và số đếm (host collector T08); gateway P5 bổ sung JSON
 
 **Điều kiện dự kiến** · 10.000 frame hợp lệ seed cố định không mất/lặp, 8 ca biên trở lên đúng contract. Báo throughput, peak RSS và zero invalid access trên suite đã chạy. Có error code riêng khi input dở.
 

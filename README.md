@@ -148,3 +148,7 @@ is browser-local, separate from the progress backup; translated public passages
 are cached best-effort in IndexedDB, keyed by the original text. No application
 translation server or paid API is used. Personal notes, journals, custom cards,
 terminal history and learning records are not sent to the translation model.
+
+### Dự án thực chiến P1–P5
+
+Mở **Dự án thực chiến** ở thanh điều hướng để áp dụng 48 bài vào 5 bài toán tích hợp, với 32 milestone, bằng chứng tự ghi, code kiểm thử và xuất portfolio Markdown. Dữ liệu được backup cùng tiến độ. Đọc [PROJECT_GUIDE.md](PROJECT_GUIDE.md) và [labs/projects/README.md](labs/projects/README.md).

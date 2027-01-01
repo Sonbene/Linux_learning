@@ -1971,3 +1971,39 @@ pre {
     max-width: 3.6rem;
   }
 }
+
+/* Practical projects: preserve the lesson site's variables and code renderer. */
+.projectHero { margin-bottom: 1rem; }
+.projectHero h2, .projectCard h2, .projectOverview p { margin: 0; }
+.projectHero > .row > svg { width: 2rem; height: 2rem; color: var(--accent); flex-shrink: 0; }
+.projectCards { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 290px),1fr)); gap: 1rem; margin-bottom: 1rem; }
+.projectCard { min-width: 0; align-content: start; }
+.projectCard .button { margin-top: auto; align-self: start; }
+.projectID { font-family: var(--mono, monospace); font-weight: 700; color: var(--accent); letter-spacing: .04em; }
+.projectOverview { margin-bottom: 1rem; }
+.projectLayout { display: grid; grid-template-columns: minmax(0,1fr) 225px; align-items: start; gap: 1rem; margin-bottom: 1.2rem; }
+.projectGuide { min-width: 0; overflow-wrap: anywhere; }
+.projectGuide h2 { margin-top: 1.7rem; }
+.projectGuide h2:first-child { margin-top: 0; }
+.projectGuide h3 { margin-top: 1.2rem; }
+.projectGuide li { margin-bottom: .45rem; }
+.projectGuide p { line-height: 1.75; }
+.projectSide { position: sticky; top: 5rem; min-width: 0; }
+.projectAnchor { display: block; line-height: 1.4; border-bottom: 1px solid var(--line); padding-bottom: .65rem; overflow-wrap: anywhere; }
+.projectAnchor small { display: block; opacity: .7; margin-top: .25rem; }
+.projectWork { margin: 1.5rem 0; }
+.projectMilestone { scroll-margin-top: 5.4rem; min-width: 0; }
+.projectMilestoneToggle { text-align: start; width: 100%; padding: .9rem; }
+.projectMilestoneToggle small { display: block; margin-top: .3rem; white-space: normal; }
+.projectStatusIcon { display: grid; place-items:center; width: 2.25rem; height:2.25rem; border-radius:9px; border:1px solid var(--line); flex-shrink:0; }
+.projectStatusIcon.pass { color:#40b98c; }
+.projectStatusIcon.fail { color:#ed7777; }
+.projectMilestoneBody { border-top:1px solid var(--line); min-width:0; }
+.projectMilestoneBody li { margin-bottom: .55rem; }
+.projectRefs a { overflow-wrap:anywhere; font-size:.88rem; }
+.projectHints { padding: .8rem; border:1px solid var(--line); border-radius:8px; }
+.projectEvidence { border-top:1px solid var(--line); padding-top:1rem; }
+.projectEvidence label { display:grid; gap:.35rem; font-weight:500; }
+.projectEvidence textarea { width:100%; min-width:0; resize:vertical; }
+.projectGuide pre, .projectMilestone pre { max-width:100%; }
+@media (max-width: 1100px) { .projectLayout { grid-template-columns:minmax(0,1fr); } .projectSide { position:static; grid-row:1; } .projectSide .stack { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr)); } .projectSide h2 { grid-column:1/-1; } }

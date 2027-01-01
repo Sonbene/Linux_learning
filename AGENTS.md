@@ -16,3 +16,6 @@
 - Chạy các lệnh trong README, gồm sh scripts/labs.sh, lint, unit, build và Playwright. Test điều hướng sâu, giao diện 360/390/768/1440, hai theme, đọc bài offline, tự lưu, nhập JSON và khôi phục tiến độ cũ. Sửa nguyên nhân lỗi trước khi giảm phạm vi kiểm thử.
 - Giữ nội dung ứng dụng và pipeline CI trong Git. Không đưa .env, .openai, khóa truy cập, tên máy, log riêng, core dump hoặc cấu hình cá nhân lên GitHub. Đẩy nhánh bằng fast-forward và chỉ triển khai khi yêu cầu cho phép. Tách kết quả đã chạy trên host, CI, guest và board. Báo rõ giới hạn.
 
+
+### Maintain integrated projects
+Read PROJECT_GUIDE.md before changing P1–P5. Keep existing project and milestone IDs, evidence tiers and original lesson progress. Do not migrate or discard evidence silently. Review the upstream docs for each mechanism, keep examples synchronized with labs/projects, update the ZIP and test on Linux. Label HOST versus GUEST/HW explicitly. Never silently mark project results as passed.

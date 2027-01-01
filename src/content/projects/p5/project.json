@@ -1,0 +1,290 @@
+{
+  "id": "p5",
+  "title": "Gateway giám sát có khả năng phục hồi",
+  "summary": "Capstone tích hợp image, wire parser, bounded queue, durability, health, performance, rollback và release evidence.",
+  "prerequisite": "T41–T48, thực hành P1–P4 và debug T37–T40.",
+  "outcome": "Release candidate học tập, source và reports; nếu đủ guest/HW/soak mới đánh giá qualification sản phẩm.",
+  "milestones": [
+    {
+      "id": "p5-spec",
+      "title": "Yêu cầu, architecture và test matrix",
+      "tier": "Review",
+      "hours": 5,
+      "lessons": [
+        "t41",
+        "t42",
+        "t43",
+        "t48"
+      ],
+      "objective": "Định nghĩa scope, throughput, latency, loss và mandatory gates trước code.",
+      "actions": [
+        "Lập requirement IDs: identity, freshness, queue≤64, loss reconciliation, deadline, storage budget, boot/rollback.",
+        "Chốt wire ABI24B và segment16 records keep3 của fixture, test 10.000 samples.",
+        "Vẽ architecture; ADR cho durable ack, drop newest và batch size."
+      ],
+      "commands": "# Đọc labs/t43/gateway.c, T41 requirements, T42 manifest",
+      "expected": [
+        "Mỗi requirement có expected, test tier, artifact và unresolved.",
+        "p99≤100ms là mục tiêu theo load target đã ghi, không claim model đạt production."
+      ],
+      "hints": [
+        "Health khác process alive; fsync success khác power-fail qualification.",
+        "Retired do retention khác dropped."
+      ],
+      "evidence": [
+        "Requirements matrix, diagram, 2 ADR drafts.",
+        "Definition of persisted, stale, unknown durability."
+      ],
+      "challenge": "Thay requirement zero intentional drops thành bounded loss; thiết kế counter và report cho overload."
+    },
+    {
+      "id": "p5-storage",
+      "title": "Wire, bounded queue và persistence",
+      "tier": "HOST",
+      "hours": 7,
+      "lessons": [
+        "t43",
+        "t44"
+      ],
+      "objective": "Kiểm record codec, replay 10.000, short write/ENOSPC, rotation và torn tail.",
+      "actions": [
+        "Chạy runner p5; đọc T43 report, tự tính 625 batches, 48 retained, 9952 retired.",
+        "Xem p5_reconcile.py compare counters và independent T44 scan.",
+        "Tạo một corrupt full record hoặc torn tail trong temp; verify prefix và hash không đổi."
+      ],
+      "commands": "python3 labs/projects/check.py p5 --report p5-host.json",
+      "expected": [
+        "Produced=10000, persisted=10000, dropped=0, queued=0, retired=9952, peak=16, segments=3 ở replay fixture.",
+        "Three scanner processes count64, last63, torn; read-only."
+      ],
+      "hints": [
+        "write_all phải advance partial offset, không retry whole frame.",
+        "File fsync + rename + dir sync thuộc sequence, power-loss vẫn cần test riêng."
+      ],
+      "evidence": [
+        "JSON report, replay counters, scanner output.",
+        "Golden wire matrix và negative corrupt/short write."
+      ],
+      "challenge": "Đổi keep=2 trong copy; trước chạy tính retained/retired và update only oracle phù hợp."
+    },
+    {
+      "id": "p5-recovery",
+      "title": "Freshness, retry và fault policy",
+      "tier": "HOST",
+      "hours": 5,
+      "lessons": [
+        "t44",
+        "t45",
+        "t47"
+      ],
+      "objective": "Kiểm 6 trạng thái, timeout, backoff và trial confirmation logic.",
+      "actions": [
+        "Dự đoán T44 fake timeline 529/530ms, duplicate và three-good recovery.",
+        "Chạy T44, T45 evidence model, T47 five branch rollback fixture.",
+        "Viết ma trận sensor/disk/process/reboot/config, tách model vs actual fault."
+      ],
+      "commands": "make -C labs/t44 check\nmake -C labs/t45 check\nmake -C labs/t47 check",
+      "expected": [
+        "500ms stale edge, bounded retry 100/200/400/800, 3 good samples; 10 read-only restart scanner.",
+        "Trial B không confirm thì quay stable A trong fixture; no real boot."
+      ],
+      "hints": [
+        "Backoff cap không bound total recovery; heartbeat có thể fake healthy.",
+        "Bootcount alone không tạo A/B update."
+      ],
+      "evidence": [
+        "State trace, fault matrix, expected vs actual.",
+        "Mốc không chạy physical/OS reboot ghi NOT_RUN."
+      ],
+      "challenge": "Đổi recovery threshold 4, test stale giữa streak, và stop phải từ chối thêm data."
+    },
+    {
+      "id": "p5-performance",
+      "title": "A/B budget và resource measurement",
+      "tier": "HOST",
+      "hours": 5,
+      "lessons": [
+        "t40",
+        "t46"
+      ],
+      "objective": "Đo host real calls nhưng giới hạn workload, không đánh đồng target.",
+      "actions": [
+        "Chạy T46 A/B ba cặp, ghi p99/max, wall, count, hash và write calls.",
+        "Tính paired deltas, giữ outlier và scope /dev/null.",
+        "Viết decision giữ A/B theo latency, throughput, queue/loss; nêu additional target measurement."
+      ],
+      "commands": "make -C labs/t46 check",
+      "expected": [
+        "6 rows, count4096/bytes98304 giống, hash bằng nhau, p99≤max, loss0.",
+        "Không assert speedup, không extrapolate /dev/null tới flash."
+      ],
+      "hints": [
+        "Batch16 giảm syscall nominal nhưng thêm wait.",
+        "CPU process lifetime và wall-loop scope khác nhau."
+      ],
+      "evidence": [
+        "Raw JSON và analysis median/range.",
+        "ADR performance và limitations."
+      ],
+      "challenge": "Thêm batch4 hoặc open-loop arrivals, ghi timeout flush; thiết kế oracle count/drop trước code."
+    },
+    {
+      "id": "p5-guest",
+      "title": "Image build, 10 boot và rollback VM",
+      "tier": "GUEST",
+      "hours": 9,
+      "lessons": [
+        "t25",
+        "t31",
+        "t32",
+        "t42",
+        "t45",
+        "t47"
+      ],
+      "objective": "Tích hợp service vào guest có version/health/recovery identity.",
+      "actions": [
+        "Chuẩn bị Buildroot/Yocto project đúng release theo T42, known-good image và snapshot.",
+        "Build artifact, manifest and smoke T32; chạy 10 boot riêng với deadline tự chốt.",
+        "Test candidate config sai trên disposable VM và phục hồi known-good, log identity và elapsed; không flash board."
+      ],
+      "commands": "# Chỉ với build tree/SDK và QEMU machine đã chuẩn bị T42/T32:\n# make O=/absolute/output <verified_defconfig>\n# sha256sum <image-artifact>\n# Trong guest: cat /proc/sys/kernel/random/boot_id",
+      "expected": [
+        "10 boot độc lập, correct identity/ready và timing; rollback actual VM evidence.",
+        "Thiếu image/toolchain/guest hoặc failed gate: NOT_RUN/FAIL."
+      ],
+      "hints": [
+        "Smoke marker ready phải sau matching identity.",
+        "U-Boot bootcount vượt limit chỉ alternate action đã cấu hình."
+      ],
+      "evidence": [
+        "Build config/versions/hashes, 10 logs, timing, rollback before/after.",
+        "No production disk changes."
+      ],
+      "challenge": "Negative boot image mismatch: fail before readiness, giữ original and recovery path."
+    },
+    {
+      "id": "p5-soak",
+      "title": "Soak 8 giờ và 5 ca recovery",
+      "tier": "GUEST",
+      "hours": 10,
+      "lessons": [
+        "t44",
+        "t46",
+        "t47"
+      ],
+      "objective": "Kiểm endurance actual trong guest có runner riêng và giới hạn tài nguyên.",
+      "actions": [
+        "Đặt expected workload, sample rate, duration 8h, disk/log cap và periodic metrics.",
+        "Chạy thực theo procedure T47, lưu start/end, counters/RSS/restarts/latency; inject 5 fault categories qua adapter/mock/VM riêng.",
+        "Reconcile mỗi session, nêu unexplained loss; rollback theo guest known-good."
+      ],
+      "commands": "# Trong VM riêng đã có gateway runner thực tế:\n# timeout --signal=TERM 8h ./<your-lab-runner>\n# Không fill disk host, không kill service hệ thống.",
+      "expected": [
+        "Duration đủ 8 giờ và 5 fault cases có recovery/expected state cùng logs, no silent loss.",
+        "Chưa có real run thì NOT_RUN; 9 synthetic hourly rows không phải soak."
+      ],
+      "hints": [
+        "Nếu process restart, counter reset cần session identity.",
+        "Journal/retention/drop phải phân biệt; không bỏ outlier."
+      ],
+      "evidence": [
+        "Start/end, raw periodic stats, five matrix entries, RCA.",
+        "Resource cap và restore evidence."
+      ],
+      "challenge": "Thiết kế test cut-point giữa fsync/rename/dir sync trong VM copy; không power-cycle host."
+    },
+    {
+      "id": "p5-hardware",
+      "title": "Bring-up và target latency",
+      "tier": "HW",
+      "hours": 7,
+      "lessons": [
+        "t35",
+        "t40",
+        "t45",
+        "t46",
+        "t47"
+      ],
+      "objective": "Nếu có board, xác nhận 5 lớp và đo target under defined workload.",
+      "actions": [
+        "Xác minh board/schematic/revision/power/serial/known-good, chỉ làm theo procedure an toàn.",
+        "Thu live DT, driver binding, sensor sample, serial log, 3 run IDs; nếu thiếu phần cứng không tự thay.",
+        "Đo latency từ nhận sample tới decision/output với cùng clock scope, p99/max/drop; ghi environment."
+      ],
+      "commands": "# Read-only board lab đã xác định:\n# uname -r\n# cat /proc/sys/kernel/random/boot_id\n# ls -l /sys/class/hwmon\n# Không có path device hoặc wiring mặc định.",
+      "expected": [
+        "5 lớp có actual HW evidence và target p99/max/loss under workload; nếu budget miss báo FAIL.",
+        "Không coi HOST p99 hoặc GPIO fixture là board."
+      ],
+      "hints": [
+        "Counter clock domain và boot identity must align.",
+        "Physical sample/read success không tự chứng minh durable on flash."
+      ],
+      "evidence": [
+        "Board revision, artifact, actual log/capture, scope/workload.",
+        "Latency distribution, loss and thresholds."
+      ],
+      "challenge": "Thử hai workloads đã duyệt, nếu bottleneck chưa rõ, nêu discriminating measurement không đổi config bừa."
+    },
+    {
+      "id": "p5-defense",
+      "title": "Release candidate và bảo vệ kỹ thuật",
+      "tier": "Review",
+      "hours": 6,
+      "lessons": [
+        "t47",
+        "t48"
+      ],
+      "objective": "Đóng gói reproducible portfolio, không promote khi thiếu mandatory evidence.",
+      "actions": [
+        "Lập release manifest, dependency/license list, test report, known issues và rollback guide; phân biệt hash/signature.",
+        "Viết 2 ADR, 1 RCA, clean guest reproduction nếu đã có; ghi mọi NOT_RUN.",
+        "Demo 5 phút + bảo vệ 20 phút không AI, rubric T48."
+      ],
+      "commands": "# Kiểm git diff --check\n# sha256sum <artifact>\n# Review T48 rubric và evidence matrix",
+      "expected": [
+        "Rubric >=80/100 và mandatory honesty/traceability/reproducibility/no silent loss/no secrets; learner tự bảo vệ.",
+        "Thiếu target/soak/signature/rollback gate: không claim qualified release."
+      ],
+      "hints": [
+        "Hash kiểm bytes expected đã trust, không chứng minh nguồn gốc.",
+        "Điểm rubric cao không bù mandatory fail."
+      ],
+      "evidence": [
+        "Release notes, README, 2 ADR + RCA, reports, unresolved risks.",
+        "Review result và recommendation."
+      ],
+      "challenge": "Reviewer chỉ có một ngày để giảm risk: chọn test dựa trên impact và evidence gap, bảo vệ quyết định."
+    }
+  ],
+  "resources": [
+    [
+      "fsync(2)",
+      "https://man7.org/linux/man-pages/man2/fsync.2.html"
+    ],
+    [
+      "rename(2)",
+      "https://man7.org/linux/man-pages/man2/rename.2.html"
+    ],
+    [
+      "Linux watchdog",
+      "https://docs.kernel.org/watchdog/watchdog-api.html"
+    ],
+    [
+      "DMA API",
+      "https://docs.kernel.org/core-api/dma-api-howto.html"
+    ],
+    [
+      "U-Boot bootcount",
+      "https://docs.u-boot.org/en/v2025.01/api/bootcount.html"
+    ],
+    [
+      "Buildroot manual",
+      "https://buildroot.org/downloads/manual/manual.html"
+    ],
+    [
+      "Kernel submission",
+      "https://docs.kernel.org/6.12/process/submitting-patches.html"
+    ]
+  ]
+}

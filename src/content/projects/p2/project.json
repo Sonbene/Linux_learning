@@ -1,0 +1,224 @@
+{
+  "id": "p2",
+  "title": "Character device RAM và ABI",
+  "summary": "Thiết kế record snapshot, ioctl versioning, competing FIFO, lifetime và integration client trong VM.",
+  "prerequisite": "T09–T16; biết C pointer, memory, syscall và lock.",
+  "outcome": "Driver teaching artifact, client, ABI table, negative tests, concurrency report và guest acceptance evidence.",
+  "milestones": [
+    {
+      "id": "p2-contract",
+      "title": "Chốt ABI và semantics snapshot",
+      "tier": "Review",
+      "hours": 4,
+      "lessons": [
+        "t11",
+        "t12",
+        "t13"
+      ],
+      "objective": "Phân biệt API nội bộ và ABI userspace, state global với snapshot per-open.",
+      "actions": [
+        "Vẽ VFS → file_operations → private_data → record/generation.",
+        "Viết bảng write 0/1/64/65, read short/EOF, ioctl unknown và residual.",
+        "Đọc record.h và rec_uapi.h, kiểm exact command/size/version."
+      ],
+      "commands": "# Đọc labs/t12/record.h, labs/t12/labrec.c\n# Đọc labs/t13/rec_uapi.h",
+      "expected": [
+        "Write 0 no-op, >64 EMSGSIZE, fault không commit; EOF theo snapshot.",
+        "Interface ioctl fixed-width; unknown ENOTTY, version/reserved validation."
+      ],
+      "hints": [
+        "Không giữ pointer userspace sau return.",
+        "Snapshot per-open không phải FIFO competing consumers."
+      ],
+      "evidence": [
+        "ABI table, diagram ownership, golden binary vector.",
+        "Two invalid commands và expected state sau lỗi."
+      ],
+      "challenge": "Đề xuất field sequence 64-bit mới nhưng không làm break ABI cho binary cũ."
+    },
+    {
+      "id": "p2-model",
+      "title": "Build models và negative tests",
+      "tier": "HOST",
+      "hours": 5,
+      "lessons": [
+        "t12",
+        "t13",
+        "t14",
+        "t15",
+        "t16"
+      ],
+      "objective": "Kiểm policy, layout và lỗi trước khi load module.",
+      "actions": [
+        "Chạy T12–T16 qua runner; đọc code model và layout.",
+        "Ghép ioctl GET_STATS và compare-clear theo generation; phân tích EFAULT.",
+        "Đọc test deliberate BUG ở T16; không sửa oracle để xanh."
+      ],
+      "commands": "python3 labs/projects/check.py p2 --report p2-host.json",
+      "expected": [
+        "Snapshot, layout, FIFO, ownership, mutation negative và 1000 replacement đều PASS.",
+        "Model không xác nhận copy_to_user hay kernel waitqueue runtime."
+      ],
+      "hints": [
+        "Kiểm return và state sau lỗi.",
+        "Struct padding/reserved zero là contract, không tự assume unsigned long giống ARM/x86."
+      ],
+      "evidence": [
+        "p2-host.json, layout output, source digest.",
+        "Table model/guest coverage."
+      ],
+      "challenge": "Thay residual write thành commit partial trong bản copy test; test phải phát hiện snapshot cũ bị đổi."
+    },
+    {
+      "id": "p2-concurrency",
+      "title": "Hai reader, 1.000 snapshot generations",
+      "tier": "HOST",
+      "hours": 5,
+      "lessons": [
+        "t12",
+        "t14",
+        "t15"
+      ],
+      "objective": "Hiểu mutex, predicate và private snapshot dưới concurrent replacement.",
+      "actions": [
+        "Đọc p2_snapshot.c, tự vẽ interleaving writer và 2 reader.",
+        "Build riêng và chạy có timeout; xác nhận 2.000 snapshot, mỗi record đầy đủ.",
+        "Thử đổi test writer chỉ chờ 1 reader; giải thích assertion nào có thể fail hoặc missed generation."
+      ],
+      "commands": "cd labs/projects\ncc -std=c11 -Wall -Wextra -Werror -O2 -pthread -I../t12 p2_snapshot.c -o p2_snapshot\ntimeout 15s ./p2_snapshot",
+      "expected": [
+        "1000 replacements, 2000 verified private snapshots.",
+        "Handshake kiểm mỗi generation; không phải arbitrary interleaving hoặc driver concurrency."
+      ],
+      "hints": [
+        "Predicate while loop chịu wakeup giả.",
+        "Copy dưới lock, verify outside lock; writer không đụng snapshot private."
+      ],
+      "evidence": [
+        "Run log, timeline hai reader và một writer.",
+        "Mutation dự đoán và actual; tránh unsafe data race trên host."
+      ],
+      "challenge": "Đổi policy sang latest-wins cho reader chậm; oracle không được yêu cầu thấy mọi generation, phải tính missed."
+    },
+    {
+      "id": "p2-guest",
+      "title": "Module và client trong guest riêng",
+      "tier": "GUEST",
+      "hours": 8,
+      "lessons": [
+        "t09",
+        "t10",
+        "t12",
+        "t13",
+        "t15",
+        "t16"
+      ],
+      "objective": "Build đúng running kernel, kiểm actual policies qua syscall.",
+      "actions": [
+        "Dùng VM snapshot có headers khớp uname -r; đọc README T12/15 và run_guest.sh T16 trước.",
+        "Build module/client trong guest, xác minh module metadata; chỉ load/unload module teaching bằng procedure trong T10/15 sau khi chuẩn bị.",
+        "Thực thi client và suite guest, thu dmesg trước/sau, 100 runs và exit codes; không dùng force unload."
+      ],
+      "commands": "# Chỉ trong disposable guest đã chuẩn bị:\n# uname -r\n# make -C labs/t15 module client\n# modinfo labs/t15/p2.ko\n# Sau load đúng hướng dẫn T15, chạy labs/t16/run_guest.sh --guest <client> <new-report-dir>",
+      "expected": [
+        "Client actual syscall outputs, 100 rounds theo T16; kiểm log mới.",
+        "Module/guest kernel identity khớp; nếu không có VM/permission ghi NOT_RUN."
+      ],
+      "hints": [
+        "Build .ko thành công chưa chứng minh load hay copy fault.",
+        "run_guest.sh yêu cầu root trong VM và device p2ctl; không chạy trên host."
+      ],
+      "evidence": [
+        "Guest version, config, hashes, status.tsv và dmesg diff đã lọc.",
+        "Coverage giới hạn do 100 lượt không phải exhaustive schedule."
+      ],
+      "challenge": "Chuẩn bị test giữ fd qua offline transition trong VM; phân biệt removal, module ref và object ref."
+    },
+    {
+      "id": "p2-debug",
+      "title": "Fault trace, lifecycle và review",
+      "tier": "HOST",
+      "hours": 4,
+      "lessons": [
+        "t15",
+        "t16",
+        "t37",
+        "t39"
+      ],
+      "objective": "Định vị ownership/lifetime lỗi bằng phép kiểm phản chứng.",
+      "actions": [
+        "Đọc T15 gate: remove publication trước drop ref, release cuối.",
+        "Chạy make check ở T15/T16; phân tích negative contract.",
+        "Review giả định AI: volatile used thay mutex, hoặc drop ref trong open failure."
+      ],
+      "commands": "make -C labs/t15 check\nmake -C labs/t16 check",
+      "expected": [
+        "T15 hai frees đúng; T16 mutation bị bắt.",
+        "RCA xác định object lifetime, không chỉ báo process crash."
+      ],
+      "hints": [
+        "refcount không thay lock serialization.",
+        "Cleanup inverse acquisition order và quiesce callbacks."
+      ],
+      "evidence": [
+        "Before/after state, error branch và independent oracle.",
+        "RCA phân biệt host/model với actual kernel."
+      ],
+      "challenge": "Vẽ caller/lifetime của cdev_add, open, remove, release và work cancellation trong source đã pin."
+    },
+    {
+      "id": "p2-handoff",
+      "title": "Bảo vệ ABI và test report",
+      "tier": "Review",
+      "hours": 4,
+      "lessons": [
+        "t11",
+        "t13",
+        "t16",
+        "t48"
+      ],
+      "objective": "Chuẩn bị demo driver và lý do các trade-off.",
+      "actions": [
+        "Viết README build host/guest, UAPI version, error table.",
+        "Ghi 1 ADR snapshot vs FIFO và 1 RCA.",
+        "Bảo vệ 5 phút: client write short/EOF, ioctl lạ, lỗi concurrency, giới hạn."
+      ],
+      "commands": "# git diff --check\n# Kiểm SHA256 source, .ko và client artifact riêng",
+      "expected": [
+        "ABI có exact version, sizes và errno; report guest chỉ nếu thực thi.",
+        "Không ghi kernel module tested nếu mới compile."
+      ],
+      "hints": [
+        "Một device path khác nhau theo lab: /dev/labrec, /dev/p2ctl.",
+        "Không ghép tests khác contract rồi claim cùng module."
+      ],
+      "evidence": [
+        "README, ADR, RCA, matrix requirements/test/tier.",
+        "Actual evidence và unresolved risks."
+      ],
+      "challenge": "Reviewer đổi ABI layout hoặc require 32-bit compat; tự xác định fields cần kiểm."
+    }
+  ],
+  "resources": [
+    [
+      "Linux driver basics",
+      "https://docs.kernel.org/6.12/driver-api/basics.html"
+    ],
+    [
+      "ioctl conventions",
+      "https://docs.kernel.org/6.12/driver-api/ioctl.html"
+    ],
+    [
+      "Linux lock types",
+      "https://docs.kernel.org/6.12/locking/locktypes.html"
+    ],
+    [
+      "Linux kref",
+      "https://docs.kernel.org/6.12/core-api/kref.html"
+    ],
+    [
+      "read(2)",
+      "https://man7.org/linux/man-pages/man2/read.2.html"
+    ]
+  ]
+}

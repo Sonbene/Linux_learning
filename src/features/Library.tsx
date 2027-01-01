@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Download, Upload } from 'lucide-react'
 import { allLabs, bank, byId, commands, glossary, modules, videos, weeks } from '../content'
 import { ranked } from '../lib/search'
+import { projects } from '../content/projects'
 import { day, fresh, restore, type Data } from '../lib/data'
 import { useStore } from '../lib/store'
 import { Code, contains, download, Empty, Filter, Modal, Mode, Page } from '../components/common'
@@ -124,6 +125,7 @@ export function Finder({ close }: { close: () => void }) {
           item('Tài liệu', label, '/bai/' + w.id + '?refs=1', url),
         ),
       ),
+      ...projects.map((p) => item('Dự án thực chiến', p.id.toUpperCase() + ' · ' + t(p.title), '/du-an/' + p.id, p)),
       ...commands.map((x) => item('Lệnh', x.name, '/lenh?q=' + x.name, x)),
       ...glossary.map((x) => item('Thuật ngữ', x.term, '/tu-dien?q=' + encodeURIComponent(x.term), x)),
       ...d.notes.map((x) => item('Sổ tay', x.title || 'Ghi chú', '/so-tay/' + x.id, x)),

@@ -1,0 +1,219 @@
+{
+  "id": "p3",
+  "title": "Bàn thử nút nhấn và GPIO",
+  "summary": "Từ pin mapping tới line request, edge timestamp, sequence loss, debounce và phân biệt raw capture với logical events.",
+  "prerequisite": "T17–T20; T21/T26 để xác nhận DT và hardware.",
+  "outcome": "Replay tool có oracle, event trace, mapping worksheet, lab owner contention và HW capture nếu đủ thiết bị.",
+  "milestones": [
+    {
+      "id": "p3-contract",
+      "title": "GPIO mapping và owner",
+      "tier": "Review",
+      "hours": 4,
+      "lessons": [
+        "t17",
+        "t18",
+        "t21",
+        "t26"
+      ],
+      "objective": "Chốt line identity, active-low và ranh giới electrical / logical.",
+      "actions": [
+        "Đọc schematic nếu có board và ghi revision/controller/pad/offset.",
+        "Vẽ bảng physical pin, active-low, logical active, expected edge; không gán số gpio toàn cầu.",
+        "Đọc GPIO v2 request, event sequence, timestamp và owner."
+      ],
+      "commands": "# Tìm schematic/TRM đúng revision\n# Đọc labs/t17/map_model.c và T18 event_policy.h",
+      "expected": [
+        "Offset local với gpiochip, logical và physical được phân biệt.",
+        "Không đoán board/pin; nếu thiếu schematic, giữ fixture."
+      ],
+      "hints": [
+        "gpiochip index có thể đổi.",
+        "ACK/edge không chứng minh nút nhấn hợp lệ; một controller có thể có consumer khác."
+      ],
+      "evidence": [
+        "Mapping sheet, ownership diagram.",
+        "Bảng physical active-low → logical press/release."
+      ],
+      "challenge": "Tự thiết kế mapping hai revision board giả định, nêu thông tin nào phải xác minh trước khi nối."
+    },
+    {
+      "id": "p3-debounce",
+      "title": "100 bounce clusters và boundary",
+      "tier": "HOST",
+      "hours": 5,
+      "lessons": [
+        "t18",
+        "t20"
+      ],
+      "objective": "Kiểm debounce 20ms bằng trace replay deterministic.",
+      "actions": [
+        "Tự tính 0→1 tại 100, bounce 103/107, candidate được stable tại 127.",
+        "Chạy T20 test_debounce.py, so 100 presses/releases và pulse19ms.",
+        "Kiểm timestamp tại edge đúng biên 20ms, viết expected trước."
+      ],
+      "commands": "make -C labs/t20 check",
+      "expected": [
+        "100 press và 100 release đúng timestamp; pulse19ms không event.",
+        "6 traces invalid reject và không xuất partial result."
+      ],
+      "hints": [
+        "Debounce cần quyết định khi đủ khoảng stable, kể cả không đến edge mới.",
+        "Timestamp output là decision time của replay, không phải user-space scheduling delay."
+      ],
+      "evidence": [
+        "stdout/stderr actual, trace và expected table.",
+        "Một ca 19ms và 20ms đối chiếu."
+      ],
+      "challenge": "Đổi requirement thành 30ms trong bản copy; update oracle, ca 29/30/31 và giải thích latency."
+    },
+    {
+      "id": "p3-loss",
+      "title": "Replay 1.200 cạnh và missing event",
+      "tier": "HOST",
+      "hours": 4,
+      "lessons": [
+        "t18",
+        "t20"
+      ],
+      "objective": "Dùng independent interval oracle, phát hiện trace không đầy đủ.",
+      "actions": [
+        "Chạy kit p3 và đọc p3_replay.py.",
+        "So sequence liên tục, timestamp không giảm, alternation; thử remove một line.",
+        "Phân tích khác biệt seqno toàn request và per-line seqno theo kernel GPIO v2."
+      ],
+      "commands": "python3 labs/projects/check.py p3 --report p3-host.json",
+      "expected": [
+        "1200 synthetic edges khớp oracle interval; missing line reject không commit.",
+        "Không coi replay là physical capture."
+      ],
+      "hints": [
+        "Gap counter báo evidence không đầy đủ; debounce không khôi phục được edge mất.",
+        "Ràng buộc đồng timestamp và level alternation phụ thuộc input contract."
+      ],
+      "evidence": [
+        "JSON report + expected/actual count.",
+        "Một trace missing và giải thích tại sao không tự sửa."
+      ],
+      "challenge": "Thêm wrap-aware sequence ở version mới và test multi-line; giải thích tại sao không dùng per-line seq cho toàn request."
+    },
+    {
+      "id": "p3-guest",
+      "title": "Line request và contention trong VM",
+      "tier": "GUEST",
+      "hours": 6,
+      "lessons": [
+        "t17",
+        "t18",
+        "t19",
+        "t26"
+      ],
+      "objective": "Nếu guest hỗ trợ gpio-sim, kiểm character device v2 và owner.",
+      "actions": [
+        "Chuẩn bị disposable guest có gpio-sim và libgpiod 2.x theo T17/T18; xác minh tool version.",
+        "Đọc sim.sh, events.c và raw_capture.c trước; dùng fixture sim được duyệt, không thay host GPIO.",
+        "Thử hai client xin cùng line theo bài T26, ghi expected busy và release/reacquire."
+      ],
+      "commands": "# VM riêng đã chuẩn bị:\n# gpioinfo --version\n# Đọc labs/t17/sim.sh và T18 README/lesson\n# make -C labs/t18 lib",
+      "expected": [
+        "Guest logs từ actual simulator requests; case busy và khôi phục theo contract.",
+        "Thiếu kernel config/libgpiod: NOT_RUN."
+      ],
+      "hints": [
+        "GPIO v2 api và libgpiod 1.x/2.x khác nhau.",
+        "Line request fd giữ ownership, release fd là boundary."
+      ],
+      "evidence": [
+        "Guest uname/tool versions, chip label/offset, actual errno.",
+        "Sequence/timestamps và owner evidence."
+      ],
+      "challenge": "Tạo request hai line, phân tích global seq gap và line_seq gap khác nhau."
+    },
+    {
+      "id": "p3-hardware",
+      "title": "20 cạnh chậm và raw capture thật",
+      "tier": "HW",
+      "hours": 6,
+      "lessons": [
+        "t17",
+        "t18",
+        "t20",
+        "t26"
+      ],
+      "objective": "Xác nhận trên board riêng đúng schematic và mức điện.",
+      "actions": [
+        "Chỉ thực hiện nếu có board/revision, schematic, nguồn và wiring procedure an toàn; kiểm khi tắt nguồn.",
+        "Dùng input đã xác minh không thuộc driver khác, capture raw events và logical events; không drive output để thử.",
+        "Nếu có logic analyzer đúng mức logic, ghi timebase và đối chiếu 20 cạnh chậm; không đoán mức điện."
+      ],
+      "commands": "# Chỉ dùng command libgpiod đúng version, board và line đã xác minh.\n# Không có path/pin mặc định. Đọc checklist T17, T18, T26.",
+      "expected": [
+        "20 cạnh chậm với raw capture, seq và logical event đối chiếu; missing thì ghi fail/inconclusive.",
+        "Không dùng fixture/guest logs làm HW evidence."
+      ],
+      "hints": [
+        "Active-low ảnh hưởng logical interpretation, không đổi điện áp thật.",
+        "Logic analyzer digital không thay phép đo analog hoặc datasheet."
+      ],
+      "evidence": [
+        "Board revision, schematic, connection, capture metadata đã lọc.",
+        "Raw trace và event log theo cùng run."
+      ],
+      "challenge": "Đo hai cửa sổ debounce với cùng input; phân tích trade-off false press vs latency."
+    },
+    {
+      "id": "p3-handoff",
+      "title": "Đóng gói bàn thử nút nhấn",
+      "tier": "Review",
+      "hours": 3,
+      "lessons": [
+        "t18",
+        "t20",
+        "t26",
+        "t48"
+      ],
+      "objective": "Bàn giao quy trình chẩn đoán và giới hạn.",
+      "actions": [
+        "Viết README, mapping worksheet, trace format version và test instructions.",
+        "Lập RCA event missing vs bounce; ADR software debounce vs controller hardware.",
+        "Demo replay trace và log owner contention nếu đã chạy."
+      ],
+      "commands": "# Kiểm report/source hashes và raw trace đã redact",
+      "expected": [
+        "Raw trace và derived events tách riêng; label tier rõ.",
+        "Không tuyên bố HW timing nếu chưa đo, giữ NOT_RUN."
+      ],
+      "hints": [
+        "Giữ input trace để chạy lại oracle sau thay window.",
+        "Nếu mất sequence, không coi output logical đầy đủ."
+      ],
+      "evidence": [
+        "README, ADR, RCA, trace/result matrix.",
+        "Known-good recovery và unanswered questions."
+      ],
+      "challenge": "Giải thích sự khác nhau giữa physical rising edge, logical activation và một lần press hợp lệ."
+    }
+  ],
+  "resources": [
+    [
+      "GPIO v2 chardev",
+      "https://docs.kernel.org/6.12/userspace-api/gpio/chardev.html"
+    ],
+    [
+      "GPIO line request",
+      "https://docs.kernel.org/userspace-api/gpio/gpio-v2-get-line-ioctl.html"
+    ],
+    [
+      "Pin control",
+      "https://docs.kernel.org/6.12/driver-api/pin-control.html"
+    ],
+    [
+      "Device Tree",
+      "https://docs.kernel.org/6.12/devicetree/usage-model.html"
+    ],
+    [
+      "libgpiod",
+      "https://libgpiod.readthedocs.io/en/latest/"
+    ]
+  ]
+}

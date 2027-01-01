@@ -49,3 +49,5 @@ translations override on-device machine translation. Never replace state keys,
 answer indexes or user-generated data with translated strings. Render only
 authored public course passages with `CourseText` / `MD course`; do not pass
 personal notes or logs. Test both languages when updating shared components.
+
+Integrated projects: follow PROJECT_GUIDE.md. Provide an architecture, explicit mechanisms and assumptions, progressive experiments with reproducible fixtures, measured-versus-expected distinction, troubleshooting and portfolio defense. Every milestone needs a tier, prediction, acceptance criteria, supporting lesson IDs, progressive hints and actual evidence fields.

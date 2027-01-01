@@ -1,0 +1,224 @@
+{
+  "id": "p4",
+  "title": "Bộ báo nhiệt độ bằng ánh sáng",
+  "summary": "Kết nối DT, I²C/hwmon, hysteresis, freshness và PWM request thành pipeline; đo trên board khi đủ điều kiện.",
+  "prerequisite": "T21–T36, đặc biệt T26/T29/T30/T35/T36.",
+  "outcome": "Sample adapter + policy + LED request, guest boot manifest, test restart/soak và hardware timing report.",
+  "milestones": [
+    {
+      "id": "p4-contract",
+      "title": "Data path và yêu cầu an toàn",
+      "tier": "Review",
+      "hours": 4,
+      "lessons": [
+        "t21",
+        "t23",
+        "t26",
+        "t35",
+        "t36"
+      ],
+      "objective": "Chốt sensor identity, units, policy và LED output scope.",
+      "actions": [
+        "Vẽ DTB → device binding → hwmon temp*_input → adapter → policy → LED request.",
+        "Định nghĩa 1Hz nominal, hot>=60°C, exit<=55°C, stale>=2500ms; đây là yêu cầu project mới, khác T36 model 500ms.",
+        "Chốt STARTUP/NORMAL/HOT/STALE/FAULT, LED duty request 0/20/60/5/0%, không điều khiển công suất."
+      ],
+      "commands": "# Đọc T35 hwmon, T36 policy và T30 pwm-leds\n# Chốt version/spec trong README",
+      "expected": [
+        "Units milli°C và ns/ms tách riêng; thresholds và equality rõ.",
+        "LED indication only, không dùng cho safety actuator."
+      ],
+      "hints": [
+        "Name/hwmon index không ổn định.",
+        "Valid read và fresh measurement là hai chuyện."
+      ],
+      "evidence": [
+        "Requirement table + design diagram.",
+        "State table có invalid/missing/reset."
+      ],
+      "challenge": "Nếu requirement 10Hz sampling, tính freshness budget và acquisition time, không tự dùng 2500ms."
+    },
+    {
+      "id": "p4-adapter",
+      "title": "Fake sysfs và strict parsing",
+      "tier": "HOST",
+      "hours": 5,
+      "lessons": [
+        "t35",
+        "t36"
+      ],
+      "objective": "Tách sensor adapter khỏi policy, kiểm invalid and missing file.",
+      "actions": [
+        "Chạy kit p4, đọc p4_pipeline.py.",
+        "Dự đoán input 59000 newline, 60000, 57000, 55000, 22000junk, 125001; expected each.",
+        "Trace fake sysfs read error/missing và latch recovery."
+      ],
+      "commands": "python3 labs/projects/check.py p4 --report p4-host.json",
+      "expected": [
+        "Ba policy mới chạy đúng hysteresis/stale/FAULT/reset, malformed và missing file reject.",
+        "Chỉ temporary file, không real hwmon."
+      ],
+      "hints": [
+        "strtol/int phải kiểm toàn string, range và whitespace contract.",
+        "Đọc cached value không tự chứng minh measurement fresh."
+      ],
+      "evidence": [
+        "Actual report, source hash, input/expected/actual.",
+        "Một negative parse và root cause."
+      ],
+      "challenge": "Thêm sample_seq hoặc acquisition status để phân biệt lặp cached value khi sensor ngừng."
+    },
+    {
+      "id": "p4-pwm",
+      "title": "PWM request, quantization và latency",
+      "tier": "HOST",
+      "hours": 5,
+      "lessons": [
+        "t29",
+        "t30",
+        "t36"
+      ],
+      "objective": "Tính period/duty và phân biệt requested/achieved.",
+      "actions": [
+        "Tự tính period 1ms, 20%,60%,5% duty_ns.",
+        "Chạy T29 capture fixture và T30 policy model; xem quantization, polarity, tolerance.",
+        "Đối chiếu P4 states→requests; invalid duty > period phải reject ở boundary."
+      ],
+      "commands": "make -C labs/t29 check\nmake -C labs/t30 check\nmake -C labs/t36 check",
+      "expected": [
+        "Dự đoán 200000/600000/50000ns ở period1e6ns, 0 ở FAULT.",
+        "Không gọi synthetic capture là measured waveform."
+      ],
+      "hints": [
+        "PWM disable không nhất thiết logical inactive điện áp theo mọi controller.",
+        "Provider may round period; readback requested khác achieved."
+      ],
+      "evidence": [
+        "Formula worksheet và test logs.",
+        "Bảng expected request vs actual capture fixture."
+      ],
+      "challenge": "Đổi requested frequency và clock tick giả định; so error trước chọn hardware config."
+    },
+    {
+      "id": "p4-boot",
+      "title": "Image, DTB và guest smoke",
+      "tier": "GUEST",
+      "hours": 7,
+      "lessons": [
+        "t21",
+        "t22",
+        "t25",
+        "t31",
+        "t32",
+        "t42"
+      ],
+      "objective": "Chứng minh boot artifacts và service identity có thể tái tạo.",
+      "actions": [
+        "Dùng QEMU/VM đúng machine và known-good image theo T32/42; kiểm manifest hashes.",
+        "Thu boot ID, serial log, uname, cmdline, app identity; kiểm DT live nếu guest hỗ trợ.",
+        "Thử 3 boot độc lập; nếu no emulated sensor, giữ fixture và báo giới hạn."
+      ],
+      "commands": "# Chỉ trong guest phù hợp artifact đã chuẩn bị:\n# uname -r\n# cat /proc/cmdline\n# cat /proc/sys/kernel/random/boot_id\n# ls /sys/class/hwmon",
+      "expected": [
+        "3 run độc lập, kết nối đúng image/service; no invented sensor.",
+        "Missing hardware emulator không thay physical proof."
+      ],
+      "hints": [
+        "DT live có thể khác DTB file vì fixup/overlay.",
+        "Uname alone không chứng minh image identity."
+      ],
+      "evidence": [
+        "Manifest, 3 boot IDs/logs, runtime driver/adapter notes.",
+        "Known-good rollback plan."
+      ],
+      "challenge": "Tạo mismatch manifest/image trong fixture và giải thích layer đầu fail."
+    },
+    {
+      "id": "p4-hardware",
+      "title": "Sensor và waveform thực tế",
+      "tier": "HW",
+      "hours": 7,
+      "lessons": [
+        "t26",
+        "t29",
+        "t30",
+        "t35",
+        "t36"
+      ],
+      "objective": "Kiểm identity sensor, owner và đo PWM trên board đã xác định.",
+      "actions": [
+        "Chuẩn bị board/revision/schematic/voltage và known-good image; không wiring nếu thiếu.",
+        "Đọc name và symlink hwmon đúng device, đọc input chỉ khi đã bind; không scan/write arbitrary bus.",
+        "Với LED channel đã xác minh, đo period/duty bằng thiết bị phù hợp theo procedure, nominal 1ms chỉ nếu cấu hình thực cho phép."
+      ],
+      "commands": "# Read-only trong lab đã xác minh:\n# ls -l /sys/class/hwmon\n# cat /sys/class/hwmon/<verified>/name\n# cat /sys/class/hwmon/<verified>/temp1_input",
+      "expected": [
+        "Capture cùng run, state transition và duty error so request; mục tiêu period ±1%, duty ±2 điểm %.",
+        "Nếu thiếu measurement, HW NOT_RUN; không đổi owner hoặc flash."
+      ],
+      "hints": [
+        "Không cố định hwmon0, không dùng i2cset trên driver-owned device.",
+        "Temperature threshold không cần tạo điều kiện nhiệt nguy hiểm: dùng mock cho fault/threshold."
+      ],
+      "evidence": [
+        "Board/revision, exact artifact, sensor identity/sample, analyzer timebase.",
+        "Actual P/D đo và limitations."
+      ],
+      "challenge": "Giải thích khi provider cannot achieve requested duty: chấp nhận sai số có cơ sở hay thay requirement."
+    },
+    {
+      "id": "p4-endurance",
+      "title": "30 phút soak và bàn giao",
+      "tier": "GUEST",
+      "hours": 6,
+      "lessons": [
+        "t36",
+        "t40",
+        "t47",
+        "t48"
+      ],
+      "objective": "Đo service progress trong guest lab, không coi model loop là soak.",
+      "actions": [
+        "Chốt workload 1Hz, duration 1800s, log cap và monitor interval; dùng service runner của bạn hoặc test lab riêng.",
+        "Chạy thực đủ 30 phút, ghi boot/run identity, count, state, RSS/queue nếu có; thử 3 restart riêng và verify startup.",
+        "Viết report, ADR hysteresis vs threshold, RCA một fault."
+      ],
+      "commands": "# Với runner thật của bạn trong VM riêng:\n# timeout --signal=TERM 30m ./<your-lab-runner>\n# Ghi thời điểm bắt đầu/kết thúc và counters",
+      "expected": [
+        "Actual duration >=1800s, counters/unknown loss rõ, restart evidence.",
+        "Không có runner/VM: NOT_RUN; model three policy instances không thay restart service."
+      ],
+      "hints": [
+        "1Hz x 1800 ≈1800 expected acquisition slots nếu không bỏ lịch, định nghĩa endpoints.",
+        "RSS high-water không chứng minh leak, xem trend."
+      ],
+      "evidence": [
+        "Raw samples / summary, start/end, monitoring log.",
+        "README, 1 ADR/RCA và known issues."
+      ],
+      "challenge": "Định nghĩa missing sample khi scheduling overrun và viết independent accounting test."
+    }
+  ],
+  "resources": [
+    [
+      "Hwmon sysfs",
+      "https://docs.kernel.org/6.12/hwmon/sysfs-interface.html"
+    ],
+    [
+      "PWM interface",
+      "https://docs.kernel.org/6.12/driver-api/pwm.html"
+    ],
+    [
+      "I2C fault codes",
+      "https://docs.kernel.org/i2c/fault-codes.html"
+    ],
+    [
+      "Device Tree",
+      "https://docs.kernel.org/6.12/devicetree/usage-model.html"
+    ],
+    [
+      "U-Boot docs",
+      "https://docs.u-boot.org/en/v2025.01/"
+    ]
+  ]
+}

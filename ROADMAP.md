@@ -43,3 +43,7 @@ Tự xử lý 25–40 phút trước khi hỏi AI. Nhờ tìm phản ví dụ v�
 
 Giữ giao diện và dữ liệu người học tương thích khi phát hành lần lượt các tuần tiếp theo. Ưu tiên bài thực hành, kiểm tra code C trong CI và hồi quy ngoại tuyến. Nếu chuyển sang IndexedDB, đăng nhập, đồng bộ hoặc AI, triển khai theo lựa chọn của người dùng và giữ khả năng xuất JSON. Không có tích hợp đám mây hay AI trả phí trong bản nền.
 
+
+## Giai đoạn sau T48 · Tích hợp dự án
+
+P1–P5 đã có nội dung, code HOST, tiêu chí nghiệm thu theo tầng và theo dõi bằng chứng. Không coi bài học đã hoàn thành hay kết quả HOST là bằng chứng đã thực hiện GUEST/HW. Đi theo [PROJECT_GUIDE.md](PROJECT_GUIDE.md); giữ nguyên hệ ID của 48 bài.

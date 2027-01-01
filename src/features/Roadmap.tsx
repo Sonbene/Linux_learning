@@ -103,6 +103,7 @@ export function Roadmap({ id }: { id?: string }) {
       }
     >
       <div className="row wrap spaceBelow">
+        <Link className="button" to="/du-an">{t('Dự án thực chiến')}</Link>
         <Filter q={q} set={search} placeholder={t('Tìm tuần, công cụ, kỹ năng…')} />
         <div className="seg">
           <button aria-pressed={!list} onClick={() => setList(false)}>
