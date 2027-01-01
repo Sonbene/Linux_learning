@@ -1,0 +1,672 @@
+{
+  "id": "t26",
+  "summary": "LED class, brightness và trigger; GPIO descriptor active-low, gpio-leds, callback context, ownership, probe/remove và kiểm chứng stock/custom A/B bằng simulator.",
+  "objectives": [
+    "Giải thích device model và đường đi brightness từ user space tới GPIO provider.",
+    "Phân biệt logical/raw, active-low, trigger, callback context và xuất hiện của LED class device.",
+    "So sánh gpio-leds stock với custom platform LED, đọc binding và code 6.12.",
+    "Kiểm chứng ownership, probe/remove, state, timing và giới hạn model/guest/HW."
+  ],
+  "diagram": [
+    [
+      "App / sysfs",
+      "brightness và trigger"
+    ],
+    [
+      "LED class/core",
+      "parse, policy, dispatch"
+    ],
+    [
+      "LED consumer driver",
+      "stock gpio-leds hoặc custom"
+    ],
+    [
+      "GPIO descriptor",
+      "owner, polarity, logical/raw"
+    ],
+    [
+      "GPIO chip",
+      "MMIO hoặc bus; may sleep"
+    ],
+    [
+      "Board / LED",
+      "pad, mạch, nguồn; cần đo"
+    ]
+  ],
+  "interviews": [
+    "Vì sao LED subsystem tốt hơn char driver tự tạo cho LED thông thường?",
+    "Giải thích active-low từ firmware đến provider và lỗi đảo hai lần.",
+    "Phân biệt platform device, class device và gpiochip trong sysfs.",
+    "brightness_set vs brightness_set_blocking và tại sao I²C expander quan trọng?",
+    "Đọc đường probe của gpio-leds Linux 6.12: init state, callback và register.",
+    "Nếu request trả EPROBE_DEFER hoặc EBUSY thì xử lý khác nhau thế nào?",
+    "Devres LIFO và work/callback lifetime: tại sao phải unpublish trước release?",
+    "Lập test chứng minh A/B cùng contract và chỉ ra điều cần đo trên hardware."
+  ],
+  "check": [
+    "Vẽ user→LED core→driver→descriptor→provider→board.",
+    "Giải thích truth table, không đảo active-low thêm.",
+    "Đọc binding và source upstream đúng tag.",
+    "Giải thích trigger, context, ownership, error path và cleanup.",
+    "Chạy host model, thiết kế negative test và lưu log.",
+    "Phân loại static/guest/physical evidence và chọn stock/custom."
+  ],
+  "ai": "Review câu trả lời AI sai: “đảo !brightness nếu active-low; dùng brightness_set trong mọi context; tự do gpioset lên line của LED”. Yêu cầu trích caller Linux v6.12, mô tả sleep context, owner, unwind, test truth table và EBUSY. Không chia sẻ sơ đồ board nội bộ. Chỉ ghi kết luận khi có evidence thực.",
+  "resources": [
+    [
+      "Linux 6.12 · LED class",
+      "https://docs.kernel.org/6.12/leds/leds-class.html"
+    ],
+    [
+      "Linux v6.12 · gpio-leds source",
+      "https://github.com/torvalds/linux/blob/v6.12/drivers/leds/leds-gpio.c"
+    ],
+    [
+      "Linux v6.12 · LED class/core",
+      "https://github.com/torvalds/linux/blob/v6.12/drivers/leds/led-class.c"
+    ],
+    [
+      "Linux v6.12 · LED core",
+      "https://github.com/torvalds/linux/blob/v6.12/drivers/leds/led-core.c"
+    ],
+    [
+      "Linux v6.12 · gpio-leds binding",
+      "https://github.com/torvalds/linux/blob/v6.12/Documentation/devicetree/bindings/leds/leds-gpio.yaml"
+    ],
+    [
+      "Linux 6.12 · GPIO mapping",
+      "https://docs.kernel.org/6.12/driver-api/gpio/board.html"
+    ],
+    [
+      "Linux 6.12 · GPIO simulator",
+      "https://docs.kernel.org/6.12/admin-guide/gpio/gpio-sim.html"
+    ],
+    [
+      "Linux v6.12 · LED sysfs ABI",
+      "https://github.com/torvalds/linux/blob/v6.12/Documentation/ABI/testing/sysfs-class-led"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t26-l1",
+      "title": "Từ logical brightness tới raw GPIO",
+      "goal": "Chứng minh polarity và invariants ownership/lifetime bằng model.",
+      "minutes": 45,
+      "env": "Linux/WSL2/VM; thư mục labs/t26 riêng; không cần root, kernel headers hoặc GPIO thật.",
+      "tools": "GCC, Make, model.c, busy.c",
+      "steps": [
+        "Vẽ truth table active-high/active-low; dự đoán OFF/ON trước khi chạy.",
+        "Đọc thứ tự acquire, publish, remove trong model.",
+        "Chạy model, lưu PASS và sửa một dòng trong bản copy để tạo lỗi đảo hai lần.",
+        "Giải thích vì sao kết quả C không phải kernel probe."
+      ],
+      "commands": "cd labs/t26\nmake check",
+      "expected": "Hai polarity PASS, EBUSY, failure cleanup và reacquire PASS; client biên dịch nhưng không chạy.",
+      "why": "Mô hình tách desired state, electrical representation và ownership.",
+      "pitfall": "Dùng raw level làm logical; gọi model là hardware evidence.",
+      "debug": "Khoanh assert fail, owner, published, active_low; khôi phục bản gốc.",
+      "criteria": [
+        "Truth table và log thật",
+        "Ít nhất một negative case, nguyên nhân và bản sửa"
+      ],
+      "extra": "Đổi model sang 2 consumer có cùng line; giữ invariant một owner.",
+      "hints": [
+        "Logical 1 là active dù mức raw có thể 0.",
+        "Publish phải xảy ra sau request và safe default."
+      ],
+      "solution": "Active-low raw = logical XOR 1; acquire thứ hai fail, unwind trả owner, remove chỉ release sau unpublish."
+    },
+    {
+      "id": "t26-l2",
+      "title": "DT artifact A/B và ánh xạ descriptor",
+      "goal": "Phân tích đúng phandle, offset, flags và binding consumer.",
+      "minutes": 50,
+      "env": "Linux có device-tree-compiler; synthetic base offline, không boot hoặc live overlay.",
+      "tools": "dtc, fdtoverlay, fdtget, make",
+      "steps": [
+        "Dự đoán phandle và hai property consumer.",
+        "Chạy dt-check và đọc từng assertion.",
+        "Trong bản copy đổi cờ polarity từ 1 thành 0 rồi chạy lại.",
+        "Giải thích vì sao hai overlay không được áp đồng thời và tại sao PASS không chứng minh schema hoặc probe."
+      ],
+      "commands": "cd labs/t26\nmake dt-check",
+      "expected": "PASS stock và custom: phandle, offset, polarity, exclusive description; negative flag bị reject.",
+      "why": "Hai consumer khác nhau, cùng provider và cùng contract; dtc chỉ kiểm cấu trúc.",
+      "pitfall": "Lẫn status-gpios với gpios, dùng một phandle số cố định, boot base.dts synthetic.",
+      "debug": "Kiểm dtc stderr, fdtget phandle trên bank, ba cell và node đối thủ.",
+      "criteria": [
+        "Hai artifact positive được kiểm",
+        "Một negative flag cùng giải thích nguồn lỗi"
+      ],
+      "extra": "Viết bảng so sánh binding stock và custom; đọc schema gpio-leds thực.",
+      "hints": [
+        "Custom dùng con_id status; stock đọc child gpios.",
+        "So phandle đọc từ provider chứ không hardcode."
+      ],
+      "solution": "Dùng mỗi overlay trên một base riêng; flags 1 là active-low; verifier so exact property và absence của consumer còn lại."
+    },
+    {
+      "id": "t26-l4",
+      "title": "Guest A/B: stock LED và custom LED",
+      "goal": "Kiểm boot evidence, logical/raw, ownership EBUSY, remove/rebind.",
+      "minutes": 100,
+      "env": "Guest Linux riêng, snapshot; kernel 6.12 với LED class, gpio-leds, gpio-sim, module và GPIO cdev; chỉ dùng hai fixture T26, không dùng máy thật.",
+      "tools": "Build tree guest, dtc, fdtoverlay, GPIO v2 tools, sysfs, busy.c, elm_led.c",
+      "steps": [
+        "Đọc mục 23; lưu snapshot, config và release identity. Áp một overlay vào bản copy DTB guest mỗi lần.",
+        "Boot A với stock, B với custom; ghi DT marker, symlink, gpioinfo và max_brightness.",
+        "Chỉ sau guard fixture, chuyển brightness 0→1→0; đọc raw simulator; kiểm EBUSY bằng client.",
+        "Guest B cho off, đóng client, unload module riêng, inventory lại; kiểm bind lại hoặc restore snapshot. Không unload stock driver dùng chung."
+      ],
+      "commands": "cd labs/t26\nmake module KDIR=\"$KDIR\" ARCH=\"$ARCH\" CROSS_COMPILE=\"$CROSS_COMPILE\"\nmake -B busy CC=\"${CROSS_COMPILE}gcc\"\n# Boot disposable guest according to section 23. Run busy only on the verified simulator chip.",
+      "expected": "Stable pairs brightness/raw 0/1, 1/0, 0/1; EBUSY; custom class disappears on remove; record actual data separately.",
+      "why": "LED class ABI độc lập implementation và polarity; driver chỉ có ownership trong lifetime.",
+      "pitfall": "Hardcode gpiochip0, ghi LED thật; lấy cat brightness làm bằng chứng điện; dùng host-built binary nhầm kiến trúc.",
+      "debug": "Kiểm kernelrelease, live DT, modalias/bind, owner, trigger và raw provider; không retry mù.",
+      "criteria": [
+        "Log A/B riêng, exact release và node",
+        "Đo logic/raw, EBUSY hoặc ghi rõ blocker",
+        "Ghi giới hạn của SIM và guest, không suy thành HW"
+      ],
+      "extra": "Thử timer chỉ nếu enabled và chỉ fixture; phân biệt requested period với timing đo thật.",
+      "hints": [
+        "Nếu class mất, khoanh tầng provider và probe trước khi ghi sysfs.",
+        "Nếu raw ngược, kiểm flags và code không được đảo thêm."
+      ],
+      "solution": "Stock và custom có cùng stable logical/raw contract; quyền exclusive không cho request thứ hai. Probe remove và guest tests phải thực sự chạy mới được đánh dấu PASS."
+    }
+  ],
+  "challenge": {
+    "id": "t26-l3",
+    "title": "Thiết kế LED trạng thái cho board revision mới",
+    "goal": "Chọn stock/custom dựa trên contract; tạo regression khi polarity/owner đổi.",
+    "minutes": 75,
+    "env": "Linux/WSL2/VM; thư mục labs/t26 riêng; không cần root, kernel headers hoặc GPIO thật. Guest tùy chọn theo mục 23.",
+    "tools": "Notebook, model.c, fixture DT và source v6.12",
+    "steps": [
+      "Viết state table OFF/ON/trigger, suspend/remove, boot handoff; phân loại điều kiện cần đo thật.",
+      "Tạo bản copy model; inject polarity lỗi và lỗi publish cleanup.",
+      "Đưa ra hai cách phát hiện bằng test độc lập rồi sửa; chứng minh PASS trước/sau.",
+      "Viết một quyết định stock/custom cho một GPIO expander có thể sleep; nêu 3 marker guest cần xác minh."
+    ],
+    "commands": "cd labs/t26\nmake check\n# Làm fault injection trong bản copy, không sửa artifact chuẩn.",
+    "expected": "Hai lỗi tái hiện, test phát hiện cả hai, bản đã sửa PASS; state table và quyết định reuse có căn cứ.",
+    "why": "Lựa chọn đúng subsystem giảm ABI riêng, concurrency và cleanup burden.",
+    "pitfall": "Tự tạo sysfs GPIO raw, dùng atomic callback cho expander, tự đảo active-low.",
+    "debug": "Bắt đầu từ contract, tách lỗi mapping, context, ownership, lifecycle.",
+    "criteria": [
+      "2 negative tests có log trước/sau",
+      "Giải thích callback blocking và reuse",
+      "Kế hoạch kiểm trên guest/HW tách biệt"
+    ],
+    "extra": "Lập plan đo scope trên board review đúng revision, không thực hiện trên board chưa xác minh.",
+    "hints": [
+      "Lỗi polarity phải bị oracle truth table bắt.",
+      "Lỗi cleanup sẽ lộ khi acquire lại cùng tài nguyên."
+    ],
+    "solution": "Stock gpio-leds đủ với on/off chuẩn; custom nếu có yêu cầu phần cứng thực sự khác chưa có subsystem phù hợp. Đảo một lần trong descriptor; cleanup theo thứ tự ngược."
+  },
+  "quiz": [
+    {
+      "id": "t26-q1",
+      "type": "Chọn một",
+      "topic": "LED class",
+      "prompt": "Vai trò chính của LED class là gì?",
+      "options": [
+        "Map MMIO trực tiếp cho app",
+        "Cung cấp ABI chức năng brightness/trigger chung",
+        "Thay thế DT và driver",
+        "Cam kết điện áp chính xác"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "LED class thống nhất ABI chức năng; driver/provider và mạch vẫn quyết định thực thi vật lý."
+    },
+    {
+      "id": "t26-q2",
+      "type": "Dự đoán",
+      "topic": "Polarity",
+      "prompt": "Active-low, logical OFF=0 rồi ON=1. Raw stable lần lượt?",
+      "options": [
+        "0,1",
+        "1,0",
+        "1,1",
+        "0,0"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Descriptor đảo logical một lần. Raw 1 khi inactive, raw 0 khi active."
+    },
+    {
+      "id": "t26-q3",
+      "type": "Đọc code",
+      "topic": "Polarity",
+      "prompt": "Driver dùng gpiod_set_value_cansleep(desc, !on) với DT active-low. Lỗi?",
+      "options": [
+        "Không có lỗi",
+        "Đảo hai lần nếu on là logical",
+        "Không cần GPIO owner",
+        "Chỉ sai với PWM"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Descriptor đã áp active-low. Đảo !on trong driver sẽ làm chức năng ngược."
+    },
+    {
+      "id": "t26-q4",
+      "type": "Chọn nhiều",
+      "topic": "Device model",
+      "prompt": "Đối tượng nào có vòng đời độc lập về vai trò?",
+      "options": [
+        "Platform device",
+        "LED class device",
+        "GPIO provider/chip",
+        "Số 1 ghi vào brightness"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Platform device gắn driver, LED class child là ABI, provider sở hữu controller; giá trị 1 không phải device object."
+    },
+    {
+      "id": "t26-q5",
+      "type": "Chọn một",
+      "topic": "Binding",
+      "prompt": "devm_gpiod_get(dev, \"status\", ...) thường tìm property nào trên node custom DT?",
+      "options": [
+        "gpios-status",
+        "status-gpios",
+        "gpiochip0",
+        "linux,default-trigger"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "con_id status nối hậu tố -gpios. Không suy từ tên chip runtime."
+    },
+    {
+      "id": "t26-q6",
+      "type": "Đúng / Sai",
+      "topic": "Sysfs",
+      "prompt": "cat brightness trả 1 đủ chứng minh LED ngoài board đang phát sáng.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Core có state phần mềm; cần kiểm điện áp/dòng, mapping, power và độ trễ khi đo thật."
+    },
+    {
+      "id": "t26-q7",
+      "type": "Chọn nhiều",
+      "topic": "Trigger",
+      "prompt": "Nhận định đúng về trigger?",
+      "options": [
+        "Có thể thay đổi brightness theo event",
+        "Timer trigger cần có trong cấu hình/runtime",
+        "Ghi brightness 0 qua sysfs có thể hủy trigger theo core 6.12",
+        "Trigger luôn có hardware PWM chính xác"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Trigger là policy; khả năng blink hardware phụ thuộc driver, timer software không bảo đảm jitter."
+    },
+    {
+      "id": "t26-q8",
+      "type": "Dự đoán",
+      "topic": "Timing",
+      "prompt": "delay_on=200 ms và delay_off=800 ms: period/duty lý tưởng?",
+      "options": [
+        "800 ms/25%",
+        "1000 ms/20%",
+        "1000 ms/80%",
+        "200 ms/100%"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Period tổng 1000 ms, duty=200/1000=20%; không phải cam kết về timing thực."
+    },
+    {
+      "id": "t26-q9",
+      "type": "Chọn một",
+      "topic": "Callback context",
+      "prompt": "GPIO expander có giao dịch I²C sleep. Callback phù hợp khi gọi setter cansleep?",
+      "options": [
+        "brightness_set trong hard IRQ",
+        "brightness_set_blocking",
+        "ISR busy loop",
+        "Không cần driver"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Blocking callback cho phép sleep; core xử lý dispatch phù hợp."
+    },
+    {
+      "id": "t26-q10",
+      "type": "Đọc code",
+      "topic": "Callback context",
+      "prompt": "if (gpiod_cansleep(desc)) cdev.brightness_set_blocking = f; else cdev.brightness_set = g; Lý do?",
+      "options": [
+        "Chọn tên sysfs",
+        "Chọn callback phù hợp provider context",
+        "Đảo polarity",
+        "Giảm số phandle"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Stock driver phân biệt GPIO có thể sleep với setter atomic-safe; không liên quan polarity."
+    },
+    {
+      "id": "t26-q11",
+      "type": "Debug",
+      "topic": "Probe",
+      "prompt": "devm_gpiod_get trả -EPROBE_DEFER khi provider chưa sẵn sàng, nên làm gì?",
+      "options": [
+        "Trả 0 không có GPIO",
+        "Trả lại errno bằng dev_err_probe",
+        "Đổi thành ENOMEM",
+        "Gọi gpioset vào chip khác"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Truyền đúng errno để driver core có thể retry. Không publish interface hỏng."
+    },
+    {
+      "id": "t26-q12",
+      "type": "Tình huống",
+      "topic": "Ownership",
+      "prompt": "gpioinfo báo line USED, request thứ hai exclusive bị EBUSY. Hành động?",
+      "options": [
+        "Ép quyền để bỏ owner cũ",
+        "Kiểm owner và tránh hai consumer; dùng đúng LED ABI",
+        "Đổi offset tùy ý",
+        "Request raw bằng MMIO"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "EBUSY bảo vệ quyền tài nguyên; giải quyết ownership/chính sách thay vì phá abstraction."
+    },
+    {
+      "id": "t26-q13",
+      "type": "Chọn một",
+      "topic": "Boot handoff",
+      "prompt": "default-state=\"keep\" của stock gpio-leds có nghĩa gì?",
+      "options": [
+        "Đọc mức logical hiện tại và tiếp tục khi khởi tạo",
+        "Luôn raw 1",
+        "Luôn off",
+        "Bảo đảm tuyệt đối không glitch mọi board"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Source v6.12 đọc logical rồi đặt output; keep không bảo đảm continuity xuyên boot/pinctrl."
+    },
+    {
+      "id": "t26-q14",
+      "type": "Chọn nhiều",
+      "topic": "Devres",
+      "prompt": "Điều gì cần đảm bảo khi tháo custom LED?",
+      "options": [
+        "Hủy đăng ký class trước khi state bị free",
+        "Work/callback quiesce trước khi GPIO release",
+        "Không publish nếu probe fail",
+        "Lưu con trỏ GPIO global sau free"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "LIFO và LED unregister quản lý work; giữ resources sống khi callback có thể chạy."
+    },
+    {
+      "id": "t26-q15",
+      "type": "Đọc code",
+      "topic": "Devres",
+      "prompt": "Cấp state → GPIO → off action → name → register class. Thứ tự release chủ yếu?",
+      "options": [
+        "GPIO trước class",
+        "Class → name → off action → GPIO → state",
+        "State trước off",
+        "Off action sau state"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Devres giải phóng ngược; name không cần sau class unregister, off action vẫn còn GPIO/state."
+    },
+    {
+      "id": "t26-q16",
+      "type": "Tình huống",
+      "topic": "Reuse",
+      "prompt": "Một LED on/off trực tiếp, cần timer trigger, không yêu cầu policy đặc thù. Chọn?",
+      "options": [
+        "Module char device riêng",
+        "gpio-leds stock",
+        "Sysfs raw register app",
+        "Driver mới bắt buộc"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Stock đã cung cấp class, trigger, lifetime, polarity; không thêm ABI để làm lại chức năng."
+    },
+    {
+      "id": "t26-q17",
+      "type": "Debug",
+      "topic": "Evidence",
+      "prompt": "Class hiện có, logical 1 nhưng raw simulator active-low là 1. Kiểm gì đầu tiên?",
+      "options": [
+        "Thêm delay vô hạn",
+        "Live DT flags, owner, trigger, driver mapping và trạng thái ổn định",
+        "Sửa điện trở ngay",
+        "Đổi mọi config cùng lúc"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Khoanh từng tầng, đo đúng line và stable state; polarity, trigger hoặc mapping có thể gây lỗi."
+    },
+    {
+      "id": "t26-q18",
+      "type": "Đúng / Sai",
+      "topic": "Evidence",
+      "prompt": "Offline dtc và fdtget PASS chứng minh platform driver đã probe thành công.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Static artifact không chạy kernel, schema validation hoặc probe."
+    },
+    {
+      "id": "t26-q19",
+      "type": "Chọn nhiều",
+      "topic": "Power management",
+      "prompt": "Những điều nào cần đánh giá riêng trên board thật?",
+      "options": [
+        "Pinmux/pinconf lúc suspend",
+        "Mức điện áp, dòng và mạch transistor",
+        "Retention/power rail khi reset",
+        "PASS của C model đủ thay cho tất cả"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Board electrical/power topology và PM policy quyết định kết quả."
+    },
+    {
+      "id": "t26-q20",
+      "type": "Đọc code",
+      "topic": "Error reporting",
+      "prompt": "gpiod_set_value_cansleep() trong 6.12 là void; callback trả 0 sau gọi. Kết luận đúng?",
+      "options": [
+        "Xác minh pin có điện áp đúng",
+        "API không truyền errno setter về callback; không chứng minh trạng thái điện",
+        "Giao dịch I²C không thể lỗi",
+        "Brightness luôn đọc lại hardware"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Success ở callback không đồng nghĩa physical success; cần evidence phù hợp."
+    },
+    {
+      "id": "t26-q21",
+      "type": "Tự luận",
+      "topic": "Engineering",
+      "prompt": "Vẽ quy trình từ boot A/B đến chứng minh LED active-low và loại trừ hai owner. Nêu 3 giới hạn bằng chứng.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: release/live DT, class parent, inventory owner, trigger none, 0/1/0 và raw, EBUSY, remove/rebind. Tách static/model/guest/HW; không tuyên bố ánh sáng hay real-time từ sysfs."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t26-c1",
+      "topic": "LED class",
+      "front": "LED class giải quyết vấn đề gì?",
+      "back": "Giao diện brightness/trigger thống nhất và lifecycle, độc lập chi tiết GPIO/PWM."
+    },
+    {
+      "id": "t26-c2",
+      "topic": "Polarity",
+      "front": "Logical và raw khác nhau thế nào?",
+      "back": "Logical biểu diễn active/inactive; raw là mức output. Active-low đảo logical một lần ở descriptor."
+    },
+    {
+      "id": "t26-c3",
+      "topic": "Polarity",
+      "front": "Truth table active-low?",
+      "back": "OFF logical 0 → raw 1; ON logical 1 → raw 0, khi ổn định."
+    },
+    {
+      "id": "t26-c4",
+      "topic": "Binding",
+      "front": "con_id status ánh xạ tới đâu?",
+      "back": "status-gpios trên firmware node của device, với provider phandle + cells."
+    },
+    {
+      "id": "t26-c5",
+      "topic": "Binding",
+      "front": "Stock gpio-leds đọc GPIO từ đâu?",
+      "back": "Child LED node, property gpios; fwnode descriptor theo từng child."
+    },
+    {
+      "id": "t26-c6",
+      "topic": "Device model",
+      "front": "Ba đối tượng device cần phân biệt?",
+      "back": "Platform device (consumer), LED class child (ABI), GPIO chip/provider (controller)."
+    },
+    {
+      "id": "t26-c7",
+      "topic": "Sysfs",
+      "front": "max_brightness=1 nghĩa gì?",
+      "back": "Binary brightness 0/off, 1/on; không mang đơn vị volt hoặc lumen."
+    },
+    {
+      "id": "t26-c8",
+      "topic": "Trigger",
+      "front": "Trigger là gì?",
+      "back": "Policy sinh brightness theo sự kiện; core/trigger có lifecycle, tùy cấu hình."
+    },
+    {
+      "id": "t26-c9",
+      "topic": "Timing",
+      "front": "Period và duty lý tưởng?",
+      "back": "T=ton+toff, D=ton/T; phần trăm = D×100, không cam kết jitter thực."
+    },
+    {
+      "id": "t26-c10",
+      "topic": "Callback context",
+      "front": "brightness_set và brightness_set_blocking?",
+      "back": "Set không được sleep; blocking có thể sleep và core dispatch phù hợp."
+    },
+    {
+      "id": "t26-c11",
+      "topic": "Callback context",
+      "front": "Vì sao GPIO expander có thể sleep?",
+      "back": "Transaction qua bus như I²C cần lock, queue, wait completion; không dùng sleep trong atomic context."
+    },
+    {
+      "id": "t26-c12",
+      "topic": "Probe",
+      "front": "EPROBE_DEFER nghĩa gì?",
+      "back": "Dependency chưa sẵn sàng; trả đúng errno để core retry, không publish interface thiếu tài nguyên."
+    },
+    {
+      "id": "t26-c13",
+      "topic": "Ownership",
+      "front": "EBUSY khi request GPIO thứ hai?",
+      "back": "Line đã có exclusive owner; xác định owner, dùng giao diện đúng thay vì force."
+    },
+    {
+      "id": "t26-c14",
+      "topic": "Boot handoff",
+      "front": "default-state keep không bảo đảm gì?",
+      "back": "Không bảo đảm off/continuity/glitch tuyệt đối qua pinmux, power hoặc firmware."
+    },
+    {
+      "id": "t26-c15",
+      "topic": "Devres",
+      "front": "Thứ tự cleanup custom LED?",
+      "back": "Unregister class/quiesce → off action → release GPIO → free state; name free sau unregister."
+    },
+    {
+      "id": "t26-c16",
+      "topic": "Power management",
+      "front": "LED_CORE_SUSPENDRESUME nói gì?",
+      "back": "Core quản lý suspend/resume cho class, không bảo đảm physical retention toàn board."
+    },
+    {
+      "id": "t26-c17",
+      "topic": "Reuse",
+      "front": "Khi nào ưu tiên gpio-leds?",
+      "back": "On/off GPIO chuẩn, trigger, không có yêu cầu đặc thù cần driver; dùng subsystem có sẵn."
+    },
+    {
+      "id": "t26-c18",
+      "topic": "Evidence",
+      "front": "Raw simulator có phải đo điện?",
+      "back": "Không. Đây là trạng thái simulated line; cần scope/datasheet trên hardware để chứng minh điện."
+    },
+    {
+      "id": "t26-c19",
+      "topic": "Evidence",
+      "front": "Kernel compile-only chứng minh gì?",
+      "back": "Code link/compile với headers cụ thể; không chứng minh probe, timing, hardware."
+    },
+    {
+      "id": "t26-c20",
+      "topic": "Error reporting",
+      "front": "Setter void làm mất thông tin gì?",
+      "back": "Callback không nhận errno từ gpiod_set_value_cansleep; thành công API không bảo đảm physical output."
+    },
+    {
+      "id": "t26-c21",
+      "topic": "Engineering",
+      "front": "Lúc gặp LED ngược nên debug thế nào?",
+      "back": "Verify release/live DT, owner, trigger, stable state, logical/raw, polarity, code context; mỗi lần đổi một biến."
+    }
+  ]
+}

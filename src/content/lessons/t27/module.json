@@ -1,0 +1,652 @@
+{
+  "id": "t27",
+  "summary": "Pad, alternate function, pinmux/pinconf, mapping schematic–DT và bitfield an toàn.",
+  "objectives": [
+    "Phân biệt pad, signal, mux, pinconf.",
+    "Đọc group/function, GPIO coordination.",
+    "Giải mã register mask và DT state.",
+    "Tách static, software, điện."
+  ],
+  "diagram": [
+    [
+      "Schematic",
+      "Net/package"
+    ],
+    [
+      "TRM",
+      "Pad/functions"
+    ],
+    [
+      "DT",
+      "State phandles"
+    ],
+    [
+      "Pinctrl",
+      "Provider mapping"
+    ],
+    [
+      "Hardware",
+      "Mux/conf"
+    ],
+    [
+      "Evidence",
+      "Owner và đo"
+    ]
+  ],
+  "interviews": [
+    "Pad và signal khác gì?",
+    "Vì sao GPIO direction chưa đủ?",
+    "Bias, drive và slew?",
+    "Group/function và strict policy?",
+    "Offset và RMW?",
+    "pinctrl-names mapping?",
+    "TX mất dù UART bound?",
+    "DTB/debugfs/scope chứng minh gì?"
+  ],
+  "check": [
+    "Vẽ mapping",
+    "Giải thích điện",
+    "Tính 0x42/0x30",
+    "Đọc binding",
+    "Negative model",
+    "Nêu giới hạn"
+  ],
+  "ai": "Review AI claim GPIO offset=pad ID, mux0 luôn GPIO, ghi MMIO an toàn. Trích binding/source v6.12, dùng model kiểm phản ví dụ; không ghi thiết bị.",
+  "resources": [
+    [
+      "Linux 6.12 pin control",
+      "https://docs.kernel.org/6.12/driver-api/pin-control.html"
+    ],
+    [
+      "Pinctrl binding",
+      "https://github.com/torvalds/linux/blob/v6.12/Documentation/devicetree/bindings/pinctrl/pinctrl-bindings.txt"
+    ],
+    [
+      "pinmux.c",
+      "https://github.com/torvalds/linux/blob/v6.12/drivers/pinctrl/pinmux.c"
+    ],
+    [
+      "pinconf.c",
+      "https://github.com/torvalds/linux/blob/v6.12/drivers/pinctrl/pinconf.c"
+    ],
+    [
+      "pinctrl-single.c",
+      "https://github.com/torvalds/linux/blob/v6.12/drivers/pinctrl/pinctrl-single.c"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t27-l1",
+      "title": "Giải mã pad và RMW",
+      "goal": "Tính bitfield, kiểm capability và giữ bit ngoài mask.",
+      "minutes": 45,
+      "env": "Linux/WSL2/VM, gcc, make, Python3 tùy lab. Chỉ dùng thư mục bản copy, không root, không ghi thiết bị thật.",
+      "tools": "GCC, Make, notebook",
+      "steps": [
+        "Dự đoán default/sleep old và new.",
+        "Chạy test ghi actual.",
+        "Thử bỏ mask trong copy, giải thích lỗi."
+      ],
+      "commands": "cd labs/t27\nmake check",
+      "expected": "0xa5a50042; 0xa5a50030; PASS. Negative bị assert.",
+      "why": "Kiểm validation trước update.",
+      "pitfall": "Dùng offset làm config, RMW thật.",
+      "debug": "Inspect mask, shifts, pad table.",
+      "criteria": [
+        "Đúng hai giá trị",
+        "Có negative test"
+      ],
+      "extra": "Thêm drive3.",
+      "hints": [
+        "Chỉ sửa byte thấp.",
+        "Kiểm pair function/pad."
+      ],
+      "solution": "Clear mask rồi OR bits valid; bảo toàn high, reject console."
+    },
+    {
+      "id": "t27-l2",
+      "title": "Phandle default/sleep DTB",
+      "goal": "Kiểm mapping state name và cells.",
+      "minutes": 45,
+      "env": "Linux có dtc và fdtget. DT fixture offline, không boot hoặc live overlay.",
+      "tools": "dtc, fdtget, fixture.dts",
+      "steps": [
+        "Vẽ names/index/phandle.",
+        "Chạy script nếu tools có.",
+        "Đổi phandle hoặc config trong bản copy."
+      ],
+      "commands": "cd labs/t27\nmake dt-check",
+      "expected": "PASS exact phandles; mismatch reject.",
+      "why": "Syntax/semantic khác nhau.",
+      "pitfall": "Boot fixture giả.",
+      "debug": "So fdtget actual, names và target.",
+      "criteria": [
+        "Positive/negative nếu tools có",
+        "Nêu không phải driver"
+      ],
+      "extra": "So schema provider thật.",
+      "hints": [
+        "Index tên khớp pinctrl-N.",
+        "Đọc phandle thực do dtc sinh."
+      ],
+      "solution": "Default index0 config42 sleep index1 config30."
+    },
+    {
+      "id": "t27-l4",
+      "title": "Audit schematic và pin inventory",
+      "goal": "Lập bảng net→pad→mux→consumer.",
+      "minutes": 60,
+      "env": "Guest/board riêng được phép. Chỉ inventory read-only; không có board thì review source/fixture và ghi giới hạn.",
+      "tools": "TRM, binding, notebook",
+      "steps": [
+        "Lấy schematic/revision hoặc fixture.",
+        "Lập bảng net, owner, mux/pinconf và safe states.",
+        "Đọc inventory nếu có và ghi missing."
+      ],
+      "commands": "# Read-only, approved guest only\nuname -r\nls /sys/kernel/debug/pinctrl 2>/dev/null || true",
+      "expected": "Bảng có nguồn từng mắt xích, không cần device writes.",
+      "why": "Tách source/software và điện.",
+      "pitfall": "Đổi console hoặc hardcode pin.",
+      "debug": "So live tree, binding và source.",
+      "criteria": [
+        "Có source cho mapping",
+        "Ghi pin reserved và limitation"
+      ],
+      "extra": "Thử range sparse bằng giấy.",
+      "hints": [
+        "Không dùng GPIO number làm ball.",
+        "Binding provider định nghĩa cells."
+      ],
+      "solution": "Đọc schematic/TRM/binding; chỉ kết luận HW nếu đo."
+    }
+  ],
+  "challenge": {
+    "id": "t27-l3",
+    "title": "Fault injection wrong mux",
+    "goal": "RCA và regression khi pad mapping sai.",
+    "minutes": 70,
+    "env": "Linux/WSL2/VM, gcc, make, Python3 tùy lab. Chỉ dùng thư mục bản copy, không root, không ghi thiết bị thật.",
+    "tools": "GCC, Make, notebook",
+    "steps": [
+      "Thay mask, capability ở hai bản copy.",
+      "Dự đoán fail rồi chạy.",
+      "Sửa; lập bảng safe pin và rollback."
+    ],
+    "commands": "cd labs/t27\nmake check\n# Inject defects in separate copies",
+    "expected": "Hai negative bị bắt, repaired PASS.",
+    "why": "Independent oracle.",
+    "pitfall": "Sửa expected chỉ để pass.",
+    "debug": "Trace validate, check high bits.",
+    "criteria": [
+      "2 negative và log hồi quy",
+      "Safe review plan"
+    ],
+    "extra": "Đổi DT target trong bản copy.",
+    "hints": [
+      "P1 không UART.",
+      "Check bit7."
+    ],
+    "solution": "Reject invalid và reserved; giữ mask, restore known-good artifact."
+  },
+  "quiz": [
+    {
+      "id": "t27-q1",
+      "type": "Chọn một",
+      "topic": "Routing",
+      "prompt": "GPIO set success nhưng pad đứng. Chưa chứng minh gì?",
+      "options": [
+        "Pinmux và physical route",
+        "PID",
+        "Tên compiler",
+        "Byte order"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "GPIO controller value không chứng minh pad nối GPIO; kiểm mux, power và mạch."
+    },
+    {
+      "id": "t27-q2",
+      "type": "Chọn nhiều",
+      "topic": "Mapping",
+      "prompt": "Nguồn cần đối chiếu để xác định pad?",
+      "options": [
+        "Schematic revision",
+        "Package mapping/TRM",
+        "Binding provider",
+        "Số GPIO blog bất kỳ"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Schematic nối net tới package, TRM/binding nối pad tới driver; blog không đủ."
+    },
+    {
+      "id": "t27-q3",
+      "type": "Đúng / Sai",
+      "topic": "Pinconf",
+      "prompt": "Direction input bảo đảm input buffer pad bật.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "GPIO direction khác pinconf input enable; provider quyết định."
+    },
+    {
+      "id": "t27-q4",
+      "type": "Đọc code",
+      "topic": "Bitfields",
+      "prompt": "(old & ~mask) | bits cần điều kiện nào?",
+      "options": [
+        "bits trong mask, RMW hợp lệ",
+        "mask=0",
+        "old signed âm",
+        "Không cần kiểm side effects"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Kiểm bits nằm trong mask, register cho phép RMW; W1C/read side effect có thể sai."
+    },
+    {
+      "id": "t27-q5",
+      "type": "Dự đoán",
+      "topic": "Bitfields",
+      "prompt": "PWM2, drive1 bit6, bias/input0. Config?",
+      "options": [
+        "0x02",
+        "0x42",
+        "0x40",
+        "0x24"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "2+64=66=0x42; 0x24 là offset."
+    },
+    {
+      "id": "t27-q6",
+      "type": "Dự đoán",
+      "topic": "Bitfields",
+      "prompt": "Reg 0xa5a500ff, mask 0xff, bits0x30?",
+      "options": [
+        "0x30",
+        "0xa5a500ff",
+        "0xa5a50030",
+        "0xa5a500cf"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Clear byte thấp, OR 0x30, giữ high24 bits."
+    },
+    {
+      "id": "t27-q7",
+      "type": "Chọn một",
+      "topic": "Pinconf",
+      "prompt": "Drive strength lớn nhất luôn tốt?",
+      "options": [
+        "Không, EMI/load/ringing",
+        "Có",
+        "Tùy gcc",
+        "Luôn 3mA"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Drive theo datasheet, tải và signal integrity; mạnh nhất có thể tăng EMI."
+    },
+    {
+      "id": "t27-q8",
+      "type": "Chọn nhiều",
+      "topic": "Pinconf",
+      "prompt": "Thuộc tính điện?",
+      "options": [
+        "Bias",
+        "Drive strength",
+        "Slew/input enable",
+        "PID"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Các trường pad electrical khác PID software."
+    },
+    {
+      "id": "t27-q9",
+      "type": "Debug",
+      "topic": "Mapping",
+      "prompt": "Base0x1000, binding offset0x24, truyền0x1024?",
+      "options": [
+        "Cộng base hai lần",
+        "Duty sai",
+        "IRQ sai",
+        "Chắc chắn đúng"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Relative offset phải 0x24; truyền đã cộng base gây sai register."
+    },
+    {
+      "id": "t27-q10",
+      "type": "Chọn một",
+      "topic": "Groups",
+      "prompt": "Function có thể dùng nhiều groups?",
+      "options": [
+        "Có tùy provider",
+        "Không",
+        "Mọi group đều được",
+        "Chỉ expander"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Provider mô tả các cặp function/group hợp lệ."
+    },
+    {
+      "id": "t27-q11",
+      "type": "Dự đoán",
+      "topic": "Constraints",
+      "prompt": "Encode UART OK, configure P1 0x24?",
+      "options": [
+        "Success",
+        "EINVAL",
+        "ENOENT",
+        "EPERM"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "P1 chỉ GPIO/PWM: syntax valid không đủ semantic."
+    },
+    {
+      "id": "t27-q12",
+      "type": "Dự đoán",
+      "topic": "Constraints",
+      "prompt": "UART trên pad reserved0x20?",
+      "options": [
+        "Success",
+        "EPERM",
+        "ERANGE",
+        "0x42"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Policy reject console dù function hợp lệ."
+    },
+    {
+      "id": "t27-q13",
+      "type": "Đúng / Sai",
+      "topic": "DT",
+      "prompt": "pinctrl-names độc lập thứ tự pinctrl-N.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Index tên ánh xạ state ID pinctrl-N."
+    },
+    {
+      "id": "t27-q14",
+      "type": "Đọc code",
+      "topic": "DT",
+      "prompt": "Đổi names sleep,default nhưng giữ index0 active index1 sleep. Default ở đâu?",
+      "options": [
+        "Active",
+        "Sleep",
+        "Provider root",
+        "Không compile"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Index1 trở thành default và trỏ sleep node; lỗi semantic compile được."
+    },
+    {
+      "id": "t27-q15",
+      "type": "Debug",
+      "topic": "Electrical",
+      "prompt": "Input floating dù debounce tốt. Kiểm?",
+      "options": [
+        "Bias/input path/mạch",
+        "Tăng delay mù",
+        "Đổi gcc",
+        "PID"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Floating thiếu đường DC; debounce không thay bias."
+    },
+    {
+      "id": "t27-q16",
+      "type": "Chọn nhiều",
+      "topic": "Ownership",
+      "prompt": "Nguồn conflict?",
+      "options": [
+        "Groups overlap",
+        "Hog",
+        "Strict GPIO/mux",
+        "PID khác luôn conflict"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Conflict là tài nguyên pin/provider, không chỉ PID."
+    },
+    {
+      "id": "t27-q17",
+      "type": "Tình huống",
+      "topic": "Safety",
+      "prompt": "Pad console muốn thử PWM?",
+      "options": [
+        "Dùng spare được duyệt hoặc fixture",
+        "Đổi mux nhanh",
+        "MMIO root",
+        "Unbind console"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Giữ recovery; không thử pin thiết yếu."
+    },
+    {
+      "id": "t27-q18",
+      "type": "Chọn một",
+      "topic": "Evidence",
+      "prompt": "dtc PASS chứng minh?",
+      "options": [
+        "Syntax/phandle resolve",
+        "Probe",
+        "Voltage",
+        "Safe output"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Static artifact không chạy kernel hay đo điện."
+    },
+    {
+      "id": "t27-q19",
+      "type": "Debug",
+      "topic": "Evidence",
+      "prompt": "Debugfs thiếu. Hành động?",
+      "options": [
+        "Ghi thiếu evidence, tra source/live tree",
+        "Coi pin free",
+        "Chmod toàn bộ",
+        "Bịa owner"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Debugfs optional, không thấy không nghĩa free."
+    },
+    {
+      "id": "t27-q20",
+      "type": "Tình huống",
+      "topic": "Trade-off",
+      "prompt": "Hai board same peripheral khác pad. Maintain?",
+      "options": [
+        "Board DT mapping theo binding",
+        "Hardcode MMIO app",
+        "GPIO số giống nhau",
+        "Fork kernel tùy ý"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Tách board description khỏi consumer logic."
+    },
+    {
+      "id": "t27-q21",
+      "type": "Tự luận",
+      "topic": "Engineering",
+      "prompt": "Vẽ net→pad→mux→consumer, 3 phép kiểm và giới hạn.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: schematic/revision, TRM, binding, live owner, waveform/power; fixture không phải HW."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t27-c1",
+      "topic": "Routing",
+      "front": "Tại sao GPIO write không chứng minh pad output?",
+      "back": "GPIO controller value không chứng minh pad nối GPIO; kiểm mux, power và mạch."
+    },
+    {
+      "id": "t27-c2",
+      "topic": "Mapping",
+      "front": "Chuỗi tài liệu net → Linux?",
+      "back": "Schematic nối net tới package, TRM/binding nối pad tới driver; blog không đủ."
+    },
+    {
+      "id": "t27-c3",
+      "topic": "Pinconf",
+      "front": "Direction và input enable khác nhau?",
+      "back": "GPIO direction khác pinconf input enable; provider quyết định."
+    },
+    {
+      "id": "t27-c4",
+      "topic": "Bitfields",
+      "front": "RMW bảo toàn bit bằng gì?",
+      "back": "Kiểm bits nằm trong mask, register cho phép RMW; W1C/read side effect có thể sai."
+    },
+    {
+      "id": "t27-c5",
+      "topic": "Bitfields",
+      "front": "Giải mã 0x42 fixture?",
+      "back": "2+64=66=0x42; 0x24 là offset."
+    },
+    {
+      "id": "t27-c6",
+      "topic": "Bitfields",
+      "front": "Bất biến high bits khi RMW?",
+      "back": "Clear byte thấp, OR 0x30, giữ high24 bits."
+    },
+    {
+      "id": "t27-c7",
+      "topic": "Pinconf",
+      "front": "Tradeoff drive strength?",
+      "back": "Drive theo datasheet, tải và signal integrity; mạnh nhất có thể tăng EMI."
+    },
+    {
+      "id": "t27-c8",
+      "topic": "Pinconf",
+      "front": "Pinconf quản thuộc tính nào?",
+      "back": "Các trường pad electrical khác PID software."
+    },
+    {
+      "id": "t27-c9",
+      "topic": "Mapping",
+      "front": "Lỗi nhân đôi base?",
+      "back": "Relative offset phải 0x24; truyền đã cộng base gây sai register."
+    },
+    {
+      "id": "t27-c10",
+      "topic": "Groups",
+      "front": "Function và group khác gì?",
+      "back": "Provider mô tả các cặp function/group hợp lệ."
+    },
+    {
+      "id": "t27-c11",
+      "topic": "Constraints",
+      "front": "Tại sao kiểm capability sau encode?",
+      "back": "P1 chỉ GPIO/PWM: syntax valid không đủ semantic."
+    },
+    {
+      "id": "t27-c12",
+      "topic": "Constraints",
+      "front": "Reserved pin phải xử lý thế nào?",
+      "back": "Policy reject console dù function hợp lệ."
+    },
+    {
+      "id": "t27-c13",
+      "topic": "DT",
+      "front": "pinctrl-names mapping?",
+      "back": "Index tên ánh xạ state ID pinctrl-N."
+    },
+    {
+      "id": "t27-c14",
+      "topic": "DT",
+      "front": "Đổi thứ tự names có rủi ro gì?",
+      "back": "Index1 trở thành default và trỏ sleep node; lỗi semantic compile được."
+    },
+    {
+      "id": "t27-c15",
+      "topic": "Electrical",
+      "front": "Floating input và debounce?",
+      "back": "Floating thiếu đường DC; debounce không thay bias."
+    },
+    {
+      "id": "t27-c16",
+      "topic": "Ownership",
+      "front": "Pinctrl conflict do đâu?",
+      "back": "Conflict là tài nguyên pin/provider, không chỉ PID."
+    },
+    {
+      "id": "t27-c17",
+      "topic": "Safety",
+      "front": "Pin nào không thử?",
+      "back": "Giữ recovery; không thử pin thiết yếu."
+    },
+    {
+      "id": "t27-c18",
+      "topic": "Evidence",
+      "front": "DTB static evidence giới hạn?",
+      "back": "Static artifact không chạy kernel hay đo điện."
+    },
+    {
+      "id": "t27-c19",
+      "topic": "Evidence",
+      "front": "Debugfs missing nghĩa gì?",
+      "back": "Debugfs optional, không thấy không nghĩa free."
+    },
+    {
+      "id": "t27-c20",
+      "topic": "Trade-off",
+      "front": "Reuse driver giữa các board?",
+      "back": "Tách board description khỏi consumer logic."
+    },
+    {
+      "id": "t27-c21",
+      "topic": "Engineering",
+      "front": "Evidence từ schematic đến đo?",
+      "back": "Rubric: schematic/revision, TRM, binding, live owner, waveform/power; fixture không phải HW."
+    }
+  ]
+}

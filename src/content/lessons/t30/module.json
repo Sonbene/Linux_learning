@@ -1,0 +1,650 @@
+{
+  "id": "t30",
+  "summary": "PWM consumer, LED brightness, policy freshness/fault, error handling và evidence gate cho P4.",
+  "objectives": [
+    "Hiểu pwm-leds và brightness mapping.",
+    "Thiết kế policy startup/normal/stale/fault.",
+    "Xử lý apply errors và state uncertain.",
+    "Lập verification gate cho hardware."
+  ],
+  "diagram": [
+    [
+      "Sample",
+      "Timestamp và validity"
+    ],
+    [
+      "Policy",
+      "Freshness, cap, latch"
+    ],
+    [
+      "PWM consumer",
+      "State apply"
+    ],
+    [
+      "Provider",
+      "Timer và route"
+    ],
+    [
+      "Fallback",
+      "Safe request hoặc UNKNOWN"
+    ],
+    [
+      "Evidence",
+      "Host, guest, board"
+    ]
+  ],
+  "interviews": [
+    "Brightness map sang duty?",
+    "Tại sao freshness monotonic?",
+    "Phân biệt stale và fault?",
+    "Fault latch reset thế nào?",
+    "Apply lỗi và fallback lỗi?",
+    "Duty zero có safe điện?",
+    "DT specifier và ownership?",
+    "Thiết kế release gate P4?"
+  ],
+  "check": [
+    "Tính duty cap",
+    "Vẽ state machine",
+    "Test threshold",
+    "Test failure",
+    "Audit binding",
+    "Nêu hardware evidence"
+  ],
+  "ai": "Review claim AI rằng chỉ cần pwm_disable khi lỗi, rồi trả success. Đọc PWM API v6.12, chạy fault injection và lập bảng state/errno/uncertainty; yêu cầu kiểm điện riêng.",
+  "resources": [
+    [
+      "PWM Linux 6.12",
+      "https://docs.kernel.org/6.12/driver-api/pwm.html"
+    ],
+    [
+      "LED class Linux 6.12",
+      "https://docs.kernel.org/6.12/leds/leds-class.html"
+    ],
+    [
+      "pwm-leds driver",
+      "https://github.com/torvalds/linux/blob/v6.12/drivers/leds/leds-pwm.c"
+    ],
+    [
+      "LED PWM binding",
+      "https://github.com/torvalds/linux/blob/v6.12/Documentation/devicetree/bindings/leds/leds-pwm.yaml"
+    ],
+    [
+      "PWM header",
+      "https://github.com/torvalds/linux/blob/v6.12/include/linux/pwm.h"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t30-l1",
+      "title": "Policy PWM và fail-safe model",
+      "goal": "Kiểm startup, normal, stale, fault latch và restore.",
+      "minutes": 45,
+      "env": "Linux/WSL2/VM, gcc, make, Python3 tùy lab. Chỉ dùng thư mục bản copy, không root, không ghi thiết bị thật.",
+      "tools": "GCC, Make, notebook",
+      "steps": [
+        "Vẽ state transitions trước khi chạy.",
+        "Tính duty normal và stale.",
+        "Chạy model, trace lỗi apply/fallback; ghi UNKNOWN."
+      ],
+      "commands": "cd labs/t30\nmake check",
+      "expected": "period1000000 ns; normal200000 ns; stale50000 ns; startup/fault0; PASS.",
+      "why": "Freshness, latch và error semantics tách khỏi waveform.",
+      "pitfall": "Coi fallback fail là safe.",
+      "debug": "Kiểm age, monotonic clock, errno, reset.",
+      "criteria": [
+        "Có prediction cho từng state",
+        "Negative apply/fallback và recovery"
+      ],
+      "extra": "Thêm test tại t=499/500 ms.",
+      "hints": [
+        "Fault latch cần reset explicit và fresh.",
+        "Fallback fail → UNKNOWN."
+      ],
+      "solution": "Validate first; return original errno; không tuyên bố output safe nếu fallback thất bại."
+    },
+    {
+      "id": "t30-l2",
+      "title": "Kiểm DT pwm-leds offline",
+      "goal": "Xác minh consumer cell, period và brightness range.",
+      "minutes": 45,
+      "env": "Linux có dtc và fdtget. DT fixture offline, không boot hoặc live overlay.",
+      "tools": "dtc, fdtget, notebook",
+      "steps": [
+        "Đọc binding PWM consumer và leds-pwm.yaml.",
+        "Vẽ index/phandle của PWM fixture.",
+        "Chạy script nếu có công cụ; thử change period trong copy."
+      ],
+      "commands": "cd labs/t30\nmake dt-check",
+      "expected": "Fixture period1000000, channel0 flags0 max100; mismatch reject.",
+      "why": "Static mapping không phải probe hay waveform.",
+      "pitfall": "Coi provider synthetic là driver.",
+      "debug": "So binding provider, cell order và actual fdtget.",
+      "criteria": [
+        "Có positive/negative nếu tools có",
+        "Nêu fixture không bootable"
+      ],
+      "extra": "So flags inversed trong bản copy.",
+      "hints": [
+        "#pwm-cells do provider quy định.",
+        "max-brightness khác period."
+      ],
+      "solution": "Đọc specifier và kiểm từng cell; không boot fixture."
+    },
+    {
+      "id": "t30-l4",
+      "title": "Thiết kế evidence gate cho P4",
+      "goal": "Lập release checklist từ sensor sample đến PWM và scope.",
+      "minutes": 60,
+      "env": "Guest/board riêng được phép. Chỉ inventory read-only; không có board thì review source/fixture và ghi giới hạn.",
+      "tools": "Source, notebook, schematic nếu có",
+      "steps": [
+        "Xác định safe state theo thiết kế và recovery.",
+        "Lập bảng fresh/stale/fault/rollback, quan sát software vs physical.",
+        "Review source LED provider và PWM provider."
+      ],
+      "commands": "cd labs/t30\nmake check\n# Read-only inventory in approved guest only\nls /sys/class/pwm /sys/class/leds 2>/dev/null || true",
+      "expected": "Bảng test, acceptance limits và missing evidence; chưa có board thì không claim hardware.",
+      "why": "Policy model độc lập backend.",
+      "pitfall": "Đánh đồng output duty với nguồn actuator.",
+      "debug": "Kiểm supply/load, ownership, clock, route và measurement.",
+      "criteria": [
+        "Có traceability cho mỗi state",
+        "Ghi fallback fail và review gate"
+      ],
+      "extra": "Đề xuất watchdog độc lập nếu actuator cần.",
+      "hints": [
+        "Scope không thay fault latch tests.",
+        "Disable không đảm bảo safe electrical."
+      ],
+      "solution": "Xác định contract, kiểm policy host, rồi guest và board riêng."
+    }
+  ],
+  "challenge": {
+    "id": "t30-l3",
+    "title": "Fault injection và release decision",
+    "goal": "Thiết kế một lỗi freshness và một lỗi rollback, chứng minh không báo safe giả.",
+    "minutes": 75,
+    "env": "Linux/WSL2/VM, gcc, make, Python3 tùy lab. Chỉ dùng thư mục bản copy, không root, không ghi thiết bị thật.",
+    "tools": "GCC, Make, notebook",
+    "steps": [
+      "Chọn 2 failure ở model copy.",
+      "Dự đoán, chạy, sửa và test lại.",
+      "Tạo release note: UNKNOWN, evidence còn thiếu và rollback."
+    ],
+    "commands": "cd labs/t30\nmake check",
+    "expected": "Negative bị bắt; repaired PASS; release gate rõ.",
+    "why": "Không che giấu failed apply bằng cache.",
+    "pitfall": "Reset latch tự động khi sample mới.",
+    "debug": "Trace raw errno và attempted recovery.",
+    "criteria": [
+      "Hai counterexample",
+      "Ghi trạng thái uncertain và test hồi quy"
+    ],
+    "extra": "Test clock lùi.",
+    "hints": [
+      "Một fresh sample không tự clear fault.",
+      "Giữ lỗi gốc dù fallback thành công."
+    ],
+    "solution": "Lỗi làm latch, explicit reset có fresh; fallback fail báo UNKNOWN."
+  },
+  "quiz": [
+    {
+      "id": "t30-q1",
+      "type": "Chọn một",
+      "topic": "Policy",
+      "prompt": "Normal20%, period 1ms. Duty ns?",
+      "options": [
+        "200000",
+        "20000",
+        "800000",
+        "20"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "20% × 1000000 ns = 200000 ns."
+    },
+    {
+      "id": "t30-q2",
+      "type": "Dự đoán",
+      "topic": "Freshness",
+      "prompt": "Age 500 ms, threshold >=500. State?",
+      "options": [
+        "NORMAL",
+        "STALE",
+        "STARTUP",
+        "Không biết"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Biên inclusive: age >= 500 ms là stale."
+    },
+    {
+      "id": "t30-q3",
+      "type": "Đúng / Sai",
+      "topic": "Policy",
+      "prompt": "Fresh sample tự clear fault latch.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Fixture cần explicit reset và fresh; tránh tự phục hồi không được duyệt."
+    },
+    {
+      "id": "t30-q4",
+      "type": "Dự đoán",
+      "topic": "Policy",
+      "prompt": "STALE 5%, period1ms. Duty?",
+      "options": [
+        "50000 ns",
+        "5000 ns",
+        "500000 ns",
+        "0.5 ns"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "0.05 × 1000000=50000 ns."
+    },
+    {
+      "id": "t30-q5",
+      "type": "Dự đoán",
+      "topic": "Policy",
+      "prompt": "Requested80%, cap60%. Maximum policy duty?",
+      "options": [
+        "800000 ns",
+        "600000 ns",
+        "400000 ns",
+        "1000000 ns"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Cap60% tương ứng 600000 ns; cap là policy, không chứng minh điện an toàn."
+    },
+    {
+      "id": "t30-q6",
+      "type": "Chọn một",
+      "topic": "Error",
+      "prompt": "Normal apply fail, fallback fail: report?",
+      "options": [
+        "UNKNOWN và lỗi gốc",
+        "SAFE",
+        "NORMAL",
+        "PASS"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Không có bằng chứng fallback success; giữ original errno và không báo safe."
+    },
+    {
+      "id": "t30-q7",
+      "type": "Đọc code",
+      "topic": "Error",
+      "prompt": "Apply trả -EIO, fallback success. Return gì?",
+      "options": [
+        "0",
+        "Original -EIO",
+        "Luôn -EINVAL",
+        "Không return"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Giữ lỗi primary để caller biết request thất bại, dù fallback thành công."
+    },
+    {
+      "id": "t30-q8",
+      "type": "Chọn nhiều",
+      "topic": "Time",
+      "prompt": "Ghi sample timestamp cần kiểm?",
+      "options": [
+        "Monotonic source",
+        "Backwards time",
+        "Overflow/age boundary",
+        "Timezone hệ điều hành"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Freshness là elapsed monotonic time; wall clock/timezone không thích hợp."
+    },
+    {
+      "id": "t30-q9",
+      "type": "Chọn một",
+      "topic": "Architecture",
+      "prompt": "Tách policy khỏi PWM backend giúp?",
+      "options": [
+        "Test transitions không cần board",
+        "Đo waveform bằng unit test",
+        "Bỏ error handling",
+        "Tự binding mọi driver"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Policy pure model test state và error; phần cứng cần evidence riêng."
+    },
+    {
+      "id": "t30-q10",
+      "type": "Đúng / Sai",
+      "topic": "Safety",
+      "prompt": "Duty=0 hoặc disable chứng minh actuator electrically safe.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Polarity/provider/output circuit và power state ảnh hưởng; cần contract và measurement."
+    },
+    {
+      "id": "t30-q11",
+      "type": "Chọn một",
+      "topic": "DT",
+      "prompt": "max-brightness=100 của pwm-leds là gì?",
+      "options": [
+        "Logical brightness range",
+        "100 Hz",
+        "100 ns",
+        "100 mA"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Brightness scale là logical range, không phải electrical unit."
+    },
+    {
+      "id": "t30-q12",
+      "type": "Đọc code",
+      "topic": "DT",
+      "prompt": "pwms specifier 0 1000000 0 trong fixture?",
+      "options": [
+        "channel0 period1ms flags0",
+        "GPIO0 1MHz",
+        "1000000%",
+        "Address0"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Fixture #pwm-cells=3 cho channel, period ns, flags; binding provider quy định."
+    },
+    {
+      "id": "t30-q13",
+      "type": "Debug",
+      "topic": "DT",
+      "prompt": "dtc pass nhưng probe defer. Kiểm?",
+      "options": [
+        "Provider registration/dependencies/binding",
+        "Sửa period random",
+        "Dùng chmod",
+        "Coi boot pass"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "DT syntax không đảm bảo supplier ready. Trace deferred probe và source."
+    },
+    {
+      "id": "t30-q14",
+      "type": "Chọn nhiều",
+      "topic": "Evidence",
+      "prompt": "Tách evidence nào?",
+      "options": [
+        "Host policy",
+        "Guest driver runtime",
+        "Board physical",
+        "Ảnh minh họa coi như số đo"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Mỗi tầng chứng minh contract khác nhau; ảnh không thay phép đo."
+    },
+    {
+      "id": "t30-q15",
+      "type": "Tình huống",
+      "topic": "Ownership",
+      "prompt": "LED PWM đã có kernel consumer, app muốn dùng channel. Nên?",
+      "options": [
+        "Tôn trọng ownership, chọn interface/fixture được duyệt",
+        "Export đồng thời",
+        "Ghi MMIO",
+        "Unbind ngẫu nhiên"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Một channel có owner; tranh chấp không giải bằng bypass."
+    },
+    {
+      "id": "t30-q16",
+      "type": "Debug",
+      "topic": "Debug",
+      "prompt": "LED logical brightness thay nhưng pad không đổi. Kiểm?",
+      "options": [
+        "Consumer→provider→clock→pinctrl→mạch và scope",
+        "Chỉ UI",
+        "Tăng cap",
+        "Sửa expected"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Tách trạng thái logical và đường hardware theo từng tầng."
+    },
+    {
+      "id": "t30-q17",
+      "type": "Chọn một",
+      "topic": "Policy",
+      "prompt": "Startup chưa có sample hợp lệ. Fixture duty?",
+      "options": [
+        "0",
+        "20%",
+        "5%",
+        "100%"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Startup về policy zero cho đến khi dữ liệu hợp lệ; không suy ra safe điện."
+    },
+    {
+      "id": "t30-q18",
+      "type": "Tình huống",
+      "topic": "Safety",
+      "prompt": "Actuator quan trọng cần fail-safe khi CPU treo. Đánh giá?",
+      "options": [
+        "Cần hardware safety design độc lập và review",
+        "Unit test đủ",
+        "Loop nhanh",
+        "Chỉ sysfs"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Software PWM policy không chạy khi CPU treo; hardware watchdog/design riêng."
+    },
+    {
+      "id": "t30-q19",
+      "type": "Đọc code",
+      "topic": "Review",
+      "prompt": "Cache applied state cập nhật trước backend result. Bug?",
+      "options": [
+        "Báo thành công giả khi lỗi",
+        "Nhanh hơn và đúng",
+        "Không ảnh hưởng",
+        "Bắt buộc"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Commit state sau successful apply; lỗi cần track uncertain."
+    },
+    {
+      "id": "t30-q20",
+      "type": "Debug",
+      "topic": "Release",
+      "prompt": "Model PASS, DT tooling missing, không có board. Release note?",
+      "options": [
+        "Host verified, DT/guest/HW pending",
+        "Mọi thứ verified",
+        "Chỉ board passed",
+        "Không cần note"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Chỉ claim tầng đã chạy, ghi blockers và planned gate."
+    },
+    {
+      "id": "t30-q21",
+      "type": "Tự luận",
+      "topic": "Engineering",
+      "prompt": "Thiết kế state table startup/normal/stale/fault, test lỗi apply, recovery và tiêu chí đo.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: age boundary, explicit reset, cap, original errno, UNKNOWN, test negative, physical acceptance và limitation."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t30-c1",
+      "topic": "Policy",
+      "front": "Tính duty normal?",
+      "back": "20% × 1000000 ns = 200000 ns."
+    },
+    {
+      "id": "t30-c2",
+      "topic": "Freshness",
+      "front": "Biên freshness 500 ms?",
+      "back": "Biên inclusive: age >= 500 ms là stale."
+    },
+    {
+      "id": "t30-c3",
+      "topic": "Policy",
+      "front": "Fault latch clear khi nào?",
+      "back": "Fixture cần explicit reset và fresh; tránh tự phục hồi không được duyệt."
+    },
+    {
+      "id": "t30-c4",
+      "topic": "Policy",
+      "front": "Tính stale duty?",
+      "back": "0.05 × 1000000=50000 ns."
+    },
+    {
+      "id": "t30-c5",
+      "topic": "Policy",
+      "front": "Tính cap duty?",
+      "back": "Cap60% tương ứng 600000 ns; cap là policy, không chứng minh điện an toàn."
+    },
+    {
+      "id": "t30-c6",
+      "topic": "Error",
+      "front": "Fallback fail báo gì?",
+      "back": "Không có bằng chứng fallback success; giữ original errno và không báo safe."
+    },
+    {
+      "id": "t30-c7",
+      "topic": "Error",
+      "front": "Vì sao giữ errno gốc?",
+      "back": "Giữ lỗi primary để caller biết request thất bại, dù fallback thành công."
+    },
+    {
+      "id": "t30-c8",
+      "topic": "Time",
+      "front": "Freshness dùng clock gì?",
+      "back": "Freshness là elapsed monotonic time; wall clock/timezone không thích hợp."
+    },
+    {
+      "id": "t30-c9",
+      "topic": "Architecture",
+      "front": "Lợi ích policy/backend separation?",
+      "back": "Policy pure model test state và error; phần cứng cần evidence riêng."
+    },
+    {
+      "id": "t30-c10",
+      "topic": "Safety",
+      "front": "Zero duty có chắc safe physical?",
+      "back": "Polarity/provider/output circuit và power state ảnh hưởng; cần contract và measurement."
+    },
+    {
+      "id": "t30-c11",
+      "topic": "DT",
+      "front": "max-brightness nghĩa gì?",
+      "back": "Brightness scale là logical range, không phải electrical unit."
+    },
+    {
+      "id": "t30-c12",
+      "topic": "DT",
+      "front": "Giải mã PWM specifier?",
+      "back": "Fixture #pwm-cells=3 cho channel, period ns, flags; binding provider quy định."
+    },
+    {
+      "id": "t30-c13",
+      "topic": "DT",
+      "front": "Probe defer dù dtc pass?",
+      "back": "DT syntax không đảm bảo supplier ready. Trace deferred probe và source."
+    },
+    {
+      "id": "t30-c14",
+      "topic": "Evidence",
+      "front": "Ba mức evidence?",
+      "back": "Mỗi tầng chứng minh contract khác nhau; ảnh không thay phép đo."
+    },
+    {
+      "id": "t30-c15",
+      "topic": "Ownership",
+      "front": "PWM channel ownership?",
+      "back": "Một channel có owner; tranh chấp không giải bằng bypass."
+    },
+    {
+      "id": "t30-c16",
+      "topic": "Debug",
+      "front": "Debug brightness không đổi?",
+      "back": "Tách trạng thái logical và đường hardware theo từng tầng."
+    },
+    {
+      "id": "t30-c17",
+      "topic": "Policy",
+      "front": "Startup contract?",
+      "back": "Startup về policy zero cho đến khi dữ liệu hợp lệ; không suy ra safe điện."
+    },
+    {
+      "id": "t30-c18",
+      "topic": "Safety",
+      "front": "Khi software không thể fail-safe?",
+      "back": "Software PWM policy không chạy khi CPU treo; hardware watchdog/design riêng."
+    },
+    {
+      "id": "t30-c19",
+      "topic": "Review",
+      "front": "Khi nào commit state cache?",
+      "back": "Commit state sau successful apply; lỗi cần track uncertain."
+    },
+    {
+      "id": "t30-c20",
+      "topic": "Release",
+      "front": "Release khi thiếu evidence?",
+      "back": "Chỉ claim tầng đã chạy, ghi blockers và planned gate."
+    },
+    {
+      "id": "t30-c21",
+      "topic": "Engineering",
+      "front": "Thiết kế test policy PWM đầy đủ?",
+      "back": "Rubric: age boundary, explicit reset, cap, original errno, UNKNOWN, test negative, physical acceptance và limitation."
+    }
+  ]
+}

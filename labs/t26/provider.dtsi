@@ -1,0 +1,10 @@
+elm-t26-sim {
+    compatible = "gpio-simulator";
+    elm26_bank: bank0 {
+        gpio-controller;
+        #gpio-cells = <2>;
+        ngpios = <1>;
+        gpio-sim,label = "elm-t26-bank";
+        gpio-line-names = "elm-t26-status";
+    };
+};

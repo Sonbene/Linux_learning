@@ -1,0 +1,22 @@
+/dts-v1/;
+/ {
+    compatible = "edu,t27-offline-only";
+    pin-controller {
+        /* Synthetic binding: not a supported real Linux provider. */
+        compatible = "edu,t27-pin-model";
+        t27_default: default-pins {
+            edu,pad-offset = <0x24>;
+            edu,pad-config = <0x42>;
+        };
+        t27_sleep: sleep-pins {
+            edu,pad-offset = <0x24>;
+            edu,pad-config = <0x30>;
+        };
+    };
+    consumer {
+        compatible = "edu,t27-consumer";
+        pinctrl-names = "default", "sleep";
+        pinctrl-0 = <&t27_default>;
+        pinctrl-1 = <&t27_sleep>;
+    };
+};

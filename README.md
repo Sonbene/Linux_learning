@@ -10,7 +10,7 @@ Không gian tự học Embedded Linux bằng tiếng Việt cho kỹ sư mới �
 4. Terminal web chỉ mô phỏng 18 lệnh, file văn bản, pipe, quyền đơn giản và chuyển hướng. Học theo năm thử thách hoặc tra mục **Lệnh Linux**. GCC, GDB, strace và phần cứng cần Linux thật.
 5. Nhấn Ctrl+K hoặc biểu tượng kính lúp để tra cứu. Lưu ghi chú Markdown, log điều tra và dấu trang. Mỗi bài có quiz ngẫu nhiên, làm lại câu sai, flashcard và checklist. Mở **Thống kê** để xem cách tính điểm.
 
-Đã phát hành **25/48 tuần (T01–T25)**, gồm 74 lab hướng dẫn, 25 thử thách độc lập, 528 câu hỏi, 530 thẻ và 202 câu phỏng vấn. 23 tuần còn lại có phạm vi kiến thức chi tiết, kế hoạch và đầu ra trong lộ trình, mang nhãn **Coming Soon**.
+Đã phát hành **30/48 tuần (T01–T30)**, gồm 89 lab hướng dẫn, 30 thử thách độc lập, 633 câu hỏi, 635 thẻ và 242 câu phỏng vấn. 18 tuần còn lại có phạm vi kiến thức chi tiết, kế hoạch và đầu ra trong lộ trình, mang nhãn **Coming Soon**.
 
 | Bài | Kết quả cần chứng minh | Mã thí nghiệm |
 |---|---|---|
@@ -39,6 +39,11 @@ Không gian tự học Embedded Linux bằng tiếng Việt cho kỹ sư mới �
 | [T23 · Platform driver](src/content/lessons/t23/lesson.md) | OF population, matching/probe/remove, devres, instance | [elm_platform.c, model.c, overlay](labs/t23/) |
 | [T24 · Kconfig và tích hợp in-tree](src/content/lessons/t24/lesson.md) | Tristate, Kbuild, y/m build, artifact audit | [Kconfig, Kbuild, audit.py, model.c](labs/t24/) |
 | [T25 · BSP và triển khai](src/content/lessons/t25/lesson.md) | Release manifest, staging, A/B rollback, boot evidence | [stage.py, model.c](labs/t25/) |
+| [T26 · LED subsystem và device model](src/content/lessons/t26/lesson.md) | LED class, gpio-leds, polarity, callback context, lifecycle | [elm_led.c, model.c, DT A/B](labs/t26/) |
+| [T27 · Pinmux và pinconf](src/content/lessons/t27/lesson.md) | Pad mapping, bitfields, pin configuration | [model.c, fixture.dts](labs/t27/) |
+| [T28 · Pinctrl state](src/content/lessons/t28/lesson.md) | Lifecycle, PM, ownership và rollback | [model.c, audit.py](labs/t28/) |
+| [T29 · PWM framework](src/content/lessons/t29/lesson.md) | Timer, duty, quantization, edge capture | [model.c, capture.py](labs/t29/) |
+| [T30 · PWM consumer](src/content/lessons/t30/lesson.md) | pwm-leds, freshness, fault latch, evidence | [model.c, pwm-leds.dts](labs/t30/) |
 
 
 T12–T14 bổ sung 78 mục, hơn 18.600 từ (tính cả code), 9 lab hướng dẫn, 3 thử thách, 63 quiz, 63 flashcards và 24 interview. Mỗi thư mục có Makefile check/client/module. Host kiểm record model, native UAPI static assertions, pthread FIFO 100 unique IDs (capacity 8 và 1); CI build-only T10–T14 với distro headers. Client runtime module, compat 32-bit và kiểm phần cứng là các mức kiểm chứng riêng: chỉ load trong VM snapshot, không load trên host/CI. P2 sẽ chọn finite snapshot T12/T13, T14 là nhánh stream để học synchronization.
@@ -49,7 +54,11 @@ T21 mở chặng Device Tree: 26 mục H2, 3 lab, 1 thử thách, 21 câu hỏi,
 
 T22–T25 mỗi chương 26 mục, 3 lab, 1 challenge, 21 câu hỏi, 21 thẻ, 8 câu phỏng vấn. Chạy make -C labs/t22 check (và dt-check nếu có dtc/fdtget/fdtoverlay), make -C labs/t23 check, make -C labs/t24 check và make -C labs/t25 check. Các model/fixtures là host-only; schema tooling, module build Linux 6.12, full kernel build, QEMU và board testing cần môi trường riêng. Không flash thiết bị hay load module trên host.
 
-T11 mở trước theo yêu cầu để đánh giá chiều sâu. T07–T25 đã phát hành theo chuẩn đó; T26 là tuần tiếp theo. T07–T10 có 97 mục, hơn 24.000 từ phân cách bằng khoảng trắng, 12 lab + 4 thử thách, trong đó P1 có test host 100/10.000 frame, PTY và missing interpreter. T09/T10 có bài guest riêng, probe và model host; kết quả host không thay cho boot ARM, build .ko đúng guest hay runtime. CI build-only T10–T15 và T19 trên distro headers, không load. T11 có sơ đồ luồng mở/thu gọn trong phần lý thuyết, code trùng gói lab. Chạy `make -C labs/t11 check client` để test policy và compile client không cần kernel headers. Với module, xem [hướng dẫn guest](labs/t11/README.md); CI có bước build-only với distro headers. Load/run/unload chỉ trong VM snapshot riêng, không chạy trên CI hay host.
+T26 có 26 mục, 3 lab, 1 challenge, 21 câu hỏi, 21 thẻ, 8 câu phỏng vấn. Phân tích source Linux v6.12, LED class, gpio-leds, active-low, callback context và devres. Dùng `make -C labs/t26 check` cho polarity/lifetime model và compile client; `make -C labs/t26 dt-check` yêu cầu dtc/fdtget/fdtoverlay. CI build-only module; guest A/B và hardware evidence là bước riêng.
+
+T27–T30 mỗi chương 26 mục, 3 lab hướng dẫn, 1 challenge, 21 quiz, 21 flashcards và 8 câu phỏng vấn. Chạy `make check` trong mỗi thư mục lab; T27/T30 có thêm `make dt-check` với dtc/fdtget. Model host và capture tổng hợp không chứng minh runtime driver, tín hiệu vật lý hoặc an toàn điện.
+
+T11 mở trước theo yêu cầu để đánh giá chiều sâu. T07–T30 đã phát hành theo chuẩn đó; T31 là tuần tiếp theo. T07–T10 có 97 mục, hơn 24.000 từ phân cách bằng khoảng trắng, 12 lab + 4 thử thách, trong đó P1 có test host 100/10.000 frame, PTY và missing interpreter. T09/T10 có bài guest riêng, probe và model host; kết quả host không thay cho boot ARM, build .ko đúng guest hay runtime. CI build-only T10–T15 và T19 trên distro headers, không load. T11 có sơ đồ luồng mở/thu gọn trong phần lý thuyết, code trùng gói lab. Chạy `make -C labs/t11 check client` để test policy và compile client không cần kernel headers. Với module, xem [hướng dẫn guest](labs/t11/README.md); CI có bước build-only với distro headers. Load/run/unload chỉ trong VM snapshot riêng, không chạy trên CI hay host.
 
 Markdown là chương lý thuyết chính. Đọc [nghiên cứu giáo trình](CURRICULUM_RESEARCH.md) để hiểu cách phân bổ theo sách và tài liệu kỹ thuật. T01–T06 đã được mở rộng theo chuẩn T11 mà người học duyệt: hơn 40.000 từ phân cách bằng khoảng trắng, tổng 162 mục H2, 28 sơ đồ luồng nội tuyến, sáu chương trình C mới chạy được và sáu lab tương ứng. Nội dung đi từ mô hình trực quan tới cơ chế nội bộ và contract, code hoàn chỉnh, giải thích từng bước, ca biên, debug và kế hoạch sáu buổi. ID, checklist và mọi câu hỏi/thẻ/lab cũ được giữ nguyên; nội dung mới bổ sung ID mới. Vì chương dài hơn, vị trí cuộn theo pixel cũ có thể không trùng đoạn cũ. Web ghép thêm module.json, video, sơ đồ, bài tập và công cụ ôn luyện. Xem [lộ trình](ROADMAP.md) và [ma trận thực hành](PRACTICE_MAP.md). [Linux Embedded Level 2 – Tech HD](https://www.youtube.com/playlist?list=PLj8OZpgBcVFubDGtEh46kL4BiGh6kXcN8) là nguồn video tùy chọn. Bài viết, mã và quiz là học liệu chính.
 

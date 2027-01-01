@@ -1,0 +1,652 @@
+{
+  "id": "t28",
+  "summary": "Named pinctrl states, init/default/sleep, PM, ownership, partial failure, snapshot audit và recovery.",
+  "objectives": [
+    "Hiểu handle, lookup và core probe lifecycle.",
+    "Giải thích PM, hog, conflict và rollback.",
+    "Đối chiếu live tree, source, snapshots.",
+    "Thiết kế runtime state an toàn."
+  ],
+  "diagram": [
+    [
+      "DT",
+      "State maps"
+    ],
+    [
+      "Device core",
+      "init/default"
+    ],
+    [
+      "Driver/PM",
+      "quiesce và select"
+    ],
+    [
+      "Provider",
+      "mux/conf"
+    ],
+    [
+      "Result",
+      "success hoặc rollback"
+    ],
+    [
+      "Evidence",
+      "Before/after, physical"
+    ]
+  ],
+  "interviews": [
+    "Core init/default chọn lúc nào?",
+    "Sleep auto trong mọi driver?",
+    "Handle lifetime?",
+    "Hog và strict?",
+    "Rollback có atomic?",
+    "State pointer sau power loss?",
+    "RCA RX sau resume?",
+    "Debugfs stable ABI?"
+  ],
+  "check": [
+    "Vẽ lifecycle",
+    "Nêu PM sequence",
+    "Test partial error",
+    "Audit A/B",
+    "Phân loại runtime/electrical",
+    "Thiết kế recovery"
+  ],
+  "ai": "Review lời khuyên AI gọi select hai lần là restore chắc chắn, thêm sleep DTS tự PM. Trích core v6.12, thử failure model, ghi missing physical evidence.",
+  "resources": [
+    [
+      "Linux pin control",
+      "https://docs.kernel.org/6.12/driver-api/pin-control.html"
+    ],
+    [
+      "Driver bind pins",
+      "https://github.com/torvalds/linux/blob/v6.12/drivers/base/pinctrl.c"
+    ],
+    [
+      "Pinctrl core",
+      "https://github.com/torvalds/linux/blob/v6.12/drivers/pinctrl/core.c"
+    ],
+    [
+      "Consumer header",
+      "https://github.com/torvalds/linux/blob/v6.12/include/linux/pinctrl/consumer.h"
+    ],
+    [
+      "pinctrl-single provider",
+      "https://github.com/torvalds/linux/blob/v6.12/drivers/pinctrl/pinctrl-single.c"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t28-l1",
+      "title": "Lifecycle và partial failure",
+      "goal": "Chứng minh preflight, quiesce, restore và UNKNOWN.",
+      "minutes": 45,
+      "env": "Linux/WSL2/VM, gcc, make, Python3 tùy lab. Chỉ dùng thư mục bản copy, không root, không ghi thiết bị thật.",
+      "tools": "GCC, Make, notebook",
+      "steps": [
+        "Dự đoán chuỗi INIT→DEFAULT→SLEEP.",
+        "Chạy model; trace fail_at 1.",
+        "Bỏ preflight trong copy và chạy."
+      ],
+      "commands": "cd labs/t28\nmake check",
+      "expected": "PASS; EBUSY không mutation, rollback lỗi UNKNOWN.",
+      "why": "Không resume I/O khi state không rõ.",
+      "pitfall": "Coi rollback hardware atomic.",
+      "debug": "Xem snapshots, owner và quiesced.",
+      "criteria": [
+        "Phân biệt 2 fail cases",
+        "Negative và log sửa"
+      ],
+      "extra": "Thêm invalid target.",
+      "hints": [
+        "Fail at second sau first mutated.",
+        "Rollback fail không state cũ."
+      ],
+      "solution": "Preflight owner, backup, apply, restore hoặc UNKNOWN."
+    },
+    {
+      "id": "t28-l2",
+      "title": "Audit normalized snapshot A/B",
+      "goal": "Phát hiện wrong owner, wrong mux và release.",
+      "minutes": 45,
+      "env": "Linux/WSL2/VM, gcc, make, Python3 tùy lab. Chỉ dùng thư mục bản copy, không root, không ghi thiết bị thật.",
+      "tools": "Python3, audit.py",
+      "steps": [
+        "Dự đoán test mismatch.",
+        "Chạy script.",
+        "Dùng --sample trong temp, sửa wrong owner rồi --audit."
+      ],
+      "commands": "cd labs/t28\npython3 audit.py --test",
+      "expected": "2 errors; repair pass; wrong release/live fail.",
+      "why": "Expected độc lập.",
+      "pitfall": "Coi JSON synthetic là debugfs thật.",
+      "debug": "So exact pad set, names, owner, state.",
+      "criteria": [
+        "Positive + negative",
+        "Ghi giới hạn snapshot"
+      ],
+      "extra": "Thử duplicate pad.",
+      "hints": [
+        "Check count và set.",
+        "RX có pull-up."
+      ],
+      "solution": "Exact identity/owner/mux/bias theo requested."
+    },
+    {
+      "id": "t28-l4",
+      "title": "Read-only runtime evidence",
+      "goal": "Thiết kế capture trước/sau probe và resume.",
+      "minutes": 45,
+      "env": "Guest/board riêng được phép. Chỉ inventory read-only; không có board thì review source/fixture và ghi giới hạn.",
+      "tools": "Kernel source, notebook",
+      "steps": [
+        "Chọn known-good device và source.",
+        "Vẽ bind_pins/init_done/PM call graph.",
+        "Thu inventory nếu có; viết capture plan và thiếu evidence."
+      ],
+      "commands": "# Approved guest only\nuname -r\nls /sys/kernel/debug/pinctrl 2>/dev/null || true",
+      "expected": "State/owner table với stage/release; không tự suspend host.",
+      "why": "DT intent khác runtime.",
+      "pitfall": "Ghi pinmux-select hoặc unbind console.",
+      "debug": "Đối chiếu symlink/live tree và PM caller.",
+      "criteria": [
+        "Nêu ai chọn state",
+        "Plan before/after và rollback"
+      ],
+      "extra": "So PM provider retention.",
+      "hints": [
+        "Sleep không tự apply mọi driver.",
+        "Return 0 có thể no-op."
+      ],
+      "solution": "Review source; không thử unsafe writes."
+    }
+  ],
+  "challenge": {
+    "id": "t28-l3",
+    "title": "Mất RX sau resume",
+    "goal": "Reproduce conflict và rollback failure, thiết kế RCA.",
+    "minutes": 75,
+    "env": "Linux/WSL2/VM, gcc, make, Python3 tùy lab. Chỉ dùng thư mục bản copy, không root, không ghi thiết bị thật.",
+    "tools": "GCC, Make, notebook",
+    "steps": [
+      "Tạo third pad hoặc failure vector.",
+      "Inject hog và failed restore.",
+      "Audit wrong release/mux rồi sửa."
+    ],
+    "commands": "cd labs/t28\nmake check\n# Modify synthetic copy only",
+    "expected": "UNKNOWN không resume, rollback proof và repaired PASS.",
+    "why": "Phân biệt failure của model vs hardware.",
+    "pitfall": "Thêm delay mù.",
+    "debug": "Trace owner, stage và error.",
+    "criteria": [
+      "2 negative độc lập",
+      "RCA và A/B plan"
+    ],
+    "extra": "Thêm duplicate pad test.",
+    "hints": [
+      "Quiesce trước select.",
+      "Restore có thể fail."
+    ],
+    "solution": "Gate I/O, log lỗi, verify recovery trước resume."
+  },
+  "quiz": [
+    {
+      "id": "t28-q1",
+      "type": "Chọn một",
+      "topic": "Lifecycle",
+      "prompt": "pinctrl_bind_pins được gọi lúc nào?",
+      "options": [
+        "Trước probe",
+        "Sau remove",
+        "Trong IRQ",
+        "Khi user write"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Device core chuẩn bị handle/state trước probe."
+    },
+    {
+      "id": "t28-q2",
+      "type": "Dự đoán",
+      "topic": "Lifecycle",
+      "prompt": "Nếu default và init đều tồn tại, trước probe chọn gì?",
+      "options": [
+        "init",
+        "default luôn",
+        "sleep",
+        "idle"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Core chọn init nếu có; default sau probe nếu vẫn init."
+    },
+    {
+      "id": "t28-q3",
+      "type": "Đúng / Sai",
+      "topic": "PM",
+      "prompt": "Có sleep trong DTS thì mọi driver tự chọn khi suspend.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "PM path/subsystem/driver thực sự phải chọn."
+    },
+    {
+      "id": "t28-q4",
+      "type": "Đọc code",
+      "topic": "API",
+      "prompt": "devm_pinctrl_get trả ERR_PTR. Code kiểm gì?",
+      "options": [
+        "IS_ERR và PTR_ERR",
+        "Chỉ NULL",
+        "Deref pointer",
+        "Ignore"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Kernel pointer error phải kiểm và propagate phù hợp."
+    },
+    {
+      "id": "t28-q5",
+      "type": "Chọn nhiều",
+      "topic": "PM",
+      "prompt": "Quiesce trước switch cần gì?",
+      "options": [
+        "Block producers",
+        "Drain transfers",
+        "Serialize PM/I/O",
+        "Tiếp tục DMA vô điều kiện"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Ngăn traffic mới, drain và serialize; hardware sequence tùy driver."
+    },
+    {
+      "id": "t28-q6",
+      "type": "Chọn một",
+      "topic": "Ownership",
+      "prompt": "Pinctrl hog và GPIO hog giống nhau?",
+      "options": [
+        "Không, provider mux vs GPIO line request",
+        "Có",
+        "Cả hai PID",
+        "Cả hai sysfs"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Hog pinctrl cấu hình provider; GPIO hog request line gpiolib."
+    },
+    {
+      "id": "t28-q7",
+      "type": "Dự đoán",
+      "topic": "Ownership",
+      "prompt": "Model có HOG trên pad1, yêu cầu SLEEP. Kết quả?",
+      "options": [
+        "EBUSY, unchanged",
+        "Pad0 đổi",
+        "Success",
+        "UNKNOWN luôn"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Preflight model all owners trước mutate."
+    },
+    {
+      "id": "t28-q8",
+      "type": "Đọc code",
+      "topic": "Core",
+      "prompt": "Select target bằng p->state hiện tại. Kernel 6.12 làm gì?",
+      "options": [
+        "Return 0 fast path",
+        "Đo điện",
+        "Ghi lại mọi register",
+        "EINVAL"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Core short-circuit khi same pointer; không proof hardware."
+    },
+    {
+      "id": "t28-q9",
+      "type": "Chọn nhiều",
+      "topic": "Core",
+      "prompt": "Commit state thực hiện gì?",
+      "options": [
+        "Drop old mux claim",
+        "Apply mux rồi conf",
+        "Attempt restore khi fail",
+        "Atomic điện toàn bộ"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Core quản lý settings và best-effort rollback, không atomic physical."
+    },
+    {
+      "id": "t28-q10",
+      "type": "Dự đoán",
+      "topic": "Failure",
+      "prompt": "Model fail ở pad thứ hai, restore success. State?",
+      "options": [
+        "Old state, EIO",
+        "New state success",
+        "FREE cả hai",
+        "UNKNOWN bắt buộc"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Model restore old snapshot vẫn trả lỗi chính."
+    },
+    {
+      "id": "t28-q11",
+      "type": "Dự đoán",
+      "topic": "Failure",
+      "prompt": "Restore cũng fail, pad0 changed pad1 old. State?",
+      "options": [
+        "UNKNOWN",
+        "DEFAULT chắc chắn",
+        "SLEEP chắc chắn",
+        "Success"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Không resume traffic khi physical/effective state chưa rõ."
+    },
+    {
+      "id": "t28-q12",
+      "type": "Debug",
+      "topic": "PM",
+      "prompt": "DT đúng, sau resume RX fail nhưng state recorded default. Hypothesis?",
+      "options": [
+        "Provider retention hoặc external path",
+        "Chỉ sửa DTS names",
+        "Tăng delay tùy ý",
+        "Disable hog console"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Cached state không chứng minh register/physical state sau power loss."
+    },
+    {
+      "id": "t28-q13",
+      "type": "Chọn một",
+      "topic": "Evidence",
+      "prompt": "Driver symlink chứng minh gì?",
+      "options": [
+        "Bound driver",
+        "Mức pin",
+        "Sleep auto",
+        "No error"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Binding runtime, không waveform."
+    },
+    {
+      "id": "t28-q14",
+      "type": "Đúng / Sai",
+      "topic": "Evidence",
+      "prompt": "Hai file debugfs đọc ở hai thời điểm là snapshot atomic.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Runtime PM có thể change state giữa lệnh."
+    },
+    {
+      "id": "t28-q15",
+      "type": "Debug",
+      "topic": "Evidence",
+      "prompt": "Wrong release trong audit nhưng mux đúng. Kết luận?",
+      "options": [
+        "Reject identity",
+        "PASS",
+        "Force output",
+        "Ignore version"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Expected identity độc lập, không kiểm nhầm artifact."
+    },
+    {
+      "id": "t28-q16",
+      "type": "Chọn nhiều",
+      "topic": "Evidence",
+      "prompt": "Để phân biệt RX loss cần evidence?",
+      "options": [
+        "Live DT/driver link",
+        "PM before/after",
+        "Provider owner và measurement",
+        "Random config changes"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Kiểm theo tầng và stage, tránh đổi mù."
+    },
+    {
+      "id": "t28-q17",
+      "type": "Tình huống",
+      "topic": "Context",
+      "prompt": "State selection có thể sleep. Gọi từ hard IRQ?",
+      "options": [
+        "Không, chọn sleepable path",
+        "Có mọi provider",
+        "Giữ spinlock",
+        "Block vô hạn"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Provider operations may sleep, thiết kế context phù hợp."
+    },
+    {
+      "id": "t28-q18",
+      "type": "Tình huống",
+      "topic": "Safety",
+      "prompt": "Conflict với hog console, làm gì?",
+      "options": [
+        "Review owner, dùng spare/fixture",
+        "Unbind ngay",
+        "Force debugfs write",
+        "Xóa hog thật"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Không phá recovery path."
+    },
+    {
+      "id": "t28-q19",
+      "type": "Chọn một",
+      "topic": "PM",
+      "prompt": "Missing optional sleep helper trả 0. Điều đó chứng minh?",
+      "options": [
+        "Có thể no-op",
+        "Điện sleep đúng",
+        "Wake works",
+        "Power reduced"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Helper bỏ qua absent optional state, return không proof."
+    },
+    {
+      "id": "t28-q20",
+      "type": "Debug",
+      "topic": "Debug",
+      "prompt": "Chỉ thêm delay làm symptom biến mất. Đủ RCA?",
+      "options": [
+        "Không, cần decisive test",
+        "Có luôn",
+        "Có nếu AI đề xuất",
+        "Không cần log"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Delay có thể mask race/sequence, cần causal evidence."
+    },
+    {
+      "id": "t28-q21",
+      "type": "Tự luận",
+      "topic": "Engineering",
+      "prompt": "Thiết kế state transition khi rollback không chắc chắn và test.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: quiesce, owner, apply/error, UNKNOWN gate, verify/recover, PM/capture và giới hạn."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t28-c1",
+      "topic": "Lifecycle",
+      "front": "Device core chọn initial state khi nào?",
+      "back": "Device core chuẩn bị handle/state trước probe."
+    },
+    {
+      "id": "t28-c2",
+      "topic": "Lifecycle",
+      "front": "init và default order?",
+      "back": "Core chọn init nếu có; default sau probe nếu vẫn init."
+    },
+    {
+      "id": "t28-c3",
+      "topic": "PM",
+      "front": "Sleep state có tự động áp dụng?",
+      "back": "PM path/subsystem/driver thực sự phải chọn."
+    },
+    {
+      "id": "t28-c4",
+      "topic": "API",
+      "front": "Handle error pointer xử lý ra sao?",
+      "back": "Kernel pointer error phải kiểm và propagate phù hợp."
+    },
+    {
+      "id": "t28-c5",
+      "topic": "PM",
+      "front": "Quiesce gồm gì?",
+      "back": "Ngăn traffic mới, drain và serialize; hardware sequence tùy driver."
+    },
+    {
+      "id": "t28-c6",
+      "topic": "Ownership",
+      "front": "Hai loại hog?",
+      "back": "Hog pinctrl cấu hình provider; GPIO hog request line gpiolib."
+    },
+    {
+      "id": "t28-c7",
+      "topic": "Ownership",
+      "front": "Conflict preflight model?",
+      "back": "Preflight model all owners trước mutate."
+    },
+    {
+      "id": "t28-c8",
+      "topic": "Core",
+      "front": "State cache short circuit?",
+      "back": "Core short-circuit khi same pointer; không proof hardware."
+    },
+    {
+      "id": "t28-c9",
+      "topic": "Core",
+      "front": "Commit state sequence?",
+      "back": "Core quản lý settings và best-effort rollback, không atomic physical."
+    },
+    {
+      "id": "t28-c10",
+      "topic": "Failure",
+      "front": "Partial failure restore success?",
+      "back": "Model restore old snapshot vẫn trả lỗi chính."
+    },
+    {
+      "id": "t28-c11",
+      "topic": "Failure",
+      "front": "UNKNOWN marker nghĩa gì?",
+      "back": "Không resume traffic khi physical/effective state chưa rõ."
+    },
+    {
+      "id": "t28-c12",
+      "topic": "PM",
+      "front": "Default cache và retention?",
+      "back": "Cached state không chứng minh register/physical state sau power loss."
+    },
+    {
+      "id": "t28-c13",
+      "topic": "Evidence",
+      "front": "Driver link evidence giới hạn?",
+      "back": "Binding runtime, không waveform."
+    },
+    {
+      "id": "t28-c14",
+      "topic": "Evidence",
+      "front": "Snapshot consistency?",
+      "back": "Runtime PM có thể change state giữa lệnh."
+    },
+    {
+      "id": "t28-c15",
+      "topic": "Evidence",
+      "front": "Vì sao identity gate?",
+      "back": "Expected identity độc lập, không kiểm nhầm artifact."
+    },
+    {
+      "id": "t28-c16",
+      "topic": "Evidence",
+      "front": "Evidence before/after resume?",
+      "back": "Kiểm theo tầng và stage, tránh đổi mù."
+    },
+    {
+      "id": "t28-c17",
+      "topic": "Context",
+      "front": "Context selection?",
+      "back": "Provider operations may sleep, thiết kế context phù hợp."
+    },
+    {
+      "id": "t28-c18",
+      "topic": "Safety",
+      "front": "Hog conflict an toàn?",
+      "back": "Không phá recovery path."
+    },
+    {
+      "id": "t28-c19",
+      "topic": "PM",
+      "front": "Optional helper no-op?",
+      "back": "Helper bỏ qua absent optional state, return không proof."
+    },
+    {
+      "id": "t28-c20",
+      "topic": "Debug",
+      "front": "Delay workaround có phải RCA?",
+      "back": "Delay có thể mask race/sequence, cần causal evidence."
+    },
+    {
+      "id": "t28-c21",
+      "topic": "Engineering",
+      "front": "Transition protocol cốt lõi?",
+      "back": "Rubric: quiesce, owner, apply/error, UNKNOWN gate, verify/recover, PM/capture và giới hạn."
+    }
+  ]
+}

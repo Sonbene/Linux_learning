@@ -1,0 +1,20 @@
+/dts-v1/;
+/plugin/;
+/ {
+    fragment@0 {
+        target-path = "/";
+        __overlay__ {
+            /include/ "provider.dtsi"
+            elm-t26-stock {
+                compatible = "gpio-leds";
+                led-0 {
+                    /* Numeric 1 is GPIO_ACTIVE_LOW. Green = 2. */
+                    gpios = <&elm26_bank 0 1>;
+                    color = <2>;
+                    function = "status";
+                    default-state = "off";
+                };
+            };
+        };
+    };
+};

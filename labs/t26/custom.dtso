@@ -1,0 +1,14 @@
+/dts-v1/;
+/plugin/;
+/ {
+    fragment@0 {
+        target-path = "/";
+        __overlay__ {
+            /include/ "provider.dtsi"
+            elm-t26-custom {
+                compatible = "edu,elm-led-t26";
+                status-gpios = <&elm26_bank 0 1>;
+            };
+        };
+    };
+};

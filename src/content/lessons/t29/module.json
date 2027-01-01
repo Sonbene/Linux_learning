@@ -1,0 +1,648 @@
+{
+  "id": "t29",
+  "summary": "PWM period/duty/polarity, timer counter, framework, quantization và kiểm dạng sóng.",
+  "objectives": [
+    "Tính period và duty đúng đơn vị.",
+    "Giải mã timer, prescaler và sai số.",
+    "Đọc API PWM Linux 6.12.",
+    "Đánh giá edge capture và giới hạn đo."
+  ],
+  "diagram": [
+    [
+      "Consumer",
+      "State ns"
+    ],
+    [
+      "PWM core",
+      "Validate/apply"
+    ],
+    [
+      "Provider",
+      "Clock/divider/counter"
+    ],
+    [
+      "Pinctrl",
+      "Route pad"
+    ],
+    [
+      "Measurement",
+      "Edges, tolerance"
+    ]
+  ],
+  "interviews": [
+    "Period và frequency?",
+    "Duty và polarity?",
+    "PWM timer giới hạn gì?",
+    "Tại sao cached state không phải đo?",
+    "Khi nào apply atomic?",
+    "Shared timer ảnh hưởng channel?",
+    "Đo duty 100% thế nào?",
+    "Thiết kế tolerance và negative test?"
+  ],
+  "check": [
+    "Tính tick",
+    "Nêu rounding/range",
+    "Đọc state API",
+    "Test edge pairing",
+    "Tách requested/actual",
+    "Báo cáo uncertainty"
+  ],
+  "ai": "Review nhận định AI rằng pwm_get_state là measured signal, duty 100% luôn có waveform edges. Đọc header/core v6.12; test model và capture, ghi điều chưa kiểm vật lý.",
+  "resources": [
+    [
+      "PWM Linux 6.12",
+      "https://docs.kernel.org/6.12/driver-api/pwm.html"
+    ],
+    [
+      "PWM header",
+      "https://github.com/torvalds/linux/blob/v6.12/include/linux/pwm.h"
+    ],
+    [
+      "PWM core",
+      "https://github.com/torvalds/linux/blob/v6.12/drivers/pwm/core.c"
+    ],
+    [
+      "TI eHRPWM provider",
+      "https://github.com/torvalds/linux/blob/v6.12/drivers/pwm/pwm-tiehrpwm.c"
+    ],
+    [
+      "PWM binding",
+      "https://github.com/torvalds/linux/blob/v6.12/Documentation/devicetree/bindings/pwm/pwm.yaml"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t29-l1",
+      "title": "Tính period, duty và prescaler",
+      "goal": "Dự đoán quantization và reject ngoài range.",
+      "minutes": 45,
+      "env": "Linux/WSL2/VM, gcc, make, Python3 tùy lab. Chỉ dùng thư mục bản copy, không root, không ghi thiết bị thật.",
+      "tools": "GCC, Make, notebook",
+      "steps": [
+        "Tính ticks từ 24 MHz trước khi chạy.",
+        "Đối chiếu 1 kHz và 10/50/90%.",
+        "Tính 1001 ns và 10 ms; ghi actual."
+      ],
+      "commands": "cd labs/t29\nmake check",
+      "expected": "24000 ticks; duty 2400/12000/21600; 10 ms div4 ticks60000; PASS.",
+      "why": "Counter hữu hạn gây quantization; lựa chọn divider nhỏ nhất hợp lệ.",
+      "pitfall": "Nhầm ns với Hz hoặc duty basis points.",
+      "debug": "So clock, divider, rounding, range và overflow.",
+      "criteria": [
+        "Tính đúng và ghi đơn vị",
+        "Test rejection ở hai biên"
+      ],
+      "extra": "Thử 333 Hz và so sai số.",
+      "hints": [
+        "Tick=divider/clock.",
+        "Ticks gần nhất của period và high."
+      ],
+      "solution": "Dùng integer đủ rộng, chọn divider hợp lệ, reject nếu không biểu diễn được."
+    },
+    {
+      "id": "t29-l2",
+      "title": "Audit capture dạng sóng",
+      "goal": "Tính period/high từ edge timestamp và phát hiện sai số.",
+      "minutes": 45,
+      "env": "Linux/WSL2/VM, gcc, make, Python3 tùy lab. Chỉ dùng thư mục bản copy, không root, không ghi thiết bị thật.",
+      "tools": "Python3, notebook",
+      "steps": [
+        "Dự đoán edge pairing.",
+        "Chạy test synthetic.",
+        "Đọc code, sửa input sai trong bản thử và audit."
+      ],
+      "commands": "cd labs/t29\npython3 capture.py --test",
+      "expected": "100 chu kỳ synthetic; high gần 500000 ns; reject wrong/truncated.",
+      "why": "Capture là evidence có resolution và uncertainty.",
+      "pitfall": "Dùng chỉ một cạnh hoặc coi synthetic là scope.",
+      "debug": "Kiểm monotonic, alternate edge, tolerance và đủ chu kỳ.",
+      "criteria": [
+        "Positive/negative",
+        "Ghi nguồn capture và uncertainty"
+      ],
+      "extra": "So hai tolerance.",
+      "hints": [
+        "Cần hai rising và falling giữa chúng.",
+        "Latency reader không phải cạnh physical."
+      ],
+      "solution": "Tính diff timestamps, reject thiếu cạnh; chỉ so trong ngưỡng."
+    },
+    {
+      "id": "t29-l4",
+      "title": "Đối chiếu PWM framework/provider",
+      "goal": "Nối requested state với clock, timer và pad.",
+      "minutes": 60,
+      "env": "Guest/board riêng được phép. Chỉ inventory read-only; không có board thì review source/fixture và ghi giới hạn.",
+      "tools": "Kernel source, TRM, notebook",
+      "steps": [
+        "Đọc pwm.h, core.c và driver provider tương ứng.",
+        "Vẽ apply→counter→pad; ghi sai số.",
+        "Chỉ inventory trên guest được phép."
+      ],
+      "commands": "uname -r\nls /sys/class/pwm 2>/dev/null || true",
+      "expected": "Trace source và bảng evidence; không suy physical từ requested state.",
+      "why": "Framework dùng ns; provider chuyển thành counter.",
+      "pitfall": "Dùng cached state thay oscilloscope.",
+      "debug": "Kiểm clock/reset, pinctrl, shared channel, datasheet.",
+      "criteria": [
+        "Có source đúng tag",
+        "Nêu giới hạn hardware"
+      ],
+      "extra": "Tìm nơi provider tính divisor.",
+      "hints": [
+        "pwm_get_state là cached state.",
+        "Các timer có giới hạn riêng."
+      ],
+      "solution": "Ghi requested, achievable và measured thành 3 cột."
+    }
+  ],
+  "challenge": {
+    "id": "t29-l3",
+    "title": "Thiết kế kiểm sai số PWM",
+    "goal": "Dự đoán, kiểm counter và waveform bằng oracle độc lập.",
+    "minutes": 70,
+    "env": "Linux/WSL2/VM, gcc, make, Python3 tùy lab. Chỉ dùng thư mục bản copy, không root, không ghi thiết bị thật.",
+    "tools": "GCC, Make, notebook",
+    "steps": [
+      "Chọn ba frequency/duty tại biên.",
+      "Tính tay, so model.",
+      "Tạo negative capture hoặc lỗi rounding trong copy; sửa và chạy lại."
+    ],
+    "commands": "cd labs/t29\nmake check",
+    "expected": "Bảng request/tick/error; negative bị bắt.",
+    "why": "Test không dùng chung phép tính lỗi.",
+    "pitfall": "Thay expected cho hợp bug.",
+    "debug": "Kiểm overflow, divisors, edge pairing.",
+    "criteria": [
+      "Ba dự đoán và sai số",
+      "Negative và regression"
+    ],
+    "extra": "So high=0 hoặc full duty không có cạnh.",
+    "hints": [
+      "Duty 0/100 có thể không có edge.",
+      "Đo resolution và sample size."
+    ],
+    "solution": "Oracle tính với fractions; tách static và dynamic evidence."
+  },
+  "quiz": [
+    {
+      "id": "t29-q1",
+      "type": "Chọn một",
+      "topic": "PWM",
+      "prompt": "Frequency 1 kHz có period?",
+      "options": [
+        "1 ns",
+        "1000 ns",
+        "1000000 ns",
+        "1 s"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "1/1000 s = 1 ms = 1000000 ns."
+    },
+    {
+      "id": "t29-q2",
+      "type": "Dự đoán",
+      "topic": "PWM",
+      "prompt": "Period 1 ms duty 20%, high time?",
+      "options": [
+        "200000 ns",
+        "200 ns",
+        "800000 ns",
+        "20 ns"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "High = period × duty = 200000 ns cho polarity normal."
+    },
+    {
+      "id": "t29-q3",
+      "type": "Đúng / Sai",
+      "topic": "Polarity",
+      "prompt": "Duty active time luôn là high time.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Inversed polarity active là low; duty là thời gian active."
+    },
+    {
+      "id": "t29-q4",
+      "type": "Chọn nhiều",
+      "topic": "Provider",
+      "prompt": "Khả năng biểu diễn period phụ thuộc?",
+      "options": [
+        "Clock rate",
+        "Divider",
+        "Counter width",
+        "Tên process"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Clock, prescaler và width quyết định tick và range; process không thuộc timer."
+    },
+    {
+      "id": "t29-q5",
+      "type": "Dự đoán",
+      "topic": "Ticks",
+      "prompt": "24 MHz, divider1, 1 ms?",
+      "options": [
+        "24",
+        "240",
+        "24000",
+        "24000000"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "24000000 × 0.001 = 24000 ticks."
+    },
+    {
+      "id": "t29-q6",
+      "type": "Dự đoán",
+      "topic": "Ticks",
+      "prompt": "Period 10 ms, cap65535, divider nhỏ nhất trong 1,2,4,8?",
+      "options": [
+        "1",
+        "2",
+        "4",
+        "8"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "240000/4=60000; divider1/2 vượt cap."
+    },
+    {
+      "id": "t29-q7",
+      "type": "Đọc code",
+      "topic": "Arithmetic",
+      "prompt": "Nhân clock Hz với ns trước chia 1e9. Điều kiện?",
+      "options": [
+        "Dùng kiểu đủ rộng, kiểm overflow",
+        "Dùng uint8_t",
+        "Chia nhầm 1000",
+        "Không cần kiểm"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Tích có thể vượt 32 bit, ngay cả kết quả cuối nhỏ."
+    },
+    {
+      "id": "t29-q8",
+      "type": "Dự đoán",
+      "topic": "Quantization",
+      "prompt": "24 MHz, 1001 ns, high333 ns, divider1, round nearest?",
+      "options": [
+        "24/8 ticks",
+        "23/7",
+        "1001/333",
+        "1/3"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "24.024 ≈ 24; 7.992 ≈ 8."
+    },
+    {
+      "id": "t29-q9",
+      "type": "Chọn một",
+      "topic": "API",
+      "prompt": "pwm_get_state trả về gì?",
+      "options": [
+        "Requested/cached framework state",
+        "Scope measurement",
+        "Register dump luôn",
+        "Pad voltage"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Không đảm bảo state thực tế sau rounding; đo riêng."
+    },
+    {
+      "id": "t29-q10",
+      "type": "Chọn nhiều",
+      "topic": "API",
+      "prompt": "Một PWM state có gì?",
+      "options": [
+        "period",
+        "duty_cycle",
+        "polarity/enabled",
+        "PID"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "State biểu diễn period,duty,polarity,enabled; PID không."
+    },
+    {
+      "id": "t29-q11",
+      "type": "Đọc code",
+      "topic": "API",
+      "prompt": "period=1000, duty=1001. Nên?",
+      "options": [
+        "Reject",
+        "Clamp không báo",
+        "Swap",
+        "Set 100% luôn"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Duty không được vượt period; validate trước apply."
+    },
+    {
+      "id": "t29-q12",
+      "type": "Đúng / Sai",
+      "topic": "API",
+      "prompt": "Disable đảm bảo mọi provider xuất inactive level.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "API không đảm bảo output khi disabled; xem hardware và driver."
+    },
+    {
+      "id": "t29-q13",
+      "type": "Debug",
+      "topic": "Routing",
+      "prompt": "Requested state OK nhưng scope flat. Kiểm đầu tiên?",
+      "options": [
+        "Pinmux, enabled, duty extremes, clock, probing conditions",
+        "Tăng duty ngẫu nhiên",
+        "Sửa quiz",
+        "Bỏ scope"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Khoanh vùng tầng route/timer/measurement, tránh đo nhầm net."
+    },
+    {
+      "id": "t29-q14",
+      "type": "Chọn một",
+      "topic": "Context",
+      "prompt": "pwm_apply_might_sleep trong hard IRQ?",
+      "options": [
+        "Không",
+        "Luôn được",
+        "Nếu duty nhỏ",
+        "Nếu C unsigned"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "API có thể sleep; atomic path chỉ với provider hỗ trợ."
+    },
+    {
+      "id": "t29-q15",
+      "type": "Chọn nhiều",
+      "topic": "Resources",
+      "prompt": "Hai channel dùng chung timer có thể chia sẻ?",
+      "options": [
+        "Clock",
+        "Period/divider",
+        "Power management",
+        "Mọi register độc lập"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Provider có tài nguyên chung; không giả định mọi channel độc lập."
+    },
+    {
+      "id": "t29-q16",
+      "type": "Đọc code",
+      "topic": "Capture",
+      "prompt": "Edges R=0 F=500000 R=1000000 ns, high duty?",
+      "options": [
+        "25%",
+        "50%",
+        "100%",
+        "0%"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Period=1000000, high=500000, duty=0.5."
+    },
+    {
+      "id": "t29-q17",
+      "type": "Debug",
+      "topic": "Capture",
+      "prompt": "Một cạnh bị mất giữa chu kỳ. Nên?",
+      "options": [
+        "Reject/ghi gap",
+        "Nối qua hai chu kỳ như một",
+        "Sửa timestamp",
+        "Bịa cạnh"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Mất cạnh làm period sai; kiểm edge ordering và completeness."
+    },
+    {
+      "id": "t29-q18",
+      "type": "Tình huống",
+      "topic": "Evidence",
+      "prompt": "Synthetic test pass. Báo cáo gì?",
+      "options": [
+        "Algorithm pass, waveform thật chưa đo",
+        "Hardware pass",
+        "Clock đã hiệu chuẩn",
+        "Mọi provider đúng"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Synthetic fixture kiểm thuật toán; không chứng minh physical."
+    },
+    {
+      "id": "t29-q19",
+      "type": "Chọn một",
+      "topic": "Tradeoff",
+      "prompt": "Divider lớn hơn ảnh hưởng resolution?",
+      "options": [
+        "Tick thô hơn",
+        "Mịn hơn",
+        "Không đổi",
+        "Duty luôn 50%"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Tick period tăng; range tăng nhưng resolution giảm."
+    },
+    {
+      "id": "t29-q20",
+      "type": "Tình huống",
+      "topic": "Measurement",
+      "prompt": "Duty 100%, không có cạnh. Đo bằng?",
+      "options": [
+        "Mức static và known configuration; period không suy từ edge",
+        "Đếm zero là 0 Hz chắc chắn",
+        "Tăng capture vô hạn",
+        "Bịa 2 cạnh"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Không có edge thì không đo period bằng edge pairing. Kiểm static level và cấu hình."
+    },
+    {
+      "id": "t29-q21",
+      "type": "Tự luận",
+      "topic": "Engineering",
+      "prompt": "Thiết kế experiment so requested, quantized, measured và tolerance.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: clock/divider/width, units, 3 edge cases, instrument resolution, sample count, negative case, tách evidence."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t29-c1",
+      "topic": "PWM",
+      "front": "Đổi 1 kHz sang ns?",
+      "back": "1/1000 s = 1 ms = 1000000 ns."
+    },
+    {
+      "id": "t29-c2",
+      "topic": "PWM",
+      "front": "Tính high 20% của 1 ms?",
+      "back": "High = period × duty = 200000 ns cho polarity normal."
+    },
+    {
+      "id": "t29-c3",
+      "topic": "Polarity",
+      "front": "Active duty khác high thế nào?",
+      "back": "Inversed polarity active là low; duty là thời gian active."
+    },
+    {
+      "id": "t29-c4",
+      "topic": "Provider",
+      "front": "Giới hạn timer do đâu?",
+      "back": "Clock, prescaler và width quyết định tick và range; process không thuộc timer."
+    },
+    {
+      "id": "t29-c5",
+      "topic": "Ticks",
+      "front": "Tick count 24 MHz, 1 ms?",
+      "back": "24000000 × 0.001 = 24000 ticks."
+    },
+    {
+      "id": "t29-c6",
+      "topic": "Ticks",
+      "front": "Chọn divider cho 10 ms?",
+      "back": "240000/4=60000; divider1/2 vượt cap."
+    },
+    {
+      "id": "t29-c7",
+      "topic": "Arithmetic",
+      "front": "Vì sao kiểm overflow intermediate?",
+      "back": "Tích có thể vượt 32 bit, ngay cả kết quả cuối nhỏ."
+    },
+    {
+      "id": "t29-c8",
+      "topic": "Quantization",
+      "front": "Tính quantization 1001/333 ns?",
+      "back": "24.024 ≈ 24; 7.992 ≈ 8."
+    },
+    {
+      "id": "t29-c9",
+      "topic": "API",
+      "front": "pwm_get_state và measurement?",
+      "back": "Không đảm bảo state thực tế sau rounding; đo riêng."
+    },
+    {
+      "id": "t29-c10",
+      "topic": "API",
+      "front": "Các thuộc tính PWM state?",
+      "back": "State biểu diễn period,duty,polarity,enabled; PID không."
+    },
+    {
+      "id": "t29-c11",
+      "topic": "API",
+      "front": "Bất biến duty/period?",
+      "back": "Duty không được vượt period; validate trước apply."
+    },
+    {
+      "id": "t29-c12",
+      "topic": "API",
+      "front": "Disable có đảm bảo level?",
+      "back": "API không đảm bảo output khi disabled; xem hardware và driver."
+    },
+    {
+      "id": "t29-c13",
+      "topic": "Routing",
+      "front": "Scope flat: cây giả thuyết?",
+      "back": "Khoanh vùng tầng route/timer/measurement, tránh đo nhầm net."
+    },
+    {
+      "id": "t29-c14",
+      "topic": "Context",
+      "front": "Apply trong atomic context?",
+      "back": "API có thể sleep; atomic path chỉ với provider hỗ trợ."
+    },
+    {
+      "id": "t29-c15",
+      "topic": "Resources",
+      "front": "Shared PWM timer tradeoff?",
+      "back": "Provider có tài nguyên chung; không giả định mọi channel độc lập."
+    },
+    {
+      "id": "t29-c16",
+      "topic": "Capture",
+      "front": "Tính duty từ 3 edges?",
+      "back": "Period=1000000, high=500000, duty=0.5."
+    },
+    {
+      "id": "t29-c17",
+      "topic": "Capture",
+      "front": "Capture thiếu cạnh xử lý thế nào?",
+      "back": "Mất cạnh làm period sai; kiểm edge ordering và completeness."
+    },
+    {
+      "id": "t29-c18",
+      "topic": "Evidence",
+      "front": "Giới hạn synthetic capture?",
+      "back": "Synthetic fixture kiểm thuật toán; không chứng minh physical."
+    },
+    {
+      "id": "t29-c19",
+      "topic": "Tradeoff",
+      "front": "Prescaler tradeoff?",
+      "back": "Tick period tăng; range tăng nhưng resolution giảm."
+    },
+    {
+      "id": "t29-c20",
+      "topic": "Measurement",
+      "front": "Đo duty 0/100%?",
+      "back": "Không có edge thì không đo period bằng edge pairing. Kiểm static level và cấu hình."
+    },
+    {
+      "id": "t29-c21",
+      "topic": "Engineering",
+      "front": "Kế hoạch kiểm PWM từ request tới scope?",
+      "back": "Rubric: clock/divider/width, units, 3 edge cases, instrument resolution, sample count, negative case, tách evidence."
+    }
+  ]
+}

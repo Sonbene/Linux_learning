@@ -1,0 +1,7 @@
+/dts-v1/;
+/ {
+    compatible = "edu,elm-t26-test-only";
+    model = "T26 offline fixture, not a bootable board";
+    #address-cells = <1>;
+    #size-cells = <1>;
+};

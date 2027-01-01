@@ -221,3 +221,32 @@ cd ../t24
 make check
 cd ../t25
 make check
+cd ../t26
+make check
+sh -n dt-check.sh
+if command -v dtc >/dev/null 2>&1 && command -v fdtget >/dev/null 2>&1 && command -v fdtoverlay >/dev/null 2>&1; then
+    make dt-check
+else
+    echo 'SKIP dtc/fdtget/fdtoverlay (T26 C polarity/lifetime model tested)'
+fi
+
+cd ../t27
+make check
+sh -n dt-check.sh
+if command -v dtc >/dev/null 2>&1 && command -v fdtget >/dev/null 2>&1; then
+    make dt-check
+else
+    echo 'SKIP dtc/fdtget (T27 pinctrl model tested)'
+fi
+cd ../t28
+make check
+cd ../t29
+make check
+cd ../t30
+make check
+sh -n dt-check.sh
+if command -v dtc >/dev/null 2>&1 && command -v fdtget >/dev/null 2>&1; then
+    make dt-check
+else
+    echo 'SKIP dtc/fdtget (T30 PWM policy model tested)'
+fi

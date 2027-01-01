@@ -1528,5 +1528,374 @@
     "example": "2 failed attempts → A",
     "related": "A/B slot, Health gate",
     "lesson": "t25"
+  },
+  {
+    "term": "LED class",
+    "vi": "Lớp thiết bị LED",
+    "definition": "Subsystem chuẩn hóa brightness, trigger và lifecycle của LED.",
+    "plain": "App điều khiển ý nghĩa LED không biết pin nào.",
+    "example": "/sys/class/leds/<name>/brightness",
+    "related": "Device model, LED trigger",
+    "lesson": "t26"
+  },
+  {
+    "term": "LED brightness",
+    "vi": "Mức sáng yêu cầu",
+    "definition": "Giá trị logic trong khoảng của max_brightness của class device.",
+    "plain": "0 là off, max=1 biểu diễn LED nhị phân.",
+    "example": "echo 1 vào brightness trên fixture",
+    "related": "LED class, GPIO descriptor",
+    "lesson": "t26"
+  },
+  {
+    "term": "LED trigger",
+    "vi": "Nguồn kích hoạt LED",
+    "definition": "Policy tự cập nhật LED theo sự kiện hoặc trạng thái.",
+    "plain": "Timer bật/tắt theo chu kỳ.",
+    "example": "timer với delay_on/off",
+    "related": "LED class, Software blink",
+    "lesson": "t26"
+  },
+  {
+    "term": "LED class device",
+    "vi": "Thiết bị lớp LED",
+    "definition": "Device do LED core đăng ký với sysfs ABI và callbacks.",
+    "plain": "Một child runtime riêng của consumer.",
+    "example": "readlink -f /sys/class/leds/<name>",
+    "related": "Platform device, LED class",
+    "lesson": "t26"
+  },
+  {
+    "term": "Logical GPIO value",
+    "vi": "Giá trị GPIO theo chức năng",
+    "definition": "Giá trị active/inactive đã xét cờ polarity của descriptor.",
+    "plain": "1 nghĩa active chứ không luôn là mức cao.",
+    "example": "Active-low: logical 1 → raw 0",
+    "related": "GPIO descriptor, Active-low",
+    "lesson": "t26"
+  },
+  {
+    "term": "Blocking brightness callback",
+    "vi": "Callback LED có thể ngủ",
+    "definition": "brightness_set_blocking cho phép đường gọi cần sleep khi đổi trạng thái.",
+    "plain": "Phù hợp GPIO expander trên I²C.",
+    "example": "gpiod_set_value_cansleep()",
+    "related": "Atomic context, LED class",
+    "lesson": "t26"
+  },
+  {
+    "term": "Software blink",
+    "vi": "Chớp LED bằng phần mềm",
+    "definition": "Core/trigger lập lịch bật tắt khi không dùng hardware blink.",
+    "plain": "Thời gian thực có thể lệch khi CPU bận.",
+    "example": "200 ms on + 800 ms off",
+    "related": "LED trigger, Duty cycle",
+    "lesson": "t26"
+  },
+  {
+    "term": "LED default-state",
+    "vi": "Trạng thái LED lúc khởi tạo",
+    "definition": "Binding gpio-leds có off, on, keep; keep lấy trạng thái logical hiện có.",
+    "plain": "Thiết lập trước đăng ký class.",
+    "example": "default-state = \"off\";",
+    "related": "Boot handoff, Polarity",
+    "lesson": "t26"
+  },
+  {
+    "term": "LED unregister",
+    "vi": "Hủy đăng ký LED class",
+    "definition": "Core loại bỏ interface, trigger và đồng bộ work trước resource release.",
+    "plain": "Không free GPIO trong khi callback còn chạy.",
+    "example": "devm_led_classdev_register() được unwind",
+    "related": "Devres, Lifecycle",
+    "lesson": "t26"
+  },
+  {
+    "term": "SoC pad",
+    "vi": "Chân silicon",
+    "definition": "Giao diện điện của signal với chip.",
+    "plain": "Pad có buffer/config.",
+    "example": "P1 fixture",
+    "related": "Pinmux",
+    "lesson": "t27"
+  },
+  {
+    "term": "Alternate function",
+    "vi": "Chức năng thay thế",
+    "definition": "Route peripheral có thể chọn.",
+    "plain": "Một pad nhiều vai trò.",
+    "example": "GPIO/PWM",
+    "related": "SoC pad",
+    "lesson": "t27"
+  },
+  {
+    "term": "Pinmux",
+    "vi": "Ghép kênh",
+    "definition": "Chọn signal nội bộ nối pad.",
+    "plain": "Chọn đường.",
+    "example": "UART TX",
+    "related": "Pinconf",
+    "lesson": "t27"
+  },
+  {
+    "term": "Pinconf",
+    "vi": "Cấu hình điện",
+    "definition": "Bias, drive, slew, input.",
+    "plain": "Đặc tính pad.",
+    "example": "bias-pull-up",
+    "related": "Pinmux",
+    "lesson": "t27"
+  },
+  {
+    "term": "Pin group",
+    "vi": "Nhóm chân",
+    "definition": "Tập pins được provider map.",
+    "plain": "TX/RX pair.",
+    "example": "UART group",
+    "related": "Alternate function",
+    "lesson": "t27"
+  },
+  {
+    "term": "Drive strength",
+    "vi": "Khả năng drive",
+    "definition": "Khả năng output buffer source/sink.",
+    "plain": "Không phải nguồn dòng chính xác.",
+    "example": "Discrete mA",
+    "related": "Slew rate",
+    "lesson": "t27"
+  },
+  {
+    "term": "Slew rate",
+    "vi": "Tốc độ cạnh",
+    "definition": "Tốc độ thay đổi signal.",
+    "plain": "Tradeoff EMI.",
+    "example": "slow/fast",
+    "related": "Drive strength",
+    "lesson": "t27"
+  },
+  {
+    "term": "GPIO range",
+    "vi": "Ánh xạ line/pin",
+    "definition": "GPIO line tới pinctrl pin.",
+    "plain": "Có thể sparse.",
+    "example": "range table",
+    "related": "GPIO",
+    "lesson": "t27"
+  },
+  {
+    "term": "Pinctrl handle",
+    "vi": "Handle state",
+    "definition": "Handle per device và các named states.",
+    "plain": "Lookup rồi select.",
+    "example": "devm_pinctrl_get",
+    "related": "Pinctrl state",
+    "lesson": "t28"
+  },
+  {
+    "term": "Pinctrl state",
+    "vi": "Trạng thái pin",
+    "definition": "List mux/pinconf settings theo tên.",
+    "plain": "Default/sleep.",
+    "example": "pinctrl_lookup_state",
+    "related": "Pinmux",
+    "lesson": "t28"
+  },
+  {
+    "term": "Init pin state",
+    "vi": "State trước probe",
+    "definition": "Optional init selected before driver probe.",
+    "plain": "Chưa active normal.",
+    "example": "pinctrl_init_done",
+    "related": "Default state",
+    "lesson": "t28"
+  },
+  {
+    "term": "Pinctrl hog",
+    "vi": "Claim cố định",
+    "definition": "Provider self mapping được áp khi register.",
+    "plain": "Pad reserved.",
+    "example": "Hog mapping",
+    "related": "GPIO hog",
+    "lesson": "t28"
+  },
+  {
+    "term": "GPIO hog",
+    "vi": "GPIO request firmware",
+    "definition": "Line request sớm theo firmware.",
+    "plain": "Không phải pinctrl hog.",
+    "example": "gpio-hog",
+    "related": "GPIO line request",
+    "lesson": "t28"
+  },
+  {
+    "term": "Runtime PM",
+    "vi": "Quản lý nguồn runtime",
+    "definition": "Suspend/resume device khi hoạt động hệ thống.",
+    "plain": "Có thể đổi pin states.",
+    "example": "idle state",
+    "related": "System suspend",
+    "lesson": "t28"
+  },
+  {
+    "term": "State rollback",
+    "vi": "Khôi phục state",
+    "definition": "Attempt restore sau partial failure; không bảo đảm physical.",
+    "plain": "Nếu fail thì UNKNOWN.",
+    "example": "pinctrl_commit_state",
+    "related": "Quiesce",
+    "lesson": "t28"
+  },
+  {
+    "term": "Pinmux ownership",
+    "vi": "Quyền giữ route",
+    "definition": "Record owner per pin/group trong core.",
+    "plain": "Tranh chấp có thể reject.",
+    "example": "pinmux-pins",
+    "related": "Pinctrl hog",
+    "lesson": "t28"
+  },
+  {
+    "term": "PWM period",
+    "vi": "Chu kỳ PWM",
+    "definition": "Khoảng thời gian một chu kỳ.",
+    "plain": "Nghịch đảo frequency.",
+    "example": "1 ms ở 1 kHz",
+    "related": "PWM duty",
+    "lesson": "t29"
+  },
+  {
+    "term": "PWM duty",
+    "vi": "Tỷ lệ active",
+    "definition": "Active time chia period.",
+    "plain": "Phần bật của chu kỳ.",
+    "example": "50%",
+    "related": "PWM period",
+    "lesson": "t29"
+  },
+  {
+    "term": "PWM polarity",
+    "vi": "Cực tính PWM",
+    "definition": "Quan hệ active với mức high/low.",
+    "plain": "Có thể đảo.",
+    "example": "Inversed",
+    "related": "PWM duty",
+    "lesson": "t29"
+  },
+  {
+    "term": "Prescaler",
+    "vi": "Bộ chia clock",
+    "definition": "Giảm clock cấp counter theo divider.",
+    "plain": "Tick dài hơn.",
+    "example": "div4",
+    "related": "Counter",
+    "lesson": "t29"
+  },
+  {
+    "term": "Quantization",
+    "vi": "Lượng tử hóa",
+    "definition": "Giá trị liên tục ánh xạ số tick nguyên.",
+    "plain": "Sai số hữu hạn.",
+    "example": "1001 ns thành 24 tick",
+    "related": "Prescaler",
+    "lesson": "t29"
+  },
+  {
+    "term": "Counter width",
+    "vi": "Độ rộng bộ đếm",
+    "definition": "Giới hạn số đếm biểu diễn.",
+    "plain": "16 bit là mức hữu hạn.",
+    "example": "65535 fixture",
+    "related": "Prescaler",
+    "lesson": "t29"
+  },
+  {
+    "term": "Edge capture",
+    "vi": "Ghi cạnh tín hiệu",
+    "definition": "Ghi timestamp cạnh rising/falling.",
+    "plain": "Tính hiệu timestamp.",
+    "example": "R-F-R",
+    "related": "PWM period",
+    "lesson": "t29"
+  },
+  {
+    "term": "Requested state",
+    "vi": "State yêu cầu",
+    "definition": "Giá trị framework yêu cầu/cached; không phải đo vật lý.",
+    "plain": "Cần xác minh riêng.",
+    "example": "pwm_get_state",
+    "related": "Quantization",
+    "lesson": "t29"
+  },
+  {
+    "term": "PWM consumer",
+    "vi": "Bên dùng PWM",
+    "definition": "Driver yêu cầu channel từ PWM provider.",
+    "plain": "Tiêu thụ dịch vụ PWM.",
+    "example": "pwm-leds",
+    "related": "PWM provider",
+    "lesson": "t30"
+  },
+  {
+    "term": "PWM provider",
+    "vi": "Bên cấp PWM",
+    "definition": "Driver điều khiển PWM controller.",
+    "plain": "Ánh xạ state sang hardware.",
+    "example": "eHRPWM",
+    "related": "PWM consumer",
+    "lesson": "t30"
+  },
+  {
+    "term": "Brightness scale",
+    "vi": "Thang độ sáng",
+    "definition": "Giá trị logical từ 0 đến max-brightness.",
+    "plain": "Không phải mA.",
+    "example": "0..100",
+    "related": "PWM duty",
+    "lesson": "t30"
+  },
+  {
+    "term": "Sample freshness",
+    "vi": "Độ mới mẫu",
+    "definition": "Elapsed time từ sample hợp lệ đến hiện tại.",
+    "plain": "Age < threshold.",
+    "example": "500 ms fixture",
+    "related": "Monotonic clock",
+    "lesson": "t30"
+  },
+  {
+    "term": "Fault latch",
+    "vi": "Chốt lỗi",
+    "definition": "Giữ fault cho đến điều kiện reset rõ ràng.",
+    "plain": "Không tự clear.",
+    "example": "Explicit reset",
+    "related": "State rollback",
+    "lesson": "t30"
+  },
+  {
+    "term": "Duty cap",
+    "vi": "Giới hạn duty",
+    "definition": "Policy giới hạn duty tối đa.",
+    "plain": "Không bảo đảm safe vật lý.",
+    "example": "60%",
+    "related": "PWM duty",
+    "lesson": "t30"
+  },
+  {
+    "term": "Fallback state",
+    "vi": "Trạng thái dự phòng",
+    "definition": "Yêu cầu thay thế khi primary apply lỗi.",
+    "plain": "Có thể lỗi tiếp.",
+    "example": "Zero duty request",
+    "related": "Fault latch",
+    "lesson": "t30"
+  },
+  {
+    "term": "Evidence gate",
+    "vi": "Cổng kiểm chứng",
+    "definition": "Điều kiện bằng chứng trước khi chấp nhận release.",
+    "plain": "Tách host/guest/board.",
+    "example": "Negative test và scope",
+    "related": "Verification",
+    "lesson": "t30"
   }
 ]

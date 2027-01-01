@@ -1,0 +1,18 @@
+/dts-v1/;
+/ {
+    compatible = "edu,t30-offline-only";
+    pwm_model: pwm {
+        /* Synthetic provider with no matching driver. Do not boot. */
+        compatible = "edu,t30-pwm-model";
+        #pwm-cells = <3>;
+    };
+    leds {
+        compatible = "pwm-leds";
+        led-0 {
+            label = "elm-p4-status-fixture";
+            pwms = <&pwm_model 0 1000000 0>;
+            max-brightness = <100>;
+            default-state = "off";
+        };
+    };
+};

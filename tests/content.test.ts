@@ -247,3 +247,52 @@ it('publishes T22–T25 with exact lab sources, diagrams and independent assessm
     expect(glossary.filter((term) => term.lesson === id).length).toBeGreaterThanOrEqual(6)
   }
 })
+
+it('publishes T26 LED device model with complete source-identical labs and assessments', () => {
+  expect(ready.slice(0, 26).map((w) => w.id)).toEqual(
+    Array.from({ length: 26 }, (_, i) => 't' + String(i + 1).padStart(2, '0')),
+  )
+  const m = modules.t26!
+  expect(m.markdown.match(/^## /gm)).toHaveLength(26)
+  const blocks = [...m.markdown.matchAll(/^\x60{3}(?:c|makefile|bash|dts)\n([\s\S]*?)^\x60{3}/gm)].map(
+    (match) => match[1].trim(),
+  )
+  for (const file of ['elm_led.c', 'model.c', 'busy.c', 'base.dts', 'provider.dtsi', 'stock.dtso', 'custom.dtso', 'dt-check.sh', 'Makefile'])
+    expect(blocks, file).toContain(readFileSync('labs/t26/' + file, 'utf8').trim())
+  expect(m.labs).toHaveLength(3)
+  expect(m.quiz).toHaveLength(21)
+  expect(m.cards).toHaveLength(21)
+  expect(m.interviews).toHaveLength(8)
+  expect(m.markdown.match(/^\x60{3}flow$/gm)!.length).toBeGreaterThanOrEqual(5)
+  expect(m.markdown.match(/^\x60{3}formula$/gm)!.length).toBeGreaterThanOrEqual(3)
+  expect(glossary.filter((term) => term.lesson === 't26').length).toBeGreaterThanOrEqual(8)
+})
+
+it('publishes T27–T30 with exact lab sources and assessments', () => {
+  expect(ready.slice(0, 30).map((w) => w.id)).toEqual(
+    Array.from({ length: 30 }, (_, i) => 't' + String(i + 1).padStart(2, '0')),
+  )
+  const fixtures = [
+    ['model.c', 'fixture.dts', 'dt-check.sh', 'Makefile'],
+    ['model.c', 'audit.py', 'Makefile'],
+    ['model.c', 'capture.py', 'Makefile'],
+    ['model.c', 'pwm-leds.dts', 'dt-check.sh', 'Makefile'],
+  ]
+  for (const [i, files] of fixtures.entries()) {
+    const id = 't' + String(i + 27)
+    const m = modules[id]!
+    expect(m.markdown.match(/^## /gm)).toHaveLength(26)
+    const blocks = [...m.markdown.matchAll(/^\x60{3}(?:c|makefile|python|bash|dts)\n([\s\S]*?)^\x60{3}/gm)].map(
+      (match) => match[1].trim(),
+    )
+    for (const file of files)
+      expect(blocks, id + '/' + file).toContain(readFileSync('labs/' + id + '/' + file, 'utf8').trim())
+    expect(m.labs).toHaveLength(3)
+    expect(m.quiz).toHaveLength(21)
+    expect(m.cards).toHaveLength(21)
+    expect(m.interviews).toHaveLength(8)
+    expect(m.markdown.match(/^\x60{3}flow$/gm)!.length).toBeGreaterThanOrEqual(2)
+    expect(m.markdown.match(/^\x60{3}formula$/gm)!.length).toBeGreaterThanOrEqual(2)
+    expect(glossary.filter((term) => term.lesson === id).length).toBeGreaterThanOrEqual(6)
+  }
+})

@@ -1,0 +1,6 @@
+# T26 — GPIO-backed LED class (Linux 6.12)
+
+- Host-only: `make check` runs policy model and compiles GPIO v2 busy probe. `make dt-check` requires dtc, fdtget, fdtoverlay, checks synthetic DTBs. No kernel/hardware operation.
+- Guest only: start from a disposable DT-booted guest (e.g. T09 ARM), matching build tree, CONFIG_OF, CONFIG_GPIOLIB, CONFIG_GPIO_SIM, CONFIG_NEW_LEDS, CONFIG_LEDS_CLASS, CONFIG_LEDS_GPIO, CONFIG_LEDS_TRIGGERS and CONFIG_LEDS_TRIGGER_TIMER if needed. Build `make module KDIR=/path/to/guest/build` with the guest architecture/toolchain; transfer module and matching userspace binary to guest. A/B: compile ONE overlay and apply offline to a **copy of its original guest DTB**, then boot that copy using the existing QEMU setup. Never apply to a physical board or production device. base.dts is not bootable. See lesson sections 17–25.
+- The two variants have one simulated line and one consumer each. Do not combine overlays. The custom educational compatible is not an upstream binding; DT compilation is not schema validation. Read actual sysfs class and gpiochip identity, not assumed numbers.
+- Expected outcomes in lesson are hypotheses until observed in guest. No guest module load or physical measurement on host/CI.
