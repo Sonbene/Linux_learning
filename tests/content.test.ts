@@ -349,3 +349,25 @@ it('publishes T33–T42 with complete source and stable assessments', () => {
     expect(glossary.filter((term) => term.lesson === id).length).toBeGreaterThanOrEqual(6)
   }
 })
+
+it('publishes T43 telemetry collector and exact downloadable source', () => {
+  const id = 't43'
+  const m = modules[id]!
+  expect(ready.slice(0, 43).map((w) => w.id)).toEqual(
+    Array.from({ length: 43 }, (_, i) => 't' + String(i + 1).padStart(2, '0')),
+  )
+  expect(m.markdown.match(/^## /gm)).toHaveLength(26)
+  expect(m.markdown.split(/\s+/).length).toBeGreaterThanOrEqual(5000)
+  const blocks = [...m.markdown.matchAll(/^\x60{3}(?:c|makefile)\n([\s\S]*?)^\x60{3}/gm)].map(
+    ([, body]) => body.trim(),
+  )
+  for (const file of ['gateway.c', 'Makefile'])
+    expect(blocks, id + '/' + file).toContain(readFileSync('labs/' + id + '/' + file, 'utf8').trim())
+  expect(m.labs).toHaveLength(3)
+  expect(m.quiz).toHaveLength(21)
+  expect(m.cards).toHaveLength(21)
+  expect(m.interviews).toHaveLength(8)
+  expect(m.markdown.match(/^\x60{3}flow$/gm)!.length).toBeGreaterThanOrEqual(3)
+  expect(m.markdown.match(/^\x60{3}formula$/gm)!.length).toBeGreaterThanOrEqual(2)
+  expect(glossary.filter((term) => term.lesson === id).length).toBeGreaterThanOrEqual(6)
+})

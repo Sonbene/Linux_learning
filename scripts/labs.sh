@@ -276,3 +276,5 @@ cd ../t41
 make check
 cd ../t42
 make check
+cd ../t43
+make check

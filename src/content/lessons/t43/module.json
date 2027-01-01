@@ -1,0 +1,672 @@
+{
+  "id": "t43",
+  "summary": "P5 thu và lưu mẫu: adapter, wire ABI, parser, FIFO bounded, write/fsync, segment rotation, replay 10.000 và fault injection.",
+  "objectives": [
+    "Xây adapter UART/I²C/SPI/replay và wire ABI có validation rõ.",
+    "Tính bounded FIFO, backpressure, drop/invalid/retired counters.",
+    "Hiểu VFS, short write, page cache, fsync file và directory.",
+    "Chạy replay 10.000, fault injection, tail scanner và pipe EOF; đối soát thực tế."
+  ],
+  "diagram": [
+    [
+      "Adapter",
+      "Biến sensor/stream thành mẫu có identity, timestamp, validity."
+    ],
+    [
+      "Parser",
+      "Gom 24 byte; checksum, range, seq, clock."
+    ],
+    [
+      "Bounded FIFO",
+      "64 slot, drop newest; in-flight vẫn queued."
+    ],
+    [
+      "Segment",
+      "Batch16, write_all + fsync, close, rename."
+    ],
+    [
+      "Commit",
+      "Dir fsync rồi ack, prune giữ3."
+    ],
+    [
+      "Evidence",
+      "P=C+Q+D, retained=C−retired, verify IDs và health."
+    ]
+  ],
+  "interviews": [
+    "Adapter UART và I²C/SPI khác contract thế nào?",
+    "Vì sao monotonic và session ID cần thiết?",
+    "Tính head/used/tail sau wrap và ack batch.",
+    "Write partial, EINTR, ENOSPC: xử lý pointer, state ra sao?",
+    "Giải thích page cache, file fsync, rename, dir fsync.",
+    "Drop newest/oldest, batch count/time trade-off?",
+    "Chứng minh 10.000 seq không thiếu khi chỉ giữ48.",
+    "Nêu giới hạn power-loss, p99, RAM target và restart."
+  ],
+  "check": [
+    "Giải thích wire explicit layout, golden vector, parser chunk/EOF.",
+    "Tính queue/counters và phân loại gap/drop/retired.",
+    "Mô tả write_all, VFS/page cache và durability mốc file/dir.",
+    "Giải thích rotation và scanner torn/invalid.",
+    "Chạy năm subcommands, đối soát 10.000 seq, ghi actual.",
+    "Thiết kế shutdown, recovery uncertainty và source/HW evidence."
+  ],
+  "ai": "Review nhận định sai: write(fd, &sample, sizeof sample) trả khác −1 rồi rename là durable, pop ngay; volatile used đủ concurrency. Bác bỏ bằng golden, short-write, fsync/namespace và reserve/ack. Yêu cầu AI đưa counterexample, expected states, source/version và test; kiểm independent.",
+  "resources": [
+    [
+      "Linux v6.12 fs/read_write.c",
+      "https://github.com/torvalds/linux/blob/v6.12/fs/read_write.c"
+    ],
+    [
+      "Linux v6.12 fs/sync.c",
+      "https://github.com/torvalds/linux/blob/v6.12/fs/sync.c"
+    ],
+    [
+      "write(2)",
+      "https://man7.org/linux/man-pages/man2/write.2.html"
+    ],
+    [
+      "fsync(2)",
+      "https://man7.org/linux/man-pages/man2/fsync.2.html"
+    ],
+    [
+      "rename(2)",
+      "https://man7.org/linux/man-pages/man2/rename.2.html"
+    ],
+    [
+      "close(2)",
+      "https://man7.org/linux/man-pages/man2/close.2.html"
+    ],
+    [
+      "poll(2)",
+      "https://man7.org/linux/man-pages/man2/poll.2.html"
+    ],
+    [
+      "clock_gettime(3)",
+      "https://man7.org/linux/man-pages/man3/clock_gettime.3.html"
+    ],
+    [
+      "termios(3)",
+      "https://man7.org/linux/man-pages/man3/termios.3.html"
+    ],
+    [
+      "signal-safety(7)",
+      "https://man7.org/linux/man-pages/man7/signal-safety.7.html"
+    ],
+    [
+      "I2C dev interface",
+      "https://docs.kernel.org/6.12/i2c/dev-interface.html"
+    ],
+    [
+      "SPI userspace API",
+      "https://docs.kernel.org/6.12/spi/spidev.html"
+    ],
+    [
+      "Hwmon sysfs ABI",
+      "https://docs.kernel.org/6.12/hwmon/sysfs-interface.html"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t43-l1",
+      "title": "ABI, parser incremental và IPC",
+      "goal": "Chứng minh bytes theo wire ABI, validate biên và drain pipe khi HUP.",
+      "minutes": 75,
+      "env": "Linux/WSL2/VM, thư mục lab bản copy; /tmp riêng; không root, không device.",
+      "tools": "GCC hoặc Clang, GNU Make, notebook; strace/GNU time tùy chọn.",
+      "steps": [
+        "Tính bằng tay offset seq, timestamp và −40000; dự đoán golden bytes, EOF tail 7.",
+        "Đọc encode/decode, feed, pipe_case; dự đoán P,C,Q,D,invalid.",
+        "Chạy codec và pipe, ghi log.",
+        "Trong bản copy thử encode seq big endian hoặc break khi HUP; kiểm test fail, khôi phục."
+      ],
+      "commands": "cd labs/t43\nmake gateway\n./gateway codec\n./gateway pipe",
+      "expected": "PASS: independent wire golden vector, signed scaling, bounds, version\nPIPE produced=2 persisted=2 queued=0 dropped=0 invalid=1 retired=0 peak=2 segments=1\nPASS: drain readable bytes even on POLLHUP; EOF detects incomplete record",
+      "why": "Wire 24 byte độc lập native layout; poll có thể báo HUP cùng POLLIN; read hết tới EOF, finish phát hiện partial.",
+      "pitfall": "Cast bytes thành struct hoặc break ngay khi POLLHUP.",
+      "debug": "So golden bytes theo từng offset; kiểm p.used trước/sau chunk; HUP không đồng nghĩa buffer empty.",
+      "criteria": [
+        "Golden vector, range và version test pass.",
+        "Hai frame valid và một partial invalid, không drop.",
+        "Negative test fail vì đúng nguyên nhân, regression pass."
+      ],
+      "extra": "Tạo thêm vector checksum đúng nhưng timestamp giảm hoặc valid flag sai, đưa expected vào oracle.",
+      "hints": [
+        "Seq 0x01020304 có low byte 04; temperature −40000 là 0xFFFF63C0.",
+        "read 31 byte có 24+7; writer đã close nhưng bytes còn.",
+        "EOF với p.used=7 phải invalid++, không tạo sample."
+      ],
+      "solution": "Golden bytes seq 04 03 02 01, temp C0 63 FF FF. Hai frame hoàn chỉnh qua parser, 7 byte cuối được finish phân loại invalid; P=2,C=2,Q=D=0,invalid=1."
+    },
+    {
+      "id": "t43-l2",
+      "title": "Replay 10.000 record với FIFO và retention",
+      "goal": "Đối soát sequence trước khi retired, tính giới hạn queue/disk và đo host.",
+      "minutes": 100,
+      "env": "Linux/WSL2/VM, thư mục lab bản copy; /tmp riêng; không root, không device.",
+      "tools": "GCC hoặc Clang, GNU Make, notebook; strace/GNU time tùy chọn.",
+      "steps": [
+        "Tính số batch/retired/retained, peak và payload trước khi chạy.",
+        "Chạy replay, lưu elapsed thực, queue_payload.",
+        "Đọc verify_batch và scan; giải thích first/last/count với strict monotonic.",
+        "Nếu có GNU time, chạy đo RSS; ghi environment và giới hạn."
+      ],
+      "commands": "cd labs/t43\nmake gateway\n./gateway replay\n# Optional if GNU time installed:\n/usr/bin/time -v ./gateway replay",
+      "expected": "REPLAY produced=10000 persisted=10000 queued=0 dropped=0 invalid=0 retired=9952 peak=16 segments=3\nelapsed thay đổi; queue_payload phụ thuộc ABI; wire=24 B.",
+      "why": "625 commit ×16, giữ3 cuối; 622 retired. Queue không vượt CAP64; readback mỗi batch trước retention kiểm tất cả sequence.",
+      "pitfall": "Coi retained48 là tổng persisted; lấy elapsed host làm p99 board.",
+      "debug": "Tách P=C+Q+D khỏi retained=C−retired; đọc scan order và expected batch endpoints.",
+      "criteria": [
+        "10.000 sequence đúng, counters cân, peak16.",
+        "Retained48, retired9952, segment3.",
+        "Ghi elapsed/RSS nếu có, không suy HW."
+      ],
+      "extra": "Thiết kế batch8 hoặc max-age flush, dự đoán overhead và tail latency trước thay code.",
+      "hints": [
+        "10000 chia16 dư0.",
+        "Giữ3 batch cuối, mỗi batch16; retirement không giảm C.",
+        "Strict monotonic + first/last cách15 + count16 ⇒ không có gap trong batch."
+      ],
+      "solution": "P=C=10000, Q=D=0. 625 batch, 622 retired=9952; 48 còn 9952..9999. Peak=16 vì commit ngay khi đủ batch."
+    },
+    {
+      "id": "t43-l3",
+      "title": "Fault injection: ghi ngắn, ENOSPC và record cuối dở",
+      "goal": "Kiểm queue chưa ack khi writer fail; phân biệt torn tail, invalid và source gap.",
+      "minutes": 100,
+      "env": "Linux/WSL2/VM, thư mục lab bản copy; /tmp riêng; không root, không device.",
+      "tools": "GCC hoặc Clang, GNU Make, notebook; strace/GNU time tùy chọn.",
+      "steps": [
+        "Dự đoán offset sau EINTR, write7, write4, ENOSPC; snapshot queue.",
+        "Chạy fault, tail; ghi actual state và counter.",
+        "Đọc fsync/rename/write/poll man-pages, Linux fs/read_write.c và fs/sync.c.",
+        "Trong bản copy mutate pop-before-sync hoặc sai write pointer, test fail rồi restore."
+      ],
+      "commands": "cd labs/t43\nmake gateway\n./gateway fault\n./gateway tail\nmake check",
+      "expected": "FAULT produced=81 persisted=65 queued=0 dropped=16 invalid=3 retired=32 peak=64 segments=3\nPASS: EINTR, short write, staged ENOSPC, FIFO, malformed/duplicate/EOF\nPASS: 2 complete + 7-byte torn tail; checksum fault stops after first record",
+      "why": "11 byte partial chỉ ở part; cleanup trước rename, queue còn16. Sau cap64 và drain, drop16. Tail scanner không sửa file.",
+      "pitfall": "Retry nguyên buffer sau partial; pop trước mốc fsync directory; cộng retired vào drop.",
+      "debug": "Ghi error phase, P/C/Q/D, segment name; trace EINTR/ENOSPC wrapper không đồng nghĩa kernel errno. Nếu -2, stop/reconcile.",
+      "criteria": [
+        "Ca ENOSPC giữ Q16, C0 và part cleanup.",
+        "P81=C65+D16, invalid3 riêng, retained33.",
+        "Scanner nhận TORN count2 và INVALID count1, không tự repair."
+      ],
+      "extra": "Nếu có strace, trace một case trong guest; xác nhận syscall thật và injected error tầng wrapper.",
+      "hints": [
+        "Số byte actual 7+4=11; còn 13 chưa ghi.",
+        "Chưa ack thì C không tăng; enqueue đến CAP và đếm drop.",
+        "File 55 byte có 2×24+7; corrupted middle khác torn EOF."
+      ],
+      "solution": "Pre-rename failure trả -1/ENOSPC, Q16; sau 80 valid Q64,D16, drain C64; valid81 thêm C1; invalid3, retired32, retained33. Dir sync lỗi sau rename là uncertain, không blind retry."
+    }
+  ],
+  "challenge": {
+    "id": "t43-l4",
+    "title": "Challenge: wrap-around, loss oracle và commit uncertainty",
+    "goal": "Tự xây test mới và ADR cho gateway durable; không chỉ lặp PASS baseline.",
+    "minutes": 110,
+    "env": "Linux/WSL2/VM, thư mục lab bản copy; /tmp riêng; không root, không device.",
+    "tools": "GCC hoặc Clang, GNU Make, notebook; strace/GNU time tùy chọn.",
+    "steps": [
+      "Vẽ cap64: enqueue0..47, commit16, enqueue48..79, thêm80 drop; tính head/used/peak.",
+      "Viết case trong copy; kiểm mọi segment trước expire, chú ý final drain.",
+      "Thêm timestamp giảm và range ngoài nhưng checksum đúng; test negative.",
+      "Viết ADR post-rename uncertainty, ID xuyên reboot, deadline/max-age policy; ghi còn nợ HW."
+    ],
+    "commands": "cd labs/t43\nmake check\n# Extend gateway.c in a disposable copy, compile and run your new case.",
+    "expected": "P81, C80, Q0, D1 sau drain; invalid cases riêng; admitted seq0..79 đúng, không lặp; no blind retry after uncertainty.",
+    "why": "Counter conservation cần oracle content; FIFO wrap duy trì thứ tự logic; record vẫn queue tới ack.",
+    "pitfall": "Chỉ sửa assert; trộn seq với slot vật lý; overwrite existing segment sau restart.",
+    "debug": "So queue head/tail/used và expected IDs, log từng phase; không tăng CAP để che lỗi.",
+    "criteria": [
+      "Prediction trước code, negative test phát hiện lỗi.",
+      "Independent sequence oracle và P=C+Q+D; peak≤64.",
+      "ADR giải thích uncertainty, durability và NOT RUN phần board."
+    ],
+    "extra": "Tách producer/writer thành design review mutex/reserve/ack, không tuyên bố fixture đã thread-safe.",
+    "hints": [
+      "Sau commit16 head=16, used32; enqueue32 nữa làm used64, tail=head.",
+      "Thêm80 bị drop; C16,Q64,D1; sau drain C80.",
+      "Lỗi sau rename có thể có bin nhưng chưa ack, cần reconcile identity."
+    ],
+    "solution": "Queue full chứa 16..79 theo thứ tự; seq80 drop. Drain 4 batch và giữ invariants. Record invalid không tăng P. Đề xuất run/session ID, persistent manifest, no-clobber và recovery; không tự claim exactly-once."
+  },
+  "quiz": [
+    {
+      "id": "t43-q1",
+      "type": "Chọn một",
+      "topic": "Adapter",
+      "prompt": "UART read trả 31 byte trong wire format 24 byte, parser trước đó rỗng. Xử lý nào chính xác?",
+      "options": [
+        "Decode 1 frame, giữ 7 byte partial.",
+        "Reject chunk vì không chia hết 24.",
+        "Giải mã 2 frame, padding byte còn thiếu."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Chunk khác frame; giữ 7 byte để ghép read sau. Reject mất dữ liệu; padding bịa byte."
+    },
+    {
+      "id": "t43-q2",
+      "type": "Chọn nhiều",
+      "topic": "Bus semantics",
+      "prompt": "Chọn các nhận định đúng khi thiết kế adapter.",
+      "options": [
+        "I²C combined transaction có thể cần repeated START và adapter hỗ trợ.",
+        "SPI read/write riêng luôn giữ CS.",
+        "UART không bảo đảm một read đúng một frame.",
+        "Giá trị temp giống lần trước chứng minh conversion mới."
+      ],
+      "correct": [
+        0,
+        2
+      ],
+      "explanation": "I2C_RDWR và SPI_IOC_MESSAGE tùy support/contract. UART byte stream; CS không luôn giữ; freshness cần identity/timestamp."
+    },
+    {
+      "id": "t43-q3",
+      "type": "Đúng / Sai",
+      "topic": "Clock",
+      "prompt": "CLOCK_MONOTONIC trên Linux luôn tính cả thời gian suspend.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "CLOCK_MONOTONIC không tính suspend; CLOCK_BOOTTIME tính. Dùng cùng clock/boot khi tính age."
+    },
+    {
+      "id": "t43-q4",
+      "type": "Đọc code",
+      "topic": "Wire ABI",
+      "prompt": "put_le(b+4, 0x01020304, 4) tạo bytes nào?",
+      "options": [
+        "01 02 03 04",
+        "04 03 02 01",
+        "Phụ thuộc native endianness."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Hàm shift low byte trước, little endian cố định, không dump native layout."
+    },
+    {
+      "id": "t43-q5",
+      "type": "Dự đoán",
+      "topic": "Signed scaling",
+      "prompt": "Wire temp C0 63 FF FF little endian biểu diễn nhiệt độ nào theo contract?",
+      "options": [
+        "−40 °C",
+        "4294927.296 °C",
+        "−16300 °C"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "0xFFFF63C0 − 2^32 = −40000 milli-degree = −40°C. Decode unsigned rồi chuyển int64 an toàn."
+    },
+    {
+      "id": "t43-q6",
+      "type": "Debug",
+      "topic": "Parser",
+      "prompt": "Replay hỏng từ sau byte mất ở giữa stream. Tại sao bỏ frame 24 byte không đủ?",
+      "options": [
+        "Checksum tự sửa alignment.",
+        "Fixed frame parser lệch phase, cần resync protocol hoặc reset session.",
+        "Tăng queue CAP là đủ."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Bỏ mỗi 24 byte giữ phase sai; CRC/checksum không tự khôi phục. Cần bounded resync và protocol."
+    },
+    {
+      "id": "t43-q7",
+      "type": "Dự đoán",
+      "topic": "Ring",
+      "prompt": "CAP8, head6, used4; commit3 record; enqueue1. State cuối?",
+      "options": [
+        "head=0,used=2,tail=2",
+        "head=1,used=2,tail=3",
+        "head=1,used=4,tail=5"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Commit head=(6+3)%8=1, used1; ghi tail2, used2, next tail3."
+    },
+    {
+      "id": "t43-q8",
+      "type": "Chọn một",
+      "topic": "Conservation",
+      "prompt": "P=81,C=65,Q=0,D=16,invalid=3,retired=32. Số record retained?",
+      "options": [
+        "33",
+        "16",
+        "65"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Retained=C−retired=33. Drop16 chưa persisted; invalid ngoài P."
+    },
+    {
+      "id": "t43-q9",
+      "type": "Tình huống",
+      "topic": "Backpressure",
+      "prompt": "CAP64, used32, input10/s, consumer đứng 5s, 50 arrivals. Policy drop newest: số drop?",
+      "options": [
+        "0",
+        "18",
+        "50"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "32 slot trống, 50 arrival, 18 drop. Đây là giả định số arrivals chính xác, không tính upstream."
+    },
+    {
+      "id": "t43-q10",
+      "type": "Đọc code",
+      "topic": "Partial write",
+      "prompt": "write_all yêu cầu24, EINTR, return7, return4, ENOSPC. Offset trước lỗi?",
+      "options": [
+        "0",
+        "7",
+        "11"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "EINTR không tiến; 7+4=11; remaining13. Không retry prefix."
+    },
+    {
+      "id": "t43-q11",
+      "type": "Chọn nhiều",
+      "topic": "Durability",
+      "prompt": "Chọn điều cần thiết theo contract của fixture trước khi ack batch.",
+      "options": [
+        "write_all đủ byte và fsync(file) thành công.",
+        "Chỉ readback đúng.",
+        "rename thành công và fsync(directory) thành công.",
+        "Chỉ open file được."
+      ],
+      "correct": [
+        0,
+        2
+      ],
+      "explanation": "File và namespace có mốc riêng, close cũng kiểm. Readback có thể ở cache, open không chứng minh commit."
+    },
+    {
+      "id": "t43-q12",
+      "type": "Debug",
+      "topic": "Commit uncertainty",
+      "prompt": "rename thành công nhưng fsync(dir) lỗi. Việc tiếp theo hợp lý?",
+      "options": [
+        "Pop ngay vì tên đã hiện.",
+        "Blind retry cùng tên và batch.",
+        "Stop/reconcile, chưa ack, kiểm identity/namespace khi recover."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Trạng thái sau crash chưa chắc. Retry cùng tên có thể overwrite/duplicate. Fixture -2, uncertain."
+    },
+    {
+      "id": "t43-q13",
+      "type": "Dự đoán",
+      "topic": "Rotation",
+      "prompt": "10000 mẫu, batch16, keep3; bao nhiêu retired?",
+      "options": [
+        "48",
+        "9952",
+        "10000"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "625 segment, retire622×16=9952; C10000, retained48."
+    },
+    {
+      "id": "t43-q14",
+      "type": "Chọn một",
+      "topic": "Payload bound",
+      "prompt": "KEEP3, batch16, WIRE24. Payload transient lớn nhất khi commit trước prune?",
+      "options": [
+        "1152 B",
+        "1536 B",
+        "384 B"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "4×16×24=1536 B payload; FS blocks/metadata có overhead."
+    },
+    {
+      "id": "t43-q15",
+      "type": "Debug",
+      "topic": "Torn tail",
+      "prompt": "File55 bytes, hai record valid và 7 byte phần tiếp, read EOF. Scanner trả?",
+      "options": [
+        "CLEAN count2",
+        "TORN count2",
+        "INVALID count3"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "EOF used7 là TORN; prefix2 valid. Không tự sửa file."
+    },
+    {
+      "id": "t43-q16",
+      "type": "Đúng / Sai",
+      "topic": "IPC",
+      "prompt": "POLLHUP sau writer pipe đóng nghĩa không còn byte nào và có thể bỏ read.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "HUP và POLLIN có thể cùng có; drain bytes tới read0 theo pipe contract."
+    },
+    {
+      "id": "t43-q17",
+      "type": "Tình huống",
+      "topic": "Concurrency",
+      "prompt": "Reader/writer thread dùng một queue có volatile used. Cách review tốt?",
+      "options": [
+        "Volatile bảo đảm mutual exclusion.",
+        "Giữ mutex xuyên fsync để không có race và không trễ.",
+        "Reserve/copy under lock, I/O ngoài lock, ack token under lock; kiểm overflow policy."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Volatile không synchronization; giữ lock khi fsync block acquisition. Single writer + reservation contract."
+    },
+    {
+      "id": "t43-q18",
+      "type": "Tự luận",
+      "topic": "Shutdown",
+      "prompt": "Thiết kế shutdown với nguồn liên tục, queue có 32 record và disk có thể block. Nêu deadline, ownership và cách báo loss.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: stop acquisition, drain complete input theo contract, finish partial, bounded flush/deadline/supervisor; không giả định hủy fsync; report Q chưa ack, identity, health, close và restart evidence."
+    },
+    {
+      "id": "t43-q19",
+      "type": "Tình huống",
+      "topic": "Evidence",
+      "prompt": "Replay host pass 10.000 trong 0.01s. Kết luận nào đúng?",
+      "options": [
+        "Board đảm bảo p99 ≤100ms.",
+        "Sequence/oracle và syscall contract host pass; board latency, power-loss, RSS target cần đo riêng.",
+        "Real source sample rate 1 triệu Hz."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Timestamp source synthetic, elapsed đo host replay; lượng data và HW stack khác."
+    },
+    {
+      "id": "t43-q20",
+      "type": "Chọn nhiều",
+      "topic": "Evidence quality",
+      "prompt": "Để phát hiện record thiếu/trùng trong mỗi retained hoặc retired batch trước xóa, cần gì?",
+      "options": [
+        "Đọc lại segment trước retire và check strict seq.",
+        "Chỉ tổng P=C+Q+D.",
+        "Independent expected first/last/count hoặc list IDs.",
+        "Ghi tên file mà không decode."
+      ],
+      "correct": [
+        0,
+        2
+      ],
+      "explanation": "Counter cân vẫn có duplicate/missing. Strict increasing + endpoints/count của dải liên tục, checksum/range và identity là evidence tốt hơn."
+    },
+    {
+      "id": "t43-q21",
+      "type": "Tự luận",
+      "topic": "Power loss",
+      "prompt": " CAP64 và batch16: trả lời “mất nguồn có thể mất tối đa bao nhiêu record?” Nêu assumption và giới hạn.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: Q≤64 admitted chưa ack trong run, inclusive in-flight. Không bound physical loss tổng do upstream/drop/partial, uncertain, retire, restart RAM counters, FS/device flush. Batch/time và outage policy, đo power-loss trên target riêng."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t43-c1",
+      "topic": "Adapter",
+      "front": "Adapter contract cần giữ những trạng thái nào?",
+      "back": "DATA/AGAIN/END/SOURCE_ERR; identity, timestamp, scale, validity. AGAIN không EOF, lỗi không biến thành mẫu 0."
+    },
+    {
+      "id": "t43-c2",
+      "topic": "Bus semantics",
+      "front": "I²C combined read và SPI transfer khác UART ra sao?",
+      "back": "I²C transaction/address/ACK/repeated START, SPI full duplex/CS/mode, UART stream; adapter giữ transaction/transport semantics."
+    },
+    {
+      "id": "t43-c3",
+      "topic": "Clock",
+      "front": "MONOTONIC và BOOTTIME khác gì?",
+      "back": "MONOTONIC không tính suspend, BOOTTIME tính. Cùng clock/boot khi tính age; timestamp replay không actual latency."
+    },
+    {
+      "id": "t43-c4",
+      "topic": "Wire ABI",
+      "front": "Vì sao không serialize native struct?",
+      "back": "Padding, alignment, endian và signed conversion thay theo ABI. Wire explicit offsets/width/endian/checksum; golden vector độc lập."
+    },
+    {
+      "id": "t43-c5",
+      "topic": "Signed scaling",
+      "front": "Giải mã −40000 từ uint32 thế nào?",
+      "back": "raw=4294927296 (>INT32_MAX), raw−4294967296 bằng int64 → −40000; kiểm range rồi cast."
+    },
+    {
+      "id": "t43-c6",
+      "topic": "Parser",
+      "front": "Hàm feed xử lý partial/coalesced như thế nào?",
+      "back": "Buffer 24, copy min, đủ thì decode/reset, tiếp tục remaining; EOF partial invalid; không resync nếu mất byte."
+    },
+    {
+      "id": "t43-c7",
+      "topic": "Sequence",
+      "front": "Source gap khác queue drop ra sao?",
+      "back": "Gap = seq mới−last−1 theo session; invalid/loss có thể gây gap. Drop newest sau validation vẫn update last, đếm D riêng."
+    },
+    {
+      "id": "t43-c8",
+      "topic": "Ring",
+      "front": "Head/used/tail và full/empty?",
+      "back": "tail=(head+used)%CAP; used0 empty, usedCAP full; head=tail ở cả hai. Ack n mới pop."
+    },
+    {
+      "id": "t43-c9",
+      "topic": "Conservation",
+      "front": "P=C+Q+D nghĩa gì?",
+      "back": "P hợp lệ sau validation; C cumulative ack, Q kể cả in-flight, D drop full. Invalid ngoài P; retained=C−retired sau prune."
+    },
+    {
+      "id": "t43-c10",
+      "topic": "Backpressure",
+      "front": "Khi λ producer > μ writer?",
+      "back": "Queue hữu hạn tăng tới cap rồi policy. Outage capacity tính arrival và used; drain cần μ>λ; upstream có thể cũng mất."
+    },
+    {
+      "id": "t43-c11",
+      "topic": "Partial write",
+      "front": "write_all phải xử lý return thế nào?",
+      "back": "n>0 tiến pointer/remaining; EINTR retry không tiến; n0 no-progress; lỗi khác báo; EAGAIN deadline phù hợp."
+    },
+    {
+      "id": "t43-c12",
+      "topic": "Page cache",
+      "front": "Tại sao readback sau write chưa chứng minh persistence?",
+      "back": "Buffered write có thể dirty page cache; read lấy page cache. FS writeback, device completion/sync và namespace cần contract."
+    },
+    {
+      "id": "t43-c13",
+      "topic": "Durability",
+      "front": "Protocol segment commit theo thứ tự?",
+      "back": "Peek → part O_EXCL → write_all → fsync file → checked close → rename → fsync dir → ack/pop → prune."
+    },
+    {
+      "id": "t43-c14",
+      "topic": "Commit uncertainty",
+      "front": "Lỗi dir fsync sau rename khác trước rename?",
+      "back": "Có thể bin tồn tại nhưng durability chưa xác định, stop/reconcile; pre-rename cleanup thành công thì queue giữ, retry theo policy."
+    },
+    {
+      "id": "t43-c15",
+      "topic": "Rotation",
+      "front": "Bound disk của KEEP3/BATCH16/WIRE24?",
+      "back": "1152B steady payload, 1536B transient; metadata/block overhead riêng. Retention xóa sau commit mới, lỗi prune stop."
+    },
+    {
+      "id": "t43-c16",
+      "topic": "Torn tail",
+      "front": "CLEAN/TORN/INVALID/IO_ERROR phân biệt?",
+      "back": "EOF boundary sạch; EOF partial torn; checksum/semantic/order sai invalid; read errno IO_ERROR. Không tự repair."
+    },
+    {
+      "id": "t43-c17",
+      "topic": "IPC",
+      "front": "POLLHUP nên làm gì với pipe?",
+      "back": "Vẫn read pending bytes (HUP có thể cùng POLLIN), đọc đến EOF0, finish partial. UART semantics khác."
+    },
+    {
+      "id": "t43-c18",
+      "topic": "Concurrency",
+      "front": "Vì sao không giữ lock qua fsync?",
+      "back": "Writer blocking làm producer trì hoãn. Reserve/copy short lock, I/O outside, validate ack token; producer không overwrite in-flight."
+    },
+    {
+      "id": "t43-c19",
+      "topic": "Shutdown",
+      "front": "Shutdown có deadline nhưng fsync block thì sao?",
+      "back": "Stop source, drain/flush trong điều kiện cho phép, signal-safe coordination; deadline không tự cancel fsync. Supervisor/worker isolation và report pending."
+    },
+    {
+      "id": "t43-c20",
+      "topic": "Replay",
+      "front": "10.000 replay, 625 batch, keep3: oracle?",
+      "back": "P=C10000, Q=D0, retired9952, retained48 seq9952..9999, peak16. Readback mỗi batch; elapsed host variable."
+    },
+    {
+      "id": "t43-c21",
+      "topic": "Power loss",
+      "front": "CAP64 đảm bảo mất tối đa 64 physical samples không?",
+      "back": "Không. Chỉ Q≤64 admitted chưa ack trong run; upstream, drop, invalid, partial, uncertain, storage/retire/restart khác."
+    }
+  ]
+}

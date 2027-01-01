@@ -2734,5 +2734,95 @@
     "example": "Một package custom cần license expression và license files/hashes phù hợp; giữ file legal-info và source obligations theo policy công ty. Build success không tự validate license text.",
     "related": "Buildroot & output domains",
     "lesson": "t42"
+  },
+  {
+    "term": "Telemetry adapter",
+    "vi": "Lớp chuyển nguồn đo thành record chuẩn",
+    "definition": "Interface phân biệt dữ liệu, tạm chưa có, lỗi nguồn và EOF.",
+    "plain": "Cùng data contract, khác cơ chế vận chuyển.",
+    "example": "I²C hwmon hoặc UART replay đều ra sample đã validate.",
+    "related": "Wire ABI, Sensor abstraction",
+    "lesson": "t43"
+  },
+  {
+    "term": "Wire ABI",
+    "vi": "Hợp đồng byte trên đường truyền hoặc file",
+    "definition": "Field offsets, widths, byte order, version và validation độc lập layout native.",
+    "plain": "Quy định chính xác từng byte.",
+    "example": "Seq 0x01020304 → 04 03 02 01.",
+    "related": "Endianness, Golden vector",
+    "lesson": "t43"
+  },
+  {
+    "term": "Produced counter",
+    "vi": "Số record sau validation",
+    "definition": "Trong T43, số frame hợp lệ, kể cả enqueue drop do full, không gồm invalid.",
+    "plain": "Đếm mẫu hợp lệ, không phải mọi physical conversion.",
+    "example": "P81=C65+Q0+D16.",
+    "related": "Drop counter, Retired record",
+    "lesson": "t43"
+  },
+  {
+    "term": "Commit acknowledgment",
+    "vi": "Điểm xác nhận batch đã đạt mốc commit",
+    "definition": "Ứng dụng chuyển record từ queued sang persisted sau sync file, checked close, rename và dir sync.",
+    "plain": "Chỉ pop khi đủ hợp đồng.",
+    "example": "Dir fsync lỗi thì uncertain, không ack.",
+    "related": "Durability, Segment commit",
+    "lesson": "t43"
+  },
+  {
+    "term": "Short write",
+    "vi": "Ghi ít byte hơn yêu cầu",
+    "definition": "write trả số dương nhỏ hơn length, phải ghi tiếp phần còn lại.",
+    "plain": "Đừng ghi lại prefix đã gửi.",
+    "example": "24 byte: write7 rồi write4, còn13.",
+    "related": "EINTR, ENOSPC",
+    "lesson": "t43"
+  },
+  {
+    "term": "Directory fsync",
+    "vi": "Đồng bộ namespace thư mục",
+    "definition": "fsync trên FD thư mục, dùng sau tạo/rename/unlink theo FS hỗ trợ.",
+    "plain": "Tên file cũng có mốc bền riêng.",
+    "example": "File fsync, rename, dir fsync rồi ack.",
+    "related": "fsync, Rename",
+    "lesson": "t43"
+  },
+  {
+    "term": "Retired record",
+    "vi": "Record từng persisted nhưng đã hết retention",
+    "definition": "Xóa history theo storage cap, không giảm cumulative persisted và không count queue drop.",
+    "plain": "Có lưu thành công trước khi hết hạn.",
+    "example": "10000 persisted, retired9952, còn48.",
+    "related": "Rotation, Produced counter",
+    "lesson": "t43"
+  },
+  {
+    "term": "Torn tail",
+    "vi": "Phần cuối record chưa đủ",
+    "definition": "EOF trước đủ record length; khác invalid complete record.",
+    "plain": "Record cuối chỉ còn ít byte.",
+    "example": "55 B = hai frame24 +7; TORN count2.",
+    "related": "Crash consistency, Checksum",
+    "lesson": "t43"
+  },
+  {
+    "term": "Commit uncertainty",
+    "vi": "Không xác định được trạng thái commit cuối",
+    "definition": "Ví dụ rename OK nhưng directory fsync fail; namespace/ack chưa đồng bộ, cần reconcile identity.",
+    "plain": "Không kết luận thành công hay thất bại tuyệt đối.",
+    "example": "Dừng retry mù, kiểm segment ID và manifest.",
+    "related": "Commit acknowledgment, Crash consistency",
+    "lesson": "t43"
+  },
+  {
+    "term": "Retention payload bound",
+    "vi": "Trần payload theo số segment",
+    "definition": "Giới hạn steady và transient, không gồm filesystem overhead.",
+    "plain": "Số bytes ứng dụng giữ trong files.",
+    "example": "3×16×24=1152B, transient1536B.",
+    "related": "Rotation, Bounded queue",
+    "lesson": "t43"
   }
 ]
