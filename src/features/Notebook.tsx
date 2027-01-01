@@ -1,3 +1,4 @@
+import { useLocale } from '../lib/locale'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Bookmark, Download, Pin, Plus, Trash, Upload } from 'lucide-react'
@@ -50,6 +51,8 @@ export function createNote(lesson = '', title = '', body = ''): Note {
   return { id: crypto.randomUUID(), title, body, tags: '', lesson, pinned: false, updated: Date.now() }
 }
 export function Notebook({ id }: { id?: string }) {
+  const { t, lang } = useLocale()
+
   const { d, set, notify } = useStore(),
     nav = useNavigate(),
     [q, find] = useState(''),
@@ -71,16 +74,20 @@ export function Notebook({ id }: { id?: string }) {
   if (n)
     return (
       <Page
-        title="Ghi chú"
-        info={'Tự lưu · ' + dateTime(n.updated)}
-        action={<Link to="/so-tay">Về sổ tay</Link>}
+        title={t('Ghi chú')}
+        info={t('Tự lưu · ') + dateTime(n.updated, lang)}
+        action={<Link to="/so-tay">{t('Về sổ tay')}</Link>}
       >
         <div className="panel pad stack">
           <div className="row wrap">
-            <ChooseLesson id={n.lesson} all="Không liên kết" onChange={(lesson) => edit({ lesson })} />
+            <ChooseLesson
+              id={n.lesson}
+              all={t('Không liên kết')}
+              onChange={(lesson) => edit({ lesson })}
+            />
             <div className="flex">
               <IconButton
-                label={n.pinned ? 'Bỏ ghim' : 'Ghim'}
+                label={n.pinned ? t('Bỏ ghim') : 'Ghim'}
                 active={n.pinned}
                 onClick={() => edit({ pinned: !n.pinned })}
               >
@@ -103,9 +110,9 @@ export function Notebook({ id }: { id?: string }) {
                 Markdown
               </button>
               <IconButton
-                label="Xóa ghi chú"
+                label={t('Xóa ghi chú')}
                 onClick={() => {
-                  if (confirm('Xóa ghi chú này?')) {
+                  if (confirm(t('Xóa ghi chú này?'))) {
                     set({ notes: d.notes.filter((x) => x.id !== id) })
                     nav('/so-tay')
                   }
@@ -116,16 +123,18 @@ export function Notebook({ id }: { id?: string }) {
             </div>
           </div>
           <label>
-            Tiêu đề
+            {t('Tiêu đề')}
             <input value={n.title} onChange={(e) => edit({ title: e.target.value })} />
           </label>
           <label>
-            Thẻ, cách nhau bằng dấu phẩy
+            {t('Thẻ, cách nhau bằng dấu phẩy')}
             <input value={n.tags} onChange={(e) => edit({ tags: e.target.value })} />
           </label>
           <div className="flex">
-            <button onClick={() => preview(!view)}>{view ? 'Chỉnh sửa' : 'Xem trước Markdown'}</button>
-            {n.lesson && <Link to={'/bai/' + n.lesson}>Đến bài học</Link>}
+            <button onClick={() => preview(!view)}>
+              {view ? t('Chỉnh sửa') : t('Xem trước Markdown')}
+            </button>
+            {n.lesson && <Link to={'/bai/' + n.lesson}>{t('Đến bài học')}</Link>}
           </div>
           {view ? (
             <div className="prose">
@@ -133,11 +142,11 @@ export function Notebook({ id }: { id?: string }) {
             </div>
           ) : (
             <textarea
-              aria-label="Nội dung Markdown"
+              aria-label={t('Nội dung Markdown')}
               className="mono"
               value={n.body}
               rows={16}
-              placeholder={'Viết Markdown. Dùng ```c cho khối code.'}
+              placeholder={t('Viết Markdown. Dùng ```c cho khối code.')}
               onChange={(e) => edit({ body: e.target.value })}
             />
           )}
@@ -146,12 +155,12 @@ export function Notebook({ id }: { id?: string }) {
     )
   return (
     <Page
-      title="Sổ tay"
-      info="Ghi chép Markdown, đoạn code và dấu trang cá nhân."
+      title={t('Sổ tay')}
+      info={t('Ghi chép Markdown, đoạn code và dấu trang cá nhân.')}
       action={
         <button onClick={() => input.current?.click()}>
           <Upload />
-          Nhập Markdown
+          {t('Nhập Markdown')}
         </button>
       }
     >
@@ -181,16 +190,18 @@ export function Notebook({ id }: { id?: string }) {
             }
             add(note)
           } catch {
-            notify('Không đọc được ghi chú. Giới hạn 1 MB.')
+            notify(t('Không đọc được ghi chú. Giới hạn 1 MB.'))
           }
         }}
       />
       <div className="flex spaceBelow">
-        <Filter q={q} set={find} placeholder="Tìm nội dung, tag…" />
-        <select aria-label="Mẫu ghi chú" value={template} onChange={(e) => choose(e.target.value)}>
-          <option value="">Trang trống</option>
+        <Filter q={q} set={find} placeholder={t('Tìm nội dung, tag…')} />
+        <select aria-label={t('Mẫu ghi chú')} value={template} onChange={(e) => choose(e.target.value)}>
+          <option value="">{t('Trang trống')}</option>
           {Object.keys(templates).map((k) => (
-            <option key={k}>{k}</option>
+            <option key={k} value={k}>
+              {t(k)}
+            </option>
           ))}
         </select>
         <button
@@ -199,24 +210,25 @@ export function Notebook({ id }: { id?: string }) {
             add(
               createNote(
                 '',
-                template,
-                template ? templates[template].map((x) => '## ' + x + '\n\n').join('') : '',
+                t(template),
+                template ? templates[template].map((x) => '## ' + t(x) + '\n\n').join('') : '',
               ),
             )
           }
         >
           <Plus />
-          Ghi chú mới
+          {t('Ghi chú mới')}
         </button>
       </div>
       {saved.length > 0 && (
         <div className="panel pad stack spaceBelow">
           <h2>
-            <Bookmark /> Đã đánh dấu
+            <Bookmark />
+            {t(' Đã đánh dấu')}
           </h2>
           {saved.map((w) => (
             <Link key={w.id} to={'/bai/' + w.id}>
-              {w.title}
+              {t(w.title)}
             </Link>
           ))}
         </div>
@@ -225,17 +237,17 @@ export function Notebook({ id }: { id?: string }) {
         {notes.map((x) => (
           <Link className="panel pad item" key={x.id} to={'/so-tay/' + x.id}>
             <h3>
-              {x.pinned && <Pin />} {x.title || 'Không tiêu đề'}
+              {x.pinned && <Pin />} {x.title || t('Không tiêu đề')}
             </h3>
             <p>{x.body.slice(0, 160)}</p>
             <small>
-              {dateTime(x.updated)} · {x.tags}
+              {dateTime(x.updated, lang)} · {x.tags}
             </small>
           </Link>
         ))}
         {!notes.length && (
           <Empty>
-            {q ? 'Không có ghi chú phù hợp.' : 'Chọn một mẫu hoặc tạo ghi chú trống để bắt đầu.'}
+            {q ? t('Không có ghi chú phù hợp.') : t('Chọn một mẫu hoặc tạo ghi chú trống để bắt đầu.')}
           </Empty>
         )}
       </div>
@@ -243,6 +255,8 @@ export function Notebook({ id }: { id?: string }) {
   )
 }
 export function Journal({ id }: { id?: string }) {
+  const { t, lang } = useLocale()
+
   const { d, set } = useStore(),
     nav = useNavigate(),
     [q, find] = useState('')
@@ -253,23 +267,24 @@ export function Journal({ id }: { id?: string }) {
   if (entry)
     return (
       <Page
-        title="Điều tra lỗi"
-        info={'Tự lưu · ' + dateTime(entry.updated)}
-        action={<Link to="/debug">Về nhật ký</Link>}
+        title={t('Điều tra lỗi')}
+        info={t('Tự lưu · ') + dateTime(entry.updated, lang)}
+        action={<Link to="/debug">{t('Về nhật ký')}</Link>}
       >
         <div className="panel pad stack">
           <div className="callout">
-            Cố định môi trường và input. Đề xuất hai nguyên nhân cạnh tranh, chỉ thay đổi một biến và lưu
-            cả dấu vết trước lẫn sau. Xóa bí mật khỏi log.
+            {t(
+              'Cố định môi trường và input. Đề xuất hai nguyên nhân cạnh tranh, chỉ thay đổi một biến và lưu cả dấu vết trước lẫn sau. Xóa bí mật khỏi log.',
+            )}
           </div>
           <label>
-            Tên sự cố
+            {t('Tên sự cố')}
             <input value={entry.title} onChange={(e) => edit({ title: e.target.value })} />
           </label>
           <div className="formgrid">
             {logs.map((s) => (
               <label key={s}>
-                {s}
+                {t(s)}
                 <textarea
                   rows={4}
                   className={s === 'Log' ? 'mono' : ''}
@@ -282,14 +297,14 @@ export function Journal({ id }: { id?: string }) {
           <button
             className="fit"
             onClick={() => {
-              if (confirm('Xóa bản ghi điều tra?')) {
+              if (confirm(t('Xóa bản ghi điều tra?'))) {
                 set({ journal: d.journal.filter((x) => x.id !== id) })
                 nav('/debug')
               }
             }}
           >
             <Trash />
-            Xóa bản ghi
+            {t('Xóa bản ghi')}
           </button>
         </div>
       </Page>
@@ -297,8 +312,8 @@ export function Journal({ id }: { id?: string }) {
   const list = d.journal.filter((x) => contains(x, q)).sort((a, b) => b.updated - a.updated)
   return (
     <Page
-      title="Nhật ký debug"
-      info="Từ triệu chứng đến nguyên nhân gốc và phép thử hồi quy."
+      title={t('Nhật ký debug')}
+      info={t('Từ triệu chứng đến nguyên nhân gốc và phép thử hồi quy.')}
       action={
         <button
           className="primary"
@@ -309,18 +324,18 @@ export function Journal({ id }: { id?: string }) {
           }}
         >
           <Plus />
-          Ghi sự cố
+          {t('Ghi sự cố')}
         </button>
       }
     >
       <div className="stack">
-        <Filter q={q} set={find} placeholder="Tìm lỗi, log, giả thuyết…" />
-        {!list.length && <Empty>Chưa có bản ghi phù hợp.</Empty>}
+        <Filter q={q} set={find} placeholder={t('Tìm lỗi, log, giả thuyết…')} />
+        {!list.length && <Empty>{t('Chưa có bản ghi phù hợp.')}</Empty>}
         {list.map((x) => (
           <Link className="panel pad item" key={x.id} to={'/debug/' + x.id}>
-            {x.title || 'Chưa đặt tên'}
+            {x.title || t('Chưa đặt tên')}
             <p>{x.fields['Nguyên nhân gốc'] || x.fields['Hành vi thực tế']}</p>
-            <small>{dateTime(x.updated)}</small>
+            <small>{dateTime(x.updated, lang)}</small>
           </Link>
         ))}
       </div>

@@ -1,3 +1,4 @@
+import { useLocale } from './locale'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import { day, fresh, restore, storageKey, type Data } from './data'
@@ -10,6 +11,8 @@ type Store = {
 const Context = createContext<Store | null>(null)
 export const useStore = () => useContext(Context)!
 export function Provider({ children }: { children: ReactNode }) {
+  const { t } = useLocale()
+
   const [failed, setFailed] = useState(false)
   const [d, update] = useState<Data>(() => {
     try {
@@ -88,8 +91,10 @@ export function Provider({ children }: { children: ReactNode }) {
       {(failed || warning) && (
         <aside role="alert" className="warning">
           {failed
-            ? 'Không đọc được bản lưu. Tự lưu đang tắt để bảo vệ dữ liệu cũ. Hãy khôi phục hoặc đặt lại trong Cài đặt.'
-            : 'Không thể lưu. Hãy xuất JSON ngay và kiểm tra dung lượng trình duyệt.'}
+            ? t(
+                'Không đọc được bản lưu. Tự lưu đang tắt để bảo vệ dữ liệu cũ. Hãy khôi phục hoặc đặt lại trong Cài đặt.',
+              )
+            : t('Không thể lưu. Hãy xuất JSON ngay và kiểm tra dung lượng trình duyệt.')}
         </aside>
       )}
       {children}

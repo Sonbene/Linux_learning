@@ -1,3 +1,4 @@
+import { CourseText, useLocale } from '../lib/locale'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -18,11 +19,21 @@ import {
   ChartNoAxesColumn,
 } from 'lucide-react'
 import { allLabs, bank, modules, num, phases, ready, weeks } from '../content'
-import { dateTime, day, duration, pct, stats, type Data } from '../lib/data'
+import {
+  dateTime as dateLabel,
+  day,
+  duration as durationLabel,
+  pct,
+  stats,
+  type Data,
+} from '../lib/data'
 import { useStore } from '../lib/store'
 import { Empty, IconButton, Meter, Modal, Page } from '../components/common'
 import Board from '../components/Board'
 export function Activity({ d }: { d: Data }) {
+  const { t: tr, lang } = useLocale()
+  const duration = (value: number) => durationLabel(value, lang)
+
   const now = new Date(),
     offset = (now.getDay() + 6) % 7
   const [detail, setDetail] = useState(''),
@@ -36,20 +47,23 @@ export function Activity({ d }: { d: Data }) {
   return (
     <section className="panel pad activity">
       <div className="row">
-        <h2>Hoạt động học tập</h2>
-        <Link title="Phân tích" to="/thong-ke">
+        <h2>{tr('Hoạt động học tập')}</h2>
+        <Link title={tr('Phân tích')} to="/thong-ke">
           <ChartNoAxesColumn />
         </Link>
       </div>
       <div className="sub">
-        {duration(seconds)} tuần này · {active} ngày học trên lịch
+        {duration(seconds)}
+        {tr(' tuần này · ')}
+        {active}
+        {tr(' ngày học trên lịch')}
       </div>
       <div className="calendar">
         <div className="axis">
-          <span>T2</span>
-          <span>T4</span>
-          <span>T6</span>
-          <span>CN</span>
+          <span>{tr('T2')}</span>
+          <span>{tr('T4')}</span>
+          <span>{tr('T6')}</span>
+          <span>{tr('CN')}</span>
         </div>
         <div className="heat">
           {days.map((i) => {
@@ -59,7 +73,11 @@ export function Activity({ d }: { d: Data }) {
             return (
               <div key={i} className="cell">
                 {(i + offset) % 7 === 0 && (i === days[0] || month(i) !== month(i - 7)) && i < -6 && (
-                  <span>Th {month(i)}</span>
+                  <span>
+                    {lang === 'en'
+                      ? new Date(2000, month(i) - 1, 1).toLocaleString('en-US', { month: 'short' })
+                      : 'Th ' + month(i)}
+                  </span>
                 )}
                 {i <= 0 && (
                   <button
@@ -98,19 +116,22 @@ export function Activity({ d }: { d: Data }) {
         </div>
       </div>
       <div className="row legend">
-        <small aria-live="polite">{detail || '19 tuần gần đây'}</small>
+        <small aria-live="polite">{detail || tr('19 tuần gần đây')}</small>
         <div className="flex">
-          Ít{' '}
+          {tr('Ít')}{' '}
           {[0, 1, 2, 3, 4].map((i) => (
             <i key={i} data-level={i} />
           ))}{' '}
-          Nhiều
+          {tr('Nhiều')}
         </div>
       </div>
     </section>
   )
 }
 function Goal() {
+  const { t: tr, lang } = useLocale()
+  const duration = (value: number) => durationLabel(value, lang)
+
   const { d, set } = useStore(),
     [edit, show] = useState(false)
   const today = d.activity[day()] || 0,
@@ -118,8 +139,8 @@ function Goal() {
   return (
     <section className="panel pad goal">
       <div className="row">
-        <h2>Mục tiêu hôm nay</h2>
-        <IconButton label="Đổi mục tiêu" onClick={() => show(true)}>
+        <h2>{tr('Mục tiêu hôm nay')}</h2>
+        <IconButton label={tr('Đổi mục tiêu')} onClick={() => show(true)}>
           <Pencil />
         </IconButton>
       </div>
@@ -138,39 +159,43 @@ function Goal() {
           </svg>
           <div>
             <strong>{Math.floor(progress)}%</strong>
-            <small>đạt được</small>
+            <small>{tr('đạt được')}</small>
           </div>
         </div>
         <div className="stack goalInfo">
           <div>
             <span>
               <Timer />
-              Thời gian học
+              {tr('Thời gian học')}
             </span>
             <b>
-              {Math.floor(today / 60)} <em>/ {d.goal} phút</em>
+              {Math.floor(today / 60)}{' '}
+              <em>
+                / {d.goal}
+                {tr(' phút')}
+              </em>
             </b>
           </div>
           <div>
             <span>
               <Flame />
-              Chuỗi học
+              {tr('Chuỗi học')}
             </span>
             <b>
-              {stats(d).streak} <em>ngày</em>
+              {stats(d).streak} <em>{tr('ngày')}</em>
             </b>
           </div>
         </div>
       </div>
       <small>
         {progress >= 100
-          ? 'Đã đạt mục tiêu hôm nay.'
+          ? tr('Đã đạt mục tiêu hôm nay.')
           : today
-            ? duration(d.goal * 60 - today) + ' nữa để đạt mục tiêu.'
-            : 'Thời gian tự ghi khi bạn học và thực hành.'}
+            ? duration(d.goal * 60 - today) + tr(' nữa để đạt mục tiêu.')
+            : tr('Thời gian tự ghi khi bạn học và thực hành.')}
       </small>
       {edit && (
-        <Modal title="Mục tiêu mỗi ngày" close={() => show(false)}>
+        <Modal title={tr('Mục tiêu mỗi ngày')} close={() => show(false)}>
           <form
             className="stack"
             onSubmit={(e) => {
@@ -180,10 +205,10 @@ function Goal() {
             }}
           >
             <label>
-              Số phút học mỗi ngày
+              {tr('Số phút học mỗi ngày')}
               <input type="number" required name="time" min={1} max={720} defaultValue={d.goal} />
             </label>
-            <button className="primary">Lưu mục tiêu</button>
+            <button className="primary">{tr('Lưu mục tiêu')}</button>
           </form>
         </Modal>
       )}
@@ -191,6 +216,10 @@ function Goal() {
   )
 }
 export function Dashboard() {
+  const { t: tr, lang } = useLocale()
+  const duration = (value: number) => durationLabel(value, lang)
+  const dateTime = (value: number) => dateLabel(value, lang)
+
   const { d } = useStore(),
     { current: w, done, finished, accuracy, topics } = stats(d)
   const m = modules[w.id]!,
@@ -238,11 +267,11 @@ export function Dashboard() {
   ]
   return (
     <Page
-      title="Tổng quan"
+      title={tr('Tổng quan')}
       action={
         <div className="today flex">
           <CalendarDays />
-          {new Date().toLocaleDateString('vi-VN', {
+          {new Date().toLocaleDateString(lang === 'en' ? 'en-US' : 'vi-VN', {
             weekday: 'long',
             day: 'numeric',
             month: 'long',
@@ -257,10 +286,10 @@ export function Dashboard() {
           <Link className="panel sampleLink" to={'/bai/' + item.id} key={item.id}>
             <BookOpen aria-hidden="true" />
             <div>
-              <small>Bài mẫu chuyên sâu · đọc trước</small>
-              <b>{item.title}</b>
+              <small>{tr('Bài mẫu chuyên sâu · đọc trước')}</small>
+              <b>{tr(item.title)}</b>
             </div>
-            <span className="sub">Mở bài</span>
+            <span className="sub">{tr('Mở bài')}</span>
           </Link>
         ))}
       <div className="dashGrid">
@@ -268,15 +297,23 @@ export function Dashboard() {
           <Board />
           <div className="heroText">
             <div className="eyebrow">
-              <span>Chặng {String(w.phase + 1).padStart(2, '0')}</span>
-              <i /> Bài {num(w)}
+              <span>
+                {tr('Chặng ')}
+                {String(w.phase + 1).padStart(2, '0')}
+              </span>
+              <i />
+              {tr(' Bài ')}
+              {num(w)}
             </div>
-            <h2>{w.title}</h2>
-            <p>{m.summary}</p>
+            <h2>{tr(w.title)}</h2>
+            <p>
+              <CourseText text={m.summary} />
+            </p>
             <div className="flex meta">
               <span>
                 <Clock3 />
-                {w.hours} giờ
+                {w.hours}
+                {tr(' giờ')}
               </span>
               <span>
                 <FlaskConical />
@@ -284,12 +321,13 @@ export function Dashboard() {
               </span>
               <span>
                 <ListChecks />
-                {m.quiz.length} câu hỏi
+                {m.quiz.length}
+                {tr(' câu hỏi')}
               </span>
             </div>
             <Link className="primary button" to={'/bai/' + w.id}>
               <Play fill="currentColor" />
-              {p?.done ? 'Ôn lại bài' : p ? 'Tiếp tục học' : 'Bắt đầu học'}
+              {p?.done ? tr('Ôn lại bài') : p ? tr('Tiếp tục học') : tr('Bắt đầu học')}
             </Link>
           </div>
         </section>
@@ -301,9 +339,9 @@ export function Dashboard() {
                 <Icon />
               </span>
               <div>
-                <span>{label}</span>
+                <span>{tr(label)}</span>
                 <strong>
-                  {value} <em>{unit}</em>
+                  {value} <em>{tr(unit)}</em>
                 </strong>
               </div>
             </Link>
@@ -311,15 +349,17 @@ export function Dashboard() {
         </div>
         <section className="panel pad next">
           <div className="row">
-            <h2>Tiến độ học tập</h2>
-            <Link to="/lo-trinh">Xem lộ trình</Link>
+            <h2>{tr('Tiến độ học tập')}</h2>
+            <Link to="/lo-trinh">{tr('Xem lộ trình')}</Link>
           </div>
           <div className="row sub">
             <span>
-              Chặng {w.phase + 1} · {phases[w.phase]}
+              {tr('Chặng ')}
+              {w.phase + 1} · {tr(phases[w.phase])}
             </span>
             <b>
-              {finishedPhase}/{phase.length} bài
+              {finishedPhase}/{phase.length}
+              {tr(' bài')}
             </b>
           </div>
           <Meter value={pct(finishedPhase, phase.length)} />
@@ -333,17 +373,17 @@ export function Dashboard() {
               >
                 {pass ? <CheckCircle2 /> : x === w ? <Play /> : <Circle />}
                 <small>{num(x)}</small>
-                <b>{x.title}</b>
+                <b>{tr(x.title)}</b>
                 <small>
                   {!modules[x.id]
                     ? 'Coming Soon'
                     : pass
-                      ? 'Hoàn thành'
+                      ? tr('Hoàn thành')
                       : d.progress[x.id]
                         ? d.progress[x.id].percent + '%'
                         : x === w
-                          ? 'Bắt đầu'
-                          : 'Chưa học'}
+                          ? tr('Bắt đầu')
+                          : tr('Chưa học')}
                 </small>
               </Link>
             )
@@ -352,44 +392,58 @@ export function Dashboard() {
         <Activity d={d} />
         <section className="panel pad">
           <div className="row">
-            <h2>Gợi ý tiếp theo</h2>
+            <h2>{tr('Gợi ý tiếp theo')}</h2>
             <Target />
           </div>
           {weak ? (
             <p>
-              Xem lại phần <Link to={'/bai/' + weak.w.id}>{weak.weak[0].topic}</Link> rồi{' '}
-              <Link to={'/quiz/' + weak.w.id}>thử lại câu sai</Link>.
+              {tr('Xem lại phần ')}
+              <Link to={'/bai/' + weak.w.id}>
+                <CourseText text={weak.weak[0].topic} />
+              </Link>
+              {tr(' rồi')} <Link to={'/quiz/' + weak.w.id}>{tr('thử lại câu sai')}</Link>.
             </p>
           ) : done === ready.length ? (
             <p>
-              Ôn lại kiến thức với <Link to="/the">flashcard</Link>.
+              {tr('Ôn lại kiến thức với ')}
+              <Link to="/the">flashcard</Link>.
             </p>
           ) : pendingLab ? (
             <p>
-              <Link to={'/lab/' + pendingLab.id}>{pendingLab.title}</Link> · {pendingLab.goal}
+              <Link to={'/lab/' + pendingLab.id}>
+                <CourseText text={pendingLab.title} />
+              </Link>{' '}
+              · <CourseText text={pendingLab.goal} />
             </p>
           ) : (
             <p>
-              <Link to={'/quiz/' + w.id}>Làm quiz</Link> để kiểm tra kiến thức sau lab.
+              <Link to={'/quiz/' + w.id}>{tr('Làm quiz')}</Link>
+              {tr(' để kiểm tra kiến thức sau lab.')}
             </p>
           )}
           <small>
             {weak
-              ? 'Cần ôn ' + weak.weak.length + ' câu trong bài ' + num(weak.w)
-              : 'Chưa có câu sai cần ôn.'}{' '}
-            · Tổng thời gian {duration(total)}
+              ? tr('Cần ôn ') + weak.weak.length + tr(' câu trong bài ') + num(weak.w)
+              : tr('Chưa có câu sai cần ôn.')}{' '}
+            {tr('· Tổng thời gian ')}
+            {duration(total)}
           </small>
         </section>
         <section className="panel pad">
           <div className="row">
-            <h2>Lịch ôn tập</h2>
+            <h2>{tr('Lịch ôn tập')}</h2>
             <CalendarCheck2 />
           </div>
           <p>
-            <Link to="/the">{due.length} thẻ đến hạn</Link> · {unseen.length} thẻ mới.
+            <Link to="/the">
+              {due.length}
+              {tr(' thẻ đến hạn')}
+            </Link>{' '}
+            · {unseen.length}
+            {tr(' thẻ mới.')}
           </p>
           <small>
-            {next ? 'Lần ôn kế tiếp ' + dateTime(next.due) : 'Đánh giá thẻ để lên lịch lần sau.'}
+            {next ? tr('Lần ôn kế tiếp ') + dateTime(next.due) : tr('Đánh giá thẻ để lên lịch lần sau.')}
           </small>
         </section>
       </div>
@@ -397,6 +451,9 @@ export function Dashboard() {
   )
 }
 export function Analytics() {
+  const { t: tr, lang } = useLocale()
+  const duration = (value: number) => durationLabel(value, lang)
+
   const { d } = useStore(),
     { topics, answers, accuracy, finished, streak } = stats(d)
   const week = Array.from({ length: 7 }, (_, i) => day(i - 6)),
@@ -419,15 +476,19 @@ export function Analytics() {
     })
   return (
     <Page
-      title="Thống kê"
-      info="Dữ liệu trên trình duyệt này. Thời gian học dừng khi rời cửa sổ hoặc không tương tác trong 2 phút."
+      title={tr('Thống kê')}
+      info={tr(
+        'Dữ liệu trên trình duyệt này. Thời gian học dừng khi rời cửa sổ hoặc không tương tác trong 2 phút.',
+      )}
     >
       <div className="dashGrid analytics">
         <section className="panel pad">
-          <h2>7 ngày gần nhất</h2>
+          <h2>{tr('7 ngày gần nhất')}</h2>
           <div className="sub">
-            {duration(sec.reduce((a, b) => a + b, 0))} · {sec.filter(Boolean).length}/7 ngày hoạt động ·
-            chuỗi {streak} ngày
+            {duration(sec.reduce((a, b) => a + b, 0))} · {sec.filter(Boolean).length}
+            {tr('/7 ngày hoạt động · chuỗi ')}
+            {streak}
+            {tr(' ngày')}
           </div>
           {week.map((k, i) => (
             <div key={k} className="dayRow">
@@ -440,59 +501,73 @@ export function Analytics() {
         <Activity d={d} />
       </div>
       <section className="panel pad stack space">
-        <h2>Mức độ nắm vững</h2>
+        <h2>{tr('Mức độ nắm vững')}</h2>
         <p>
-          Điểm ước tính gồm 70% tỷ lệ đúng theo lần trả lời mới nhất của từng câu và 30% tỷ lệ lab cùng
-          thử thách đã xác nhận. Chỉ tính sau khi trả lời đủ bộ câu hỏi. Câu tự luận do bạn tự chấm.
+          {tr(
+            'Điểm ước tính gồm 70% tỷ lệ đúng theo lần trả lời mới nhất của từng câu và 30% tỷ lệ lab cùng thử thách đã xác nhận. Chỉ tính sau khi trả lời đủ bộ câu hỏi. Câu tự luận do bạn tự chấm.',
+          )}
         </p>
         {topics.map((t) => (
           <div key={t.w.id}>
             <div className="row">
-              <Link to={'/bai/' + t.w.id}>{t.w.title}</Link>
-              <b>{t.mastery === null ? 'Chưa đủ dữ liệu' : t.mastery + '%'}</b>
+              <Link to={'/bai/' + t.w.id}>{tr(t.w.title)}</Link>
+              <b>{t.mastery === null ? tr('Chưa đủ dữ liệu') : t.mastery + '%'}</b>
             </div>
             <small>
-              {t.seen} câu đã thử · {t.n}/{t.total} thực hành{' '}
-              {t.weak.length ? '· Ôn ' + [...new Set(t.weak.map((q) => q.topic))].join(', ') : ''}
+              {t.seen}
+              {tr(' câu đã thử · ')}
+              {t.n}/{t.total}
+              {tr(' thực hành')}{' '}
+              {t.weak.length ? tr('· Ôn ') + [...new Set(t.weak.map((q) => q.topic))].join(', ') : ''}
             </small>
             {t.mastery !== null && <Meter value={t.mastery} />}
           </div>
         ))}
         <p>
-          Độ chính xác qua {answers.length} lượt trả lời{' '}
-          <b>{accuracy === null ? '—' : accuracy + '%'}</b> · Thực hành {finished}/{allLabs.length} · Tỷ
-          lệ nhớ khi ôn lại{' '}
+          {tr('Độ chính xác qua ')}
+          {answers.length}
+          {tr(' lượt trả lời')} <b>{accuracy === null ? '—' : accuracy + '%'}</b>
+          {tr(' · Thực hành ')}
+          {finished}/{allLabs.length}
+          {tr(' · Tỷ lệ nhớ khi ôn lại')}{' '}
           <b>
             {repeated.length
               ? pct(repeated.filter((x) => x.rate !== 'Again').length, repeated.length) + '%'
               : '—'}
           </b>{' '}
-          ({repeated.length} lượt, bỏ lần đầu, tính mọi mức trừ Again).
+          ({repeated.length}
+          {tr(' lượt, bỏ lần đầu, tính mọi mức trừ Again).')}
         </p>
-        <h2>Kiến thức theo chủ đề</h2>
+        <h2>{tr('Kiến thức theo chủ đề')}</h2>
         <small>
-          Số câu đúng theo lần trả lời gần nhất trên tổng số câu đã thử. Chủ đề chưa làm được để trống.
+          {tr(
+            'Số câu đúng theo lần trả lời gần nhất trên tổng số câu đã thử. Chủ đề chưa làm được để trống.',
+          )}
         </small>
         {topics.map((t) => (
           <details key={t.w.id}>
-            <summary>{t.w.title}</summary>
+            <summary>{tr(t.w.title)}</summary>
             {t.breakdown.map((b) => (
               <div className="row space" key={b.name}>
-                <span>{b.name}</span>
+                <span>
+                  <CourseText text={b.name} />
+                </span>
                 <span>{b.tried ? b.correct + ' / ' + b.tried : '—'}</span>
               </div>
             ))}
           </details>
         ))}
-        <h2>Câu thường sai</h2>
+        <h2>{tr('Câu thường sai')}</h2>
         {wrong.length ? (
           wrong.map(({ q, w, n }) => (
             <Link key={q.id} to={'/quiz/' + w.id}>
-              {n} lần · {q.prompt}
+              {n}
+              {tr(' lần · ')}
+              <CourseText text={q.prompt} />
             </Link>
           ))
         ) : (
-          <Empty>Chưa có câu sai.</Empty>
+          <Empty>{tr('Chưa có câu sai.')}</Empty>
         )}
       </section>
     </Page>

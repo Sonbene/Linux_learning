@@ -39,3 +39,13 @@ npm run e2e
 
 Xem bài trên điện thoại và desktop, chọn các nút sơ đồ, làm quiz, mở gợi ý, thử offline và nạp backup cũ. Cập nhật README và ROADMAP. Chỉ đánh dấu đã kiểm tra các lệnh đã chạy.
 
+
+### Localization
+
+Keep stable IDs, original Vietnamese technical explanations, code and formulas
+in the existing content files. English UI and reviewed public passages can be
+added to `src/lib/en.json` using exact Vietnamese source text as keys; static
+translations override on-device machine translation. Never replace state keys,
+answer indexes or user-generated data with translated strings. Render only
+authored public course passages with `CourseText` / `MD course`; do not pass
+personal notes or logs. Test both languages when updating shared components.

@@ -95,3 +95,21 @@ Trong **Cài đặt**, dùng **Xuất JSON** trước khi đổi máy, đổi do
 ## Thêm bài
 
 Thêm `lesson.md` và `module.json` dưới `src/content/lessons/<id>/`, theo [hướng dẫn nội dung](CONTENT_GUIDE.md), [mẫu](LESSON_TEMPLATE.md) và [prompt](prompts/generate-next-lesson.md). Xem [kiến trúc](ARCHITECTURE.md) và [quy trình đóng góp](CONTRIBUTING.md).
+
+### Vietnamese / English (VI / EN)
+
+Use the selector in the header or Settings. Vietnamese remains the canonical
+course edition. The English interface, curriculum titles and lesson summaries
+are bundled and work offline. English lesson paragraphs, diagrams, lab
+instructions, questions and built-in flashcards can be translated progressively
+by a compatible browser's on-device Translator API after clicking **Enable
+lesson translation**. This is machine translation, not a reviewed English
+edition; validate terminology and technical claims against the original.
+Unsupported browsers keep the original Vietnamese content visible and display
+a fallback notice (browser page translation is another option). Code fences,
+inline code, math expressions and link targets are not sent through the
+translator. Existing learning data and IDs are unchanged. The language choice
+is browser-local, separate from the progress backup; translated public passages
+are cached best-effort in IndexedDB, keyed by the original text. No application
+translation server or paid API is used. Personal notes, journals, custom cards,
+terminal history and learning records are not sent to the translation model.

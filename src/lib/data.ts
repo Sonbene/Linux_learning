@@ -168,15 +168,21 @@ export function day(offset = 0, now = new Date()) {
     String(d.getDate()).padStart(2, '0'),
   ].join('-')
 }
-export const dateTime = (ts: number) =>
-  new Date(ts).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
+export const dateTime = (ts: number, lang: 'vi' | 'en' = 'vi') =>
+  new Date(ts).toLocaleString(lang === 'en' ? 'en-US' : 'vi-VN', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+  })
 export const pct = (n: number, t: number) => (t ? Math.round((100 * n) / t) : 0)
-export const duration = (sec: number) =>
+export const duration = (sec: number, lang: 'vi' | 'en' = 'vi') =>
   sec < 60
-    ? sec + ' giây'
+    ? sec + (lang === 'en' ? ' sec' : ' giây')
     : sec < 3600
-      ? Math.floor(sec / 60) + ' phút'
-      : Math.floor(sec / 3600) + ' giờ ' + Math.floor((sec % 3600) / 60) + ' phút'
+      ? Math.floor(sec / 60) + (lang === 'en' ? ' min' : ' phút')
+      : Math.floor(sec / 3600) +
+        (lang === 'en' ? ' h ' : ' giờ ') +
+        Math.floor((sec % 3600) / 60) +
+        (lang === 'en' ? ' min' : ' phút')
 export const score = (a: Attempt) => {
   const v = Object.values(a.answers)
   return pct(v.filter(Boolean).length, v.length)

@@ -1920,3 +1920,54 @@ pre {
 .prose :not(pre) > code {
   overflow-wrap: anywhere;
 }
+
+/* Language setting is separate from learning data; keep it accessible on phones. */
+.languageSelect {
+  min-width: 0;
+  width: auto;
+  max-width: 9.5rem;
+  font-size: 0.82rem;
+  padding: 0.38rem 0.45rem;
+}
+.translationNotice {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  justify-content: space-between;
+  padding: 0.8rem 1rem;
+  margin-bottom: 1rem;
+  border: 1px solid var(--line, #44556c);
+  border-radius: 0.65rem;
+}
+.translationNotice div {
+  min-width: 0;
+}
+.translationNotice small {
+  display: block;
+  margin-top: 0.25rem;
+  line-height: 1.5;
+}
+.translationNotice button {
+  flex-shrink: 0;
+}
+@media (max-width: 670px) {
+  .top .languageSelect {
+    max-width: 4.2rem;
+  }
+  .translationNotice {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+}
+@media (max-width: 400px) {
+  .top .wordmark {
+    font-size: 0.76rem;
+  }
+  .topActions {
+    gap: 0.25rem;
+  }
+  .top .languageSelect {
+    max-width: 3.6rem;
+  }
+}

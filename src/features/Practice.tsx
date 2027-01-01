@@ -1,3 +1,4 @@
+import { CourseText, useLocale } from '../lib/locale'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Check, ChevronDown, ChevronUp, CornerDownLeft, RotateCcw, SquareTerminal } from 'lucide-react'
@@ -16,6 +17,8 @@ import {
 import { complete, goals, newFS, run } from '../lib/shell'
 import { ChooseLesson, contains, Empty, Filter, Meter, Modal, Page } from '../components/common'
 export function Terminal() {
+  const { t } = useLocale()
+
   const { d, set, notify } = useStore(),
     fs = d.fs ?? newFS()
   const [line, type] = useState(''),
@@ -28,7 +31,7 @@ export function Terminal() {
   function execute() {
     const result = run(fs, line)
     add('dev@board:' + fs.cwd + ' $ ' + line, result.output, result.error, result.clear)
-    if (result.fs.wins.length > fs.wins.length) notify('Đã vượt thử thách ' + result.fs.wins.length)
+    if (result.fs.wins.length > fs.wins.length) notify(t('Đã vượt thử thách ') + result.fs.wins.length)
     set({ fs: result.fs })
     seek(result.fs.history.length)
     type('')
@@ -53,11 +56,11 @@ export function Terminal() {
   return (
     <Page
       title="Terminal"
-      info="Mô phỏng cục bộ · Không chạy lệnh trên Linux thật hoặc máy chủ."
+      info={t('Mô phỏng cục bộ · Không chạy lệnh trên Linux thật hoặc máy chủ.')}
       action={
         <button
           onClick={() => {
-            if (confirm('Đặt lại hệ tệp mô phỏng, lịch sử và thử thách terminal?')) {
+            if (confirm(t('Đặt lại hệ tệp mô phỏng, lịch sử và thử thách terminal?'))) {
               set({ fs: newFS() })
               print([])
               seek(0)
@@ -66,7 +69,7 @@ export function Terminal() {
           }}
         >
           <RotateCcw />
-          Đặt lại
+          {t('Đặt lại')}
         </button>
       }
     >
@@ -76,11 +79,11 @@ export function Terminal() {
             <SquareTerminal />
             dev@board
           </span>
-          <small>Shell mô phỏng</small>
+          <small>{t('Shell mô phỏng')}</small>
         </div>
         <div className="output" ref={shell} onClick={() => input.current?.focus()}>
           {screen.length === 0 && (
-            <div className="welcome">Embedded Linux Mastery · gõ help để xem lệnh</div>
+            <div className="welcome">{t('Embedded Linux Mastery · gõ help để xem lệnh')}</div>
           )}
           {screen.map((s, i) => (
             <div key={i}>
@@ -96,7 +99,7 @@ export function Terminal() {
           >
             <span>{fs.cwd} $ </span>
             <input
-              aria-label="Nhập lệnh"
+              aria-label={t('Nhập lệnh')}
               value={line}
               ref={input}
               autoCapitalize="none"
@@ -122,21 +125,21 @@ export function Terminal() {
         </div>
         <div className="flex toolbar">
           <button onClick={tab}>Tab</button>
-          <button aria-label="Lệnh trước" onClick={() => history(-1)}>
+          <button aria-label={t('Lệnh trước')} onClick={() => history(-1)}>
             <ChevronUp />
           </button>
-          <button aria-label="Lệnh sau" onClick={() => history(1)}>
+          <button aria-label={t('Lệnh sau')} onClick={() => history(1)}>
             <ChevronDown />
           </button>
           <button onClick={execute}>
             <CornerDownLeft />
-            Chạy
+            {t('Chạy')}
           </button>
         </div>
       </div>
       <section className="space panel pad stack">
         <div className="row">
-          <h2>Thử thách terminal</h2>
+          <h2>{t('Thử thách terminal')}</h2>
           <b>
             {idx}/{goals.length}
           </b>
@@ -144,31 +147,33 @@ export function Terminal() {
         {goals.map((g, i) => (
           <div className={idx === i ? 'callout' : 'muted'} key={g.title}>
             {i < idx ? <Check /> : i + 1 + '. '}
-            {g.title}
+            <CourseText text={g.title} />
             {i === idx && (
               <details>
-                <summary>Gợi ý</summary>
-                <p>{g.hint}</p>
+                <summary>{t('Gợi ý')}</summary>
+                <p>
+                  <CourseText text={g.hint} />
+                </p>
               </details>
             )}
           </div>
         ))}
         <details>
-          <summary>Giới hạn mô phỏng</summary>
+          <summary>{t('Giới hạn mô phỏng')}</summary>
           <p>
-            Chấm lần lượt theo trạng thái sau mỗi lệnh thành công. Hỗ trợ file văn bản, đường dẫn, pipe
-            đơn giản và &gt;, &gt;&gt; ở cuối. grep dùng chuỗi con. Quyền chỉ mô phỏng đọc và ghi file
-            của chủ sở hữu. Không có process, timestamp, biến shell, compiler, mạng, thiết bị hay quyền
-            thư mục thật. Lệnh lỗi được hoàn tác. Lưu 200 lệnh gần nhất, giới hạn trạng thái 600.000 ký
-            tự. Không nhập bí mật.
+            {t(
+              'Chấm lần lượt theo trạng thái sau mỗi lệnh thành công. Hỗ trợ file văn bản, đường dẫn, pipe đơn giản và &gt;, &gt;&gt; ở cuối. grep dùng chuỗi con. Quyền chỉ mô phỏng đọc và ghi file của chủ sở hữu. Không có process, timestamp, biến shell, compiler, mạng, thiết bị hay quyền thư mục thật. Lệnh lỗi được hoàn tác. Lưu 200 lệnh gần nhất, giới hạn trạng thái 600.000 ký tự. Không nhập bí mật.',
+            )}
           </p>
         </details>
-        <Link to="/lenh">Tra cứu các lệnh hỗ trợ</Link>
+        <Link to="/lenh">{t('Tra cứu các lệnh hỗ trợ')}</Link>
       </section>
     </Page>
   )
 }
 function QuestionView({ q, submit }: { q: Question; submit: (ok: boolean) => void }) {
+  const { t } = useLocale()
+
   const [chosen, choose] = useState<number[]>([]),
     [result, done] = useState<boolean>(),
     [response, write] = useState(''),
@@ -176,13 +181,15 @@ function QuestionView({ q, submit }: { q: Question; submit: (ok: boolean) => voi
   return (
     <div className="stack">
       <small>
-        {q.type} · {q.topic}
+        {t(q.type)} · <CourseText text={q.topic} />
       </small>
-      <h2>{q.prompt}</h2>
+      <h2>
+        <CourseText text={q.prompt} />
+      </h2>
       {q.type === 'Tự luận' ? (
         <>
           <textarea
-            aria-label="Câu trả lời"
+            aria-label={t('Câu trả lời')}
             rows={4}
             value={response}
             readOnly={self}
@@ -190,7 +197,7 @@ function QuestionView({ q, submit }: { q: Question; submit: (ok: boolean) => voi
           />
           {!self && (
             <button disabled={!response.trim()} onClick={() => show(true)}>
-              Xem tiêu chí tự chấm
+              {t('Xem tiêu chí tự chấm')}
             </button>
           )}
         </>
@@ -217,40 +224,44 @@ function QuestionView({ q, submit }: { q: Question; submit: (ok: boolean) => voi
                 checked={chosen.includes(i)}
                 onChange={() => choose(q.type === 'Chọn nhiều' ? toggle(chosen, i) : [i])}
               />
-              {o}
+              <CourseText text={o} />
               {result !== undefined && q.correct.includes(i) && <Check />}
             </label>
           ))}
           {result === undefined && (
             <button className="primary" disabled={!chosen.length} onClick={() => done(mark(q, chosen))}>
-              Kiểm tra
+              {t('Kiểm tra')}
             </button>
           )}
         </>
       )}
       {(self || result !== undefined) && (
         <div className="callout">
-          <b>{self ? 'Tự đánh giá' : result ? 'Chính xác' : 'Cần xem lại'}</b>
-          <p>{q.explanation}</p>
+          <b>{self ? t('Tự đánh giá') : result ? t('Chính xác') : t('Cần xem lại')}</b>
+          <p>
+            <CourseText text={q.explanation} />
+          </p>
         </div>
       )}
       {self && (
         <div className="flex">
-          <button onClick={() => submit(false)}>Chưa đạt</button>
+          <button onClick={() => submit(false)}>{t('Chưa đạt')}</button>
           <button className="primary" onClick={() => submit(true)}>
-            Đạt
+            {t('Đạt')}
           </button>
         </div>
       )}
       {result !== undefined && (
         <button className="primary" onClick={() => submit(result)}>
-          Tiếp tục
+          {t('Tiếp tục')}
         </button>
       )}
     </div>
   )
 }
 export function Quiz({ id }: { id: string }) {
+  const { t, lang } = useLocale()
+
   const { d, set } = useStore(),
     go = useNavigate()
   const lesson = modules[id] ?? modules[ready[0].id]!,
@@ -285,7 +296,7 @@ export function Quiz({ id }: { id: string }) {
   return (
     <Page
       title="Quiz"
-      info={'Ngưỡng đạt ' + d.pass + '% · Câu tự luận tự chấm theo tiêu chí'}
+      info={t('Ngưỡng đạt ') + d.pass + t('% · Câu tự luận tự chấm theo tiêu chí')}
       action={!round.length && <ChooseLesson id={lesson.id} onChange={(x) => go('/quiz/' + x)} />}
     >
       <div className="narrow stack">
@@ -294,14 +305,15 @@ export function Quiz({ id }: { id: string }) {
             <>
               <div className="row">
                 <b>
-                  Câu {index + 1}/{round.length}
+                  {t('Câu ')}
+                  {index + 1}/{round.length}
                 </b>
                 <button
                   onClick={() => {
-                    if (confirm('Bỏ lượt đang làm?')) load([])
+                    if (confirm(t('Bỏ lượt đang làm?'))) load([])
                   }}
                 >
-                  Dừng
+                  {t('Dừng')}
                 </button>
               </div>
               <Meter value={(100 * index) / round.length} />
@@ -309,30 +321,36 @@ export function Quiz({ id }: { id: string }) {
             </>
           ) : (
             <>
-              <Link to={'/bai/' + lesson.id}>{byId(lesson.id)?.title}</Link>
+              <Link to={'/bai/' + lesson.id}>{t(byId(lesson.id)?.title ?? '')}</Link>
               <h2>
                 {last
-                  ? 'Lần gần nhất · ' +
+                  ? t('Lần gần nhất · ') +
                     score(last) +
                     '% · ' +
-                    (score(last) >= last.pass ? 'Đạt' : 'Chưa đạt')
-                  : 'Kiểm tra khả năng vận dụng'}
+                    (score(last) >= last.pass ? t('Đạt') : t('Chưa đạt'))
+                  : t('Kiểm tra khả năng vận dụng')}
               </h2>
               <p>
-                {qs.length} câu theo thứ tự ngẫu nhiên. Mỗi câu một điểm, câu chọn nhiều cần đúng toàn bộ
-                lựa chọn. Lịch sử lưu sau khi hoàn tất lượt.
+                {qs.length}
+                {t(
+                  ' câu theo thứ tự ngẫu nhiên. Mỗi câu một điểm, câu chọn nhiều cần đúng toàn bộ lựa chọn. Lịch sử lưu sau khi hoàn tất lượt.',
+                )}
               </p>
               <div className="flex">
                 <button className="primary" onClick={() => start(qs)}>
-                  Bắt đầu quiz
+                  {t('Bắt đầu quiz')}
                 </button>
                 {!!wrong.length && (
-                  <button onClick={() => start(wrong)}>Làm lại {wrong.length} câu sai</button>
+                  <button onClick={() => start(wrong)}>
+                    {t('Làm lại ')}
+                    {wrong.length}
+                    {t(' câu sai')}
+                  </button>
                 )}
               </div>
               {!!wrong.length && (
                 <p>
-                  Nên ôn{' '}
+                  {t('Nên ôn')}{' '}
                   <Link to={'/bai/' + lesson.id}>
                     {[...new Set(wrong.map((q) => q.topic))].join(', ')}
                   </Link>
@@ -343,16 +361,19 @@ export function Quiz({ id }: { id: string }) {
           )}
         </section>
         <section className="panel pad stack">
-          <h2>Lịch sử quiz</h2>
-          {!attempts.length && <Empty>Chưa hoàn tất lượt nào.</Empty>}
+          <h2>{t('Lịch sử quiz')}</h2>
+          {!attempts.length && <Empty>{t('Chưa hoàn tất lượt nào.')}</Empty>}
           {attempts.map((a) => (
             <details key={a.at}>
               <summary>
-                {dateTime(a.at)} · {a.full ? 'Cả bài' : 'Câu sai'} · {score(a)}% (mốc {a.pass}%)
+                {dateTime(a.at, lang)} · {a.full ? t('Cả bài') : t('Câu sai')} · {score(a)}
+                {t('% (mốc ')}
+                {a.pass}%)
               </summary>
               {Object.entries(a.answers).map(([key, v]) => (
                 <p key={key}>
-                  {v ? 'Đúng' : 'Sai'} · {qs.find((q) => q.id === key)?.prompt ?? key}
+                  {v ? t('Đúng') : 'Sai'} ·{' '}
+                  <CourseText text={qs.find((q) => q.id === key)?.prompt ?? key} />
                 </p>
               ))}
             </details>
@@ -363,10 +384,12 @@ export function Quiz({ id }: { id: string }) {
   )
 }
 function NewCard({ id, close }: { id: string; close: () => void }) {
+  const { t } = useLocale()
+
   const { d, set } = useStore()
   const [lesson, select] = useState(id || ready[0].id)
   return (
-    <Modal title="Tạo flashcard" close={close}>
+    <Modal title={t('Tạo flashcard')} close={close}>
       <form
         className="stack"
         onSubmit={(e) => {
@@ -391,23 +414,25 @@ function NewCard({ id, close }: { id: string; close: () => void }) {
       >
         <ChooseLesson id={lesson} onChange={select} />
         <label>
-          Chủ đề
+          {t('Chủ đề')}
           <input name="topic" required defaultValue="Cá nhân" />
         </label>
         <label>
-          Câu hỏi
+          {t('Câu hỏi')}
           <textarea name="front" required />
         </label>
         <label>
-          Đáp án
+          {t('Đáp án')}
           <textarea name="back" required />
         </label>
-        <button className="primary">Lưu thẻ</button>
+        <button className="primary">{t('Lưu thẻ')}</button>
       </form>
     </Modal>
   )
 }
 export function Cards({ id, q }: { id: string; q: string }) {
+  const { t, lang } = useLocale()
+
   const { d, set } = useStore(),
     go = useNavigate()
   const [now, time] = useState(Date.now),
@@ -444,57 +469,60 @@ export function Cards({ id, q }: { id: string; q: string }) {
       title="Flashcard"
       info={
         queue.filter((x) => d.schedule[x.id]).length +
-        ' thẻ đến hạn · ' +
+        t(' thẻ đến hạn · ') +
         queue.filter((x) => !d.schedule[x.id]).length +
-        ' thẻ mới · ' +
+        t(' thẻ mới · ') +
         filtered.length +
-        ' thẻ trong bộ lọc'
+        t(' thẻ trong bộ lọc')
       }
       action={
         <button className="primary" onClick={() => create(true)}>
-          Tạo thẻ
+          {t('Tạo thẻ')}
         </button>
       }
     >
       <div className="flex spaceBelow">
         <ChooseLesson
           id={id}
-          all="Tất cả bài"
+          all={t('Tất cả bài')}
           onChange={(x) => {
             pick('')
             search('')
             go('/the/' + x)
           }}
         />
-        <select aria-label="Chủ đề" value={topic} onChange={(e) => pick(e.target.value)}>
-          <option value="">Mọi chủ đề</option>
+        <select aria-label={t('Chủ đề')} value={topic} onChange={(e) => pick(e.target.value)}>
+          <option value="">{t('Mọi chủ đề')}</option>
           {[...new Set(all.map((c) => c.topic))].map((x) => (
-            <option key={x}>{x}</option>
+            <option key={x} value={x}>
+              {t(x)}
+            </option>
           ))}
         </select>
-        <Filter q={find} set={search} placeholder="Lọc thẻ…" />
+        <Filter q={find} set={search} placeholder={t('Lọc thẻ…')} />
       </div>
       <div className="narrow stack">
         <section className="panel pad flash stack">
           {c ? (
             <>
               <Link to={'/bai/' + c.lesson}>
-                {byId(c.lesson)?.title} · {c.topic}
+                {t(byId(c.lesson)?.title ?? '')} ·{' '}
+                {bank.some((x) => x.id === c.id) ? <CourseText text={c.topic} /> : c.topic}
               </Link>
-              <h2>{c.front}</h2>
+              <h2>{bank.some((x) => x.id === c.id) ? <CourseText text={c.front} /> : c.front}</h2>
               {revealed !== c.id ? (
                 <button className="primary" onClick={() => show(c.id)}>
-                  Hiện đáp án
+                  {t('Hiện đáp án')}
                 </button>
               ) : (
                 <>
-                  <p>{c.back}</p>
+                  <p>{bank.some((x) => x.id === c.id) ? <CourseText text={c.back} /> : c.back}</p>
                   <div className="flex ratings">
                     {(['Again', 'Hard', 'Good', 'Easy'] as const).map((r) => {
                       const n = nextReview(d.schedule[c.id], r)
                       return (
                         <button key={r} onClick={() => review(r)}>
-                          {r} <small>{n.days ? n.days + ' ngày' : '10 phút'}</small>
+                          {r} <small>{n.days ? n.days + t(' ngày') : t('10 phút')}</small>
                         </button>
                       )
                     })}
@@ -505,43 +533,44 @@ export function Cards({ id, q }: { id: string; q: string }) {
           ) : (
             <Empty>
               {filtered.length
-                ? 'Đã ôn xong. Lượt tiếp theo ' + dateTime(due(sorted[0]))
-                : 'Không có thẻ phù hợp.'}
+                ? t('Đã ôn xong. Lượt tiếp theo ') + dateTime(due(sorted[0]), lang)
+                : t('Không có thẻ phù hợp.')}
             </Empty>
           )}
         </section>
         <details className="panel pad" open={exact && !c}>
-          <summary>Tất cả thẻ và lịch hẹn</summary>
+          <summary>{t('Tất cả thẻ và lịch hẹn')}</summary>
           {sorted.map((x) => (
             <details key={x.id} open={exact && !c}>
               <summary>
-                {x.front} · {due(x) ? dateTime(due(x)) : 'Mới'}
+                {bank.some((card) => card.id === x.id) ? <CourseText text={x.front} /> : x.front} ·{' '}
+                {due(x) ? dateTime(due(x), lang) : t('Mới')}
               </summary>
-              <p>{x.back}</p>
+              <p>{bank.some((card) => card.id === x.id) ? <CourseText text={x.back} /> : x.back}</p>
             </details>
           ))}
         </details>
         <details className="panel pad">
-          <summary>Lịch sử ôn tập</summary>
+          <summary>{t('Lịch sử ôn tập')}</summary>
           {!d.reviews.some((r) => filtered.some((x) => x.id === r.card)) && (
-            <Empty>Chưa đánh giá thẻ.</Empty>
+            <Empty>{t('Chưa đánh giá thẻ.')}</Empty>
           )}
           {[...d.reviews].reverse().map((r, i) => {
             const card = filtered.find((x) => x.id === r.card)
             return card ? (
               <p key={i}>
-                {dateTime(r.at)} · {r.rate} · {card.front}
+                {dateTime(r.at, lang)} · {r.rate} ·{' '}
+                {bank.some((x) => x.id === card.id) ? <CourseText text={card.front} /> : card.front}
               </p>
             ) : null
           })}
         </details>
         <details className="panel pad">
-          <summary>Cách lên lịch</summary>
+          <summary>{t('Cách lên lịch')}</summary>
           <p>
-            Biến thể SM-2. Again đặt lại chuỗi, ôn sau 10 phút. Hard nhân khoảng cũ với 1,2 (ít nhất 1
-            ngày). Good lần đầu 1 ngày, lần hai 6 ngày, sau đó nhân hệ số dễ. Easy nhân thêm 1,3 và tối
-            thiểu 4 ngày. Hệ số ban đầu 2,5, thay đổi lần lượt −0,2 / −0,15 / 0 / +0,15, giới hạn 1,3 đến
-            3. Làm tròn ngày, mỗi ngày 24 giờ.
+            {t(
+              'Biến thể SM-2. Again đặt lại chuỗi, ôn sau 10 phút. Hard nhân khoảng cũ với 1,2 (ít nhất 1 ngày). Good lần đầu 1 ngày, lần hai 6 ngày, sau đó nhân hệ số dễ. Easy nhân thêm 1,3 và tối thiểu 4 ngày. Hệ số ban đầu 2,5, thay đổi lần lượt −0,2 / −0,15 / 0 / +0,15, giới hạn 1,3 đến 3. Làm tròn ngày, mỗi ngày 24 giờ.',
+            )}
           </p>
         </details>
       </div>
