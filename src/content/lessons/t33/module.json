@@ -1,0 +1,631 @@
+{
+  "id": "t33",
+  "summary": "U-Boot sandbox, command table, argc/argv, Kconfig và validation.",
+  "objectives": [
+    "U-Boot sandbox, Kconfig and command infrastructure",
+    "U_BOOT_CMD, argc/argv, return code, help text",
+    "Parsing, limits, error handling and read-only policies",
+    "Environment variables, command expansion and tests"
+  ],
+  "diagram": [
+    [
+      "U-Boot sandbox",
+      "Build U-Boot như chương trình host để kiểm generic code, không mô phỏng đầy đủ silicon."
+    ],
+    [
+      "Command table",
+      "Macro đăng ký metadata và handler, không tạo syscall Linux."
+    ],
+    [
+      "argc và argv",
+      "argc tính cả tên command; argv là mảng token đã parse."
+    ],
+    [
+      "CMD_RET_USAGE",
+      "Return code là hợp đồng với CLI, không phải số tùy ý."
+    ],
+    [
+      "Command expansion",
+      "Shell/CLI phân tích token trước handler."
+    ],
+    [
+      "Kconfig và Kbuild command",
+      "Cấu hình, object và linker list phải đi cùng nhau."
+    ]
+  ],
+  "interviews": [
+    "Giải thích U-Boot sandbox; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Command table; cơ chế, giới hạn và ví dụ?",
+    "Giải thích argc và argv; cơ chế, giới hạn và ví dụ?",
+    "Giải thích CMD_RET_USAGE; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Command expansion; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Kconfig và Kbuild command; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Read-only contract; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Command test; cơ chế, giới hạn và ví dụ?"
+  ],
+  "check": [
+    "U-Boot sandbox — giải thích cơ chế và kiểm",
+    "Command table — giải thích cơ chế và kiểm",
+    "argc và argv — giải thích cơ chế và kiểm",
+    "CMD_RET_USAGE — giải thích cơ chế và kiểm",
+    "Command expansion — giải thích cơ chế và kiểm",
+    "Kconfig và Kbuild command — giải thích cơ chế và kiểm"
+  ],
+  "ai": "Nhận định AI cần review: Sandbox PASS chứng minh mọi board chạy. Kiểm bằng source đúng tag, model âm và independent oracle. Đối chiếu arch/sandbox, config và version; test board riêng.",
+  "resources": [
+    [
+      "U-Boot command implementation",
+      "https://docs.u-boot.org/en/v2025.01/develop/commands.html"
+    ],
+    [
+      "Sandbox",
+      "https://docs.u-boot.org/en/v2025.01/arch/sandbox/sandbox.html"
+    ],
+    [
+      "Command line",
+      "https://docs.u-boot.org/en/v2025.01/usage/cmdline.html"
+    ],
+    [
+      "Command header",
+      "https://github.com/u-boot/u-boot/blob/v2025.01/include/command.h"
+    ],
+    [
+      "Dispatcher",
+      "https://github.com/u-boot/u-boot/blob/v2025.01/common/command.c"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t33-l1",
+      "title": "Kiểm model: Lệnh trong U-Boot sandbox",
+      "goal": "Thêm lệnh chỉ đọc có help và kiểm tra tham số.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+      "tools": "GCC, Make, notebook",
+      "minutes": 60,
+      "commands": "cd labs/t33\nmake check",
+      "steps": [
+        "Dự đoán các assertion/output, ghi state trước/sau.",
+        "Chạy make check ghi actual.",
+        "Thử mutation trong bản sao, sửa và kiểm lại."
+      ],
+      "expected": "PASS: a=101, b=202; invalid, excess and missing rejected",
+      "why": "lookup kiểm count và pointer trước khi đọc; loop chỉ so hai tên, ghi *out đúng sau match. main giữ output 999 rồi 101, 202, sau lỗi vẫn 202. labinfo.c là adapter U-Boot độc lập dùng callback ABI v2025.01 và CMD_RET_*; không phải cùng binary với model. Khi review, check argc trước strcmp và không merge host enum với U-Boot enum. Hợp đồng success chỉ một dòng bank/id. Đọc include/command.h, common/command.c và cmd/Makefile; so table entries và caller. Bài này không thực hiện một lệnh ghi memory hay environment persistent.",
+      "pitfall": "a0 cũng được chấp nhận vì prefix.",
+      "debug": "So strcmp toàn chuỗi, test a0 và a.",
+      "criteria": [
+        "Prediction khớp oracle",
+        "Có một negative và repaired PASS"
+      ],
+      "extra": "Viết lại parser bank chỉ đọc từ mô tả, thêm uppercase, empty và overlong input tests; ghi usage/failure/success, giữ output không đổi nếu lỗi.",
+      "hints": [
+        "Build U-Boot như chương trình host để kiểm generic code, không mô phỏng đầy đủ silicon.",
+        "So strcmp toàn chuỗi, test a0 và a."
+      ],
+      "solution": "PASS: a=101, b=202; invalid, excess and missing rejected Đổi strcmp exact thành kiểm prefix trong bản copy: case a0 phải fail assertion; khôi phục và kiểm cả a/b/argc."
+    },
+    {
+      "id": "t33-l2",
+      "title": "Source walk và phản ví dụ: CMD_RET_USAGE",
+      "goal": "Lần theo contract thật và giới hạn.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+      "tools": "Source upstream, tài liệu chính thức, notebook",
+      "minutes": 60,
+      "commands": "# Đọc source đúng tag; xem link ở phần tài liệu\ncd labs/t33\nmake check",
+      "steps": [
+        "Tra hai reference và tìm caller/config.",
+        "So tình huống 3/4 với source, xác định nơi update state.",
+        "Viết table assumptions/evidence/limit."
+      ],
+      "expected": "USAGE trong model",
+      "why": "argc3 vượt contract; dispatcher upstream cũng có thể chặn trước handler.",
+      "pitfall": "argv[1] hợp lệ là đủ, bỏ phần dư.",
+      "debug": "So help, maxargs và test excess đúng layer.",
+      "criteria": [
+        "Có ít nhất hai nguồn",
+        "Nêu đúng assumption và phản ví dụ"
+      ],
+      "extra": "Tự viết parser cho lựa chọn bank mô phỏng",
+      "hints": [
+        "Return code là hợp đồng với CLI, không phải số tùy ý.",
+        "So help, maxargs và test excess đúng layer."
+      ],
+      "solution": "argc3 vượt contract; dispatcher upstream cũng có thể chặn trước handler. So help, maxargs và test excess đúng layer."
+    },
+    {
+      "id": "t33-l4",
+      "title": "Kiểm chứng tích hợp: Command test",
+      "goal": "Patch nhỏ, help và bảng 5 kết quả đúng. Chạy trong sandbox, không flash",
+      "env": "Guest Linux/board riêng nếu có; không có thì offline/source review, ghi PENDING.",
+      "tools": "Notebook, tool theo tài liệu",
+      "minutes": 90,
+      "commands": "# Xem lệnh và điều kiện tại phần lab 2/3 của bài\ncd labs/t33\nmake check",
+      "steps": [
+        "Lập baseline với version/config, giữ hash.",
+        "Thực hiện thao tác được phép trong môi trường lab hoặc vẽ plan nếu thiếu.",
+        "So evidence và nêu recovery/limitation."
+      ],
+      "expected": "Chỉ claim host model",
+      "why": "Handler ABI, linker list và config chưa được thực thi.",
+      "pitfall": "Board release đã được xác nhận.",
+      "debug": "Build sandbox v2025.01, help và năm đối số, ghi actual nếu có.",
+      "criteria": [
+        "Evidence table có version",
+        "Không bịa guest/board result"
+      ],
+      "extra": "Viết lại command từ mô tả, lưu patch tách biệt",
+      "hints": [
+        "Test hành vi qua dispatcher và host model ở hai tầng.",
+        "Build sandbox v2025.01, help và năm đối số, ghi actual nếu có."
+      ],
+      "solution": "Handler ABI, linker list và config chưa được thực thi. Trong checkout U-Boot v2025.01 dùng riêng, make O=out sandbox_defconfig và make O=out -j2. Copy file labinfo.c vào cmd/ của bản copy, thêm obj-$(CONFIG_SANDBOX) += labinfo.o vào cmd/Makefile trong bản copy rồi build; chạy out/u-boot -c \"help labinfo\" và out/u-boot -c \"labinfo a\". Thử b, a0, thiếu, thừa, xem return theo CLI. Không copy patch vào BSP production. Nếu build dependency thiếu, giữ host test và source audit. Các bước không được gọi saveenv, flash, md/mw trên board. So source include/command.h và common/command.c đúng tag."
+    }
+  ],
+  "challenge": {
+    "id": "t33-l3",
+    "title": "Thử thách độc lập: Lệnh trong U-Boot sandbox",
+    "goal": "Viết lại parser bank chỉ đọc từ mô tả, thêm uppercase, empty và overlong input tests; ghi usage/failure/success, giữ output không đổi nếu lỗi.",
+    "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+    "tools": "GCC, Make, notebook",
+    "minutes": 80,
+    "commands": "cd labs/t33\nmake check",
+    "steps": [
+      "Viết prediction và test thêm trước khi xem hint.",
+      "Tái hiện mutation trong copy, ghi failure.",
+      "Sửa, chạy lại; viết RCA và giới hạn."
+    ],
+    "expected": "PASS: a=101, b=202; invalid, excess and missing rejected; test bổ sung phải bắt lỗi.",
+    "why": "lookup kiểm count và pointer trước khi đọc; loop chỉ so hai tên, ghi *out đúng sau match. main giữ output 999 rồi 101, 202, sau lỗi vẫn 202. labinfo.c là adapter U-Boot độc lập dùng callback ABI v2025.01 và CMD_RET_*; không phải cùng binary với model. Khi review, check argc trước strcmp và không merge host enum với U-Boot enum. Hợp đồng success chỉ một dòng bank/id. Đọc include/command.h, common/command.c và cmd/Makefile; so table entries và caller. Bài này không thực hiện một lệnh ghi memory hay environment persistent.",
+    "pitfall": "Board release đã được xác nhận.",
+    "debug": "Build sandbox v2025.01, help và năm đối số, ghi actual nếu có.",
+    "criteria": [
+      "Test thêm có independent oracle",
+      "Negative/repaired logs"
+    ],
+    "extra": "Viết lại command từ mô tả, lưu patch tách biệt",
+    "hints": [
+      "Test hành vi qua dispatcher và host model ở hai tầng.",
+      "Đổi strcmp exact thành kiểm prefix trong bản copy: case a0 phải fail assertion; khôi phục và kiểm cả a/b/argc."
+    ],
+    "solution": "Đổi strcmp exact thành kiểm prefix trong bản copy: case a0 phải fail assertion; khôi phục và kiểm cả a/b/argc."
+  },
+  "quiz": [
+    {
+      "id": "t33-q1",
+      "type": "Chọn một",
+      "topic": "U-Boot sandbox",
+      "prompt": "Nhận định chính xác về U-Boot sandbox trong chương này?",
+      "options": [
+        "Build U-Boot như chương trình host để kiểm generic code, không mô phỏng đầy đủ silicon.",
+        "Sandbox PASS chứng minh mọi board chạy.",
+        "Macro đăng ký metadata và handler, không tạo syscall Linux."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "CONFIG_SANDBOX chọn arch/sandbox, các driver mô phỏng và host I/O. Source architecture-specific của target không chạy trong native sandbox; test logic generic CLI, driver model, parser, configuration. Phải build với host compiler và dependencies phù hợp, dùng output directory riêng. make O=out sandbox_defconfig rồi make O=out -j2; out/u-boot là executable native nếu build đúng. Xem help và version, không kết nối image thật. Đối chiếu arch/sandbox, config và version; test board riêng."
+    },
+    {
+      "id": "t33-q2",
+      "type": "Chọn một",
+      "topic": "Command table",
+      "prompt": "Nhận định chính xác về Command table trong chương này?",
+      "options": [
+        "Chỉ thêm prototype thì command tự xuất hiện.",
+        "argc tính cả tên command; argv là mảng token đã parse.",
+        "Macro đăng ký metadata và handler, không tạo syscall Linux."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "include/command.h chứa struct cmd_tbl. U_BOOT_CMD tạo mục tương ứng trong linker list; command lookup tìm tên, kiểm maxargs, gọi callback và xử lý return. Kconfig bật một tính năng nhưng cmd/Makefile phải liên kết object; nếu không, macro trong file không xuất hiện ở binary. labinfo có name, maxargs 2, repeatable 1, do_labinfo, usage, help. Static symbol handler vẫn được linker list tham chiếu. Tìm U_BOOT_CMD trong source và object trong build, help labinfo trong sandbox."
+    },
+    {
+      "id": "t33-q3",
+      "type": "Chọn một",
+      "topic": "argc và argv",
+      "prompt": "Nhận định chính xác về argc và argv trong chương này?",
+      "options": [
+        "Return code là hợp đồng với CLI, không phải số tùy ý.",
+        "argc tính cả tên command; argv là mảng token đã parse.",
+        "maxargs=2 nghĩa hai đối số sau command."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Callback nhận struct cmd_tbl pointer, flag, argc và char *const argv[]. argc=2 nghĩa argv[0] là labinfo, argv[1] là bank. Không dereference argv[1] trước kiểm argc. Đối số có thể được parser expansion trước handler; validation phải kiểm nội dung cuối. labinfo a có argc2; labinfo có argc1; labinfo a b có argc3. maxargs giới hạn trên, handler vẫn kiểm đúng count. Test missing/excess và exact-match a,b, không chỉ happy path."
+    },
+    {
+      "id": "t33-q4",
+      "type": "Chọn một",
+      "topic": "CMD_RET_USAGE",
+      "prompt": "Nhận định chính xác về CMD_RET_USAGE trong chương này?",
+      "options": [
+        "Return code là hợp đồng với CLI, không phải số tùy ý.",
+        "In chữ lỗi rồi trả success vì người dùng đọc được.",
+        "Shell/CLI phân tích token trước handler."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "CMD_RET_SUCCESS biểu thị thành công; CMD_RET_FAILURE cho lỗi; CMD_RET_USAGE để báo sai cách dùng và in usage theo dispatcher. Không mặc định errno âm tương đương code này. Hàm không cập nhật output khi input sai trong model; U-Boot command in result chỉ sau validation. labinfo c trả FAILURE; labinfo thiếu bank trả USAGE; a trả SUCCESS và in ID 101. Đọc common/command.c, kiểm caller và script conditional trong sandbox."
+    },
+    {
+      "id": "t33-q5",
+      "type": "Chọn một",
+      "topic": "Command expansion",
+      "prompt": "Nhận định chính xác về Command expansion trong chương này?",
+      "options": [
+        "U-Boot CLI hỗ trợ mọi lệnh Bash và quoting giống hệt.",
+        "Cấu hình, object và linker list phải đi cùng nhau.",
+        "Shell/CLI phân tích token trước handler."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "U-Boot proper có parser simple/hush tùy config. Biến environment, quote, separator và expansion không nhất thiết như Bash; return status được dùng để điều khiển script tùy cú pháp. Dữ liệu input sau expansion vẫn là input cần validate. Không đưa dữ liệu không tin cậy vào command string ghép nối. printenv bank đọc biến, env set trong sandbox chỉ mô phỏng RAM nếu không lưu; kiểm help theo binary. Bài lab không cần biến env để chạy. Đọc usage/cmdline, dùng test trong sandbox không có board/storage."
+    },
+    {
+      "id": "t33-q6",
+      "type": "Chọn một",
+      "topic": "Kconfig và Kbuild command",
+      "prompt": "Nhận định chính xác về Kconfig và Kbuild command trong chương này?",
+      "options": [
+        "Lệnh chẩn đoán phải xác định phạm vi side effect.",
+        "Cấu hình, object và linker list phải đi cùng nhau.",
+        "Sửa command.c không cần rebuild binary."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Ví dụ local patch sandbox có thể thêm obj-$(CONFIG_SANDBOX) += labinfo.o vào cmd/Makefile chỉ trong checkout lab. Nếu muốn upstream, tạo option CMD_LABINFO phụ thuộc phù hợp, help rõ và test. Không thêm global object vào target khi chỉ dành tutorial. Sau build so out/u-boot, version, help, clean output; thử remove object rule trong bản copy để chứng minh không có command. Kiểm defconfig, .config, build log và artifact path."
+    },
+    {
+      "id": "t33-q7",
+      "type": "Chọn một",
+      "topic": "Read-only contract",
+      "prompt": "Nhận định chính xác về Read-only contract trong chương này?",
+      "options": [
+        "Lệnh chẩn đoán phải xác định phạm vi side effect.",
+        "Chuỗi bắt đầu a thì dùng bank a; read-only luôn an toàn.",
+        "Test hành vi qua dispatcher và host model ở hai tầng."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Read-only về thiết bị không nhất thiết không side effect (đọc một số register có clear-on-read). Fixture trả constant bank ID, không mở storage, không đọc địa chỉ tùy ý, không mutate environment. Repeatable phù hợp lệnh vô hại, không dành cho lệnh ghi. Khi nhập a0, strcmp không khớp; không chọn bank mặc định. Hai bank a/b có ID độc lập không phải địa chỉ. Test exact tokens và review không có raw hardware calls."
+    },
+    {
+      "id": "t33-q8",
+      "type": "Chọn một",
+      "topic": "Command test",
+      "prompt": "Nhận định chính xác về Command test trong chương này?",
+      "options": [
+        "Host test PASS thì U_BOOT_CMD ABI đã chạy.",
+        "Build U-Boot như chương trình host để kiểm generic code, không mô phỏng đầy đủ silicon.",
+        "Test hành vi qua dispatcher và host model ở hai tầng."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Host parser unit kiểm điều kiện argc/token và preserve output, không kiểm linker list thật hay CLI. Sandbox integration cần build đúng source, chạy help, success, error và xét return/usage. Test mỗi input bằng executable mới hoặc script có trạng thái kiểm rõ. C model cho a=101, b=202, invalid a0 giữ output, missing/excess giữ output. Sandbox build riêng nếu đủ toolchain. Giữ log host riêng; guest sandbox integration pending nếu chưa build."
+    },
+    {
+      "id": "t33-q9",
+      "type": "Dự đoán",
+      "topic": "U-Boot sandbox",
+      "prompt": "labinfo a. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "OK và ID 101",
+        "a0 cũng được chấp nhận vì prefix.",
+        "OK và ID 202"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Exact token a được chọn sau argc2; không có tác động ngoài model. So strcmp toàn chuỗi, test a0 và a. Không được suy: a0 cũng được chấp nhận vì prefix."
+    },
+    {
+      "id": "t33-q10",
+      "type": "Debug",
+      "topic": "Command table",
+      "prompt": "labinfo b. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Cả hai ID phải giống vì chung handler.",
+        "USAGE",
+        "OK và ID 202"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Hai constant distinct, không đọc register thật. Kiểm output của từng bank và table mapping. Không được suy: Cả hai ID phải giống vì chung handler."
+    },
+    {
+      "id": "t33-q11",
+      "type": "Tình huống",
+      "topic": "argc và argv",
+      "prompt": "labinfo thiếu bank. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "USAGE trong model",
+        "USAGE",
+        "maxargs tự bắt cả thiếu đối số."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "argc1 không được đọc argv[1]. Gọi case argc1 trong host, đọc return path. Không được suy: maxargs tự bắt cả thiếu đối số."
+    },
+    {
+      "id": "t33-q12",
+      "type": "Đọc code",
+      "topic": "CMD_RET_USAGE",
+      "prompt": "labinfo a b. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "USAGE trong model",
+        "argv[1] hợp lệ là đủ, bỏ phần dư.",
+        "FAIL, output cũ không đổi"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "argc3 vượt contract; dispatcher upstream cũng có thể chặn trước handler. So help, maxargs và test excess đúng layer. Không được suy: argv[1] hợp lệ là đủ, bỏ phần dư."
+    },
+    {
+      "id": "t33-q13",
+      "type": "Dự đoán",
+      "topic": "Command expansion",
+      "prompt": "labinfo a0. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Chọn bank mặc định cho unknown.",
+        "Kiểm object/config/build identity",
+        "FAIL, output cũ không đổi"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "strcmp exact, không fallback im lặng. Prestate 202 rồi kiểm unchanged sau lỗi. Không được suy: Chọn bank mặc định cho unknown."
+    },
+    {
+      "id": "t33-q14",
+      "type": "Debug",
+      "topic": "Kconfig và Kbuild command",
+      "prompt": "Command không xuất hiện trong help. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Contract sai cần sửa",
+        "Kiểm object/config/build identity",
+        "Đổi parser trước khi kiểm build."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Macro chỉ tồn tại khi file được compile và link; chạy binary khác cũng có thể gây lỗi. Xem .config, Makefile và artifact hash. Không được suy: Đổi parser trước khi kiểm build."
+    },
+    {
+      "id": "t33-q15",
+      "type": "Tình huống",
+      "topic": "Read-only contract",
+      "prompt": "Return success nhưng tool báo lỗi text. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Contract sai cần sửa",
+        "In error là đủ.",
+        "Chỉ claim host model"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Script conditional phụ thuộc return; text không thay status. Test caller như một script trong sandbox. Không được suy: In error là đủ."
+    },
+    {
+      "id": "t33-q16",
+      "type": "Dự đoán",
+      "topic": "Command test",
+      "prompt": "Host test pass nhưng sandbox chưa build. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Board release đã được xác nhận.",
+        "OK và ID 101",
+        "Chỉ claim host model"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Handler ABI, linker list và config chưa được thực thi. Build sandbox v2025.01, help và năm đối số, ghi actual nếu có. Không được suy: Board release đã được xác nhận."
+    },
+    {
+      "id": "t33-q17",
+      "type": "Đúng / Sai",
+      "topic": "Evidence",
+      "prompt": "Có thể dùng kết quả model host để kết luận board thật có hành vi giống hệt.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t33-q18",
+      "type": "Chọn nhiều",
+      "topic": "Evidence",
+      "prompt": "Để kiểm kết luận trong tình huống đầu, chọn các bằng chứng phù hợp.",
+      "options": [
+        "So strcmp toàn chuỗi, test a0 và a.",
+        "Đối chiếu arch/sandbox, config và version; test board riêng.",
+        "a0 cũng được chấp nhận vì prefix."
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Exact token a được chọn sau argc2; không có tác động ngoài model. Đối chiếu arch/sandbox, config và version; test board riêng."
+    },
+    {
+      "id": "t33-q19",
+      "type": "Tự luận",
+      "topic": "Engineering",
+      "prompt": "Giải thích cơ chế và thiết kế test âm: Viết lại parser bank chỉ đọc từ mô tả, thêm uppercase, empty và overlong input tests; ghi usage/failure/success, giữ output không đổi nếu lỗi.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Đổi strcmp exact thành kiểm prefix trong bản copy: case a0 phải fail assertion; khôi phục và kiểm cả a/b/argc."
+    },
+    {
+      "id": "t33-q20",
+      "type": "Đọc code",
+      "topic": "Model",
+      "prompt": "Khi chạy model, oracle chính là gì?",
+      "options": [
+        "PASS: a=101, b=202; invalid, excess and missing rejected",
+        "Mọi output đều chứng minh hardware.",
+        "Không cần kiểm return/state."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "lookup kiểm count và pointer trước khi đọc; loop chỉ so hai tên, ghi *out đúng sau match. main giữ output 999 rồi 101, 202, sau lỗi vẫn 202. labinfo.c là adapter U-Boot độc lập dùng callback ABI v2025.01 và CMD_RET_*; không phải cùng binary với model. Khi review, check argc trước strcmp và không merge host enum với U-Boot enum. Hợp đồng success chỉ một dòng bank/id. Đọc include/command.h, common/command.c và cmd/Makefile; so table entries và caller. Bài này không thực hiện một lệnh ghi memory hay environment persistent. PASS: a=101, b=202; invalid, excess and missing rejected"
+    },
+    {
+      "id": "t33-q21",
+      "type": "Chọn nhiều",
+      "topic": "Engineering",
+      "prompt": "Chọn hai thao tác đúng khi sửa một lỗi trong model.",
+      "options": [
+        "Giữ baseline và predicted result",
+        "Thay một điều kiện, chạy negative và regression",
+        "Chỉnh assertion chỉ để báo PASS"
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Đổi strcmp exact thành kiểm prefix trong bản copy: case a0 phải fail assertion; khôi phục và kiểm cả a/b/argc."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t33-c1",
+      "topic": "U-Boot sandbox",
+      "front": "U-Boot sandbox: giải thích cơ chế, ví dụ và biên?",
+      "back": "CONFIG_SANDBOX chọn arch/sandbox, các driver mô phỏng và host I/O. Source architecture-specific của target không chạy trong native sandbox; test logic generic CLI, driver model, parser, configuration. Phải build với host compiler và dependencies phù hợp, dùng output directory riêng. make O=out sandbox_defconfig rồi make O=out -j2; out/u-boot là executable native nếu build đúng. Xem help và version, không kết nối image thật. Đối chiếu arch/sandbox, config và version; test board riêng."
+    },
+    {
+      "id": "t33-c2",
+      "topic": "Command table",
+      "front": "Command table: giải thích cơ chế, ví dụ và biên?",
+      "back": "include/command.h chứa struct cmd_tbl. U_BOOT_CMD tạo mục tương ứng trong linker list; command lookup tìm tên, kiểm maxargs, gọi callback và xử lý return. Kconfig bật một tính năng nhưng cmd/Makefile phải liên kết object; nếu không, macro trong file không xuất hiện ở binary. labinfo có name, maxargs 2, repeatable 1, do_labinfo, usage, help. Static symbol handler vẫn được linker list tham chiếu. Tìm U_BOOT_CMD trong source và object trong build, help labinfo trong sandbox."
+    },
+    {
+      "id": "t33-c3",
+      "topic": "argc và argv",
+      "front": "argc và argv: giải thích cơ chế, ví dụ và biên?",
+      "back": "Callback nhận struct cmd_tbl pointer, flag, argc và char *const argv[]. argc=2 nghĩa argv[0] là labinfo, argv[1] là bank. Không dereference argv[1] trước kiểm argc. Đối số có thể được parser expansion trước handler; validation phải kiểm nội dung cuối. labinfo a có argc2; labinfo có argc1; labinfo a b có argc3. maxargs giới hạn trên, handler vẫn kiểm đúng count. Test missing/excess và exact-match a,b, không chỉ happy path."
+    },
+    {
+      "id": "t33-c4",
+      "topic": "CMD_RET_USAGE",
+      "front": "CMD_RET_USAGE: giải thích cơ chế, ví dụ và biên?",
+      "back": "CMD_RET_SUCCESS biểu thị thành công; CMD_RET_FAILURE cho lỗi; CMD_RET_USAGE để báo sai cách dùng và in usage theo dispatcher. Không mặc định errno âm tương đương code này. Hàm không cập nhật output khi input sai trong model; U-Boot command in result chỉ sau validation. labinfo c trả FAILURE; labinfo thiếu bank trả USAGE; a trả SUCCESS và in ID 101. Đọc common/command.c, kiểm caller và script conditional trong sandbox."
+    },
+    {
+      "id": "t33-c5",
+      "topic": "Command expansion",
+      "front": "Command expansion: giải thích cơ chế, ví dụ và biên?",
+      "back": "U-Boot proper có parser simple/hush tùy config. Biến environment, quote, separator và expansion không nhất thiết như Bash; return status được dùng để điều khiển script tùy cú pháp. Dữ liệu input sau expansion vẫn là input cần validate. Không đưa dữ liệu không tin cậy vào command string ghép nối. printenv bank đọc biến, env set trong sandbox chỉ mô phỏng RAM nếu không lưu; kiểm help theo binary. Bài lab không cần biến env để chạy. Đọc usage/cmdline, dùng test trong sandbox không có board/storage."
+    },
+    {
+      "id": "t33-c6",
+      "topic": "Kconfig và Kbuild command",
+      "front": "Kconfig và Kbuild command: giải thích cơ chế, ví dụ và biên?",
+      "back": "Ví dụ local patch sandbox có thể thêm obj-$(CONFIG_SANDBOX) += labinfo.o vào cmd/Makefile chỉ trong checkout lab. Nếu muốn upstream, tạo option CMD_LABINFO phụ thuộc phù hợp, help rõ và test. Không thêm global object vào target khi chỉ dành tutorial. Sau build so out/u-boot, version, help, clean output; thử remove object rule trong bản copy để chứng minh không có command. Kiểm defconfig, .config, build log và artifact path."
+    },
+    {
+      "id": "t33-c7",
+      "topic": "Read-only contract",
+      "front": "Read-only contract: giải thích cơ chế, ví dụ và biên?",
+      "back": "Read-only về thiết bị không nhất thiết không side effect (đọc một số register có clear-on-read). Fixture trả constant bank ID, không mở storage, không đọc địa chỉ tùy ý, không mutate environment. Repeatable phù hợp lệnh vô hại, không dành cho lệnh ghi. Khi nhập a0, strcmp không khớp; không chọn bank mặc định. Hai bank a/b có ID độc lập không phải địa chỉ. Test exact tokens và review không có raw hardware calls."
+    },
+    {
+      "id": "t33-c8",
+      "topic": "Command test",
+      "front": "Command test: giải thích cơ chế, ví dụ và biên?",
+      "back": "Host parser unit kiểm điều kiện argc/token và preserve output, không kiểm linker list thật hay CLI. Sandbox integration cần build đúng source, chạy help, success, error và xét return/usage. Test mỗi input bằng executable mới hoặc script có trạng thái kiểm rõ. C model cho a=101, b=202, invalid a0 giữ output, missing/excess giữ output. Sandbox build riêng nếu đủ toolchain. Giữ log host riêng; guest sandbox integration pending nếu chưa build."
+    },
+    {
+      "id": "t33-c9",
+      "topic": "U-Boot sandbox",
+      "front": "Dự đoán / debug: labinfo a",
+      "back": "Exact token a được chọn sau argc2; không có tác động ngoài model. So strcmp toàn chuỗi, test a0 và a. Không được suy: a0 cũng được chấp nhận vì prefix."
+    },
+    {
+      "id": "t33-c10",
+      "topic": "Command table",
+      "front": "Dự đoán / debug: labinfo b",
+      "back": "Hai constant distinct, không đọc register thật. Kiểm output của từng bank và table mapping. Không được suy: Cả hai ID phải giống vì chung handler."
+    },
+    {
+      "id": "t33-c11",
+      "topic": "argc và argv",
+      "front": "Dự đoán / debug: labinfo thiếu bank",
+      "back": "argc1 không được đọc argv[1]. Gọi case argc1 trong host, đọc return path. Không được suy: maxargs tự bắt cả thiếu đối số."
+    },
+    {
+      "id": "t33-c12",
+      "topic": "CMD_RET_USAGE",
+      "front": "Dự đoán / debug: labinfo a b",
+      "back": "argc3 vượt contract; dispatcher upstream cũng có thể chặn trước handler. So help, maxargs và test excess đúng layer. Không được suy: argv[1] hợp lệ là đủ, bỏ phần dư."
+    },
+    {
+      "id": "t33-c13",
+      "topic": "Command expansion",
+      "front": "Dự đoán / debug: labinfo a0",
+      "back": "strcmp exact, không fallback im lặng. Prestate 202 rồi kiểm unchanged sau lỗi. Không được suy: Chọn bank mặc định cho unknown."
+    },
+    {
+      "id": "t33-c14",
+      "topic": "Kconfig và Kbuild command",
+      "front": "Dự đoán / debug: Command không xuất hiện trong help",
+      "back": "Macro chỉ tồn tại khi file được compile và link; chạy binary khác cũng có thể gây lỗi. Xem .config, Makefile và artifact hash. Không được suy: Đổi parser trước khi kiểm build."
+    },
+    {
+      "id": "t33-c15",
+      "topic": "Read-only contract",
+      "front": "Dự đoán / debug: Return success nhưng tool báo lỗi text",
+      "back": "Script conditional phụ thuộc return; text không thay status. Test caller như một script trong sandbox. Không được suy: In error là đủ."
+    },
+    {
+      "id": "t33-c16",
+      "topic": "Command test",
+      "front": "Dự đoán / debug: Host test pass nhưng sandbox chưa build",
+      "back": "Handler ABI, linker list và config chưa được thực thi. Build sandbox v2025.01, help và năm đối số, ghi actual nếu có. Không được suy: Board release đã được xác nhận."
+    },
+    {
+      "id": "t33-c17",
+      "topic": "Evidence",
+      "front": "Host model chứng minh tới đâu?",
+      "back": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t33-c18",
+      "topic": "Evidence",
+      "front": "Cần kiểm gì trước khi chấp nhận case 1?",
+      "back": "Exact token a được chọn sau argc2; không có tác động ngoài model. Đối chiếu arch/sandbox, config và version; test board riêng."
+    },
+    {
+      "id": "t33-c19",
+      "topic": "Engineering",
+      "front": "Quy trình independent challenge?",
+      "back": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Đổi strcmp exact thành kiểm prefix trong bản copy: case a0 phải fail assertion; khôi phục và kiểm cả a/b/argc."
+    },
+    {
+      "id": "t33-c20",
+      "topic": "Model",
+      "front": "Bất biến trong mã model?",
+      "back": "lookup kiểm count và pointer trước khi đọc; loop chỉ so hai tên, ghi *out đúng sau match. main giữ output 999 rồi 101, 202, sau lỗi vẫn 202. labinfo.c là adapter U-Boot độc lập dùng callback ABI v2025.01 và CMD_RET_*; không phải cùng binary với model. Khi review, check argc trước strcmp và không merge host enum với U-Boot enum. Hợp đồng success chỉ một dòng bank/id. Đọc include/command.h, common/command.c và cmd/Makefile; so table entries và caller. Bài này không thực hiện một lệnh ghi memory hay environment persistent. PASS: a=101, b=202; invalid, excess and missing rejected"
+    },
+    {
+      "id": "t33-c21",
+      "topic": "Engineering",
+      "front": "Vì sao negative và regression cần tách?",
+      "back": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Đổi strcmp exact thành kiểm prefix trong bản copy: case a0 phải fail assertion; khôi phục và kiểm cả a/b/argc."
+    }
+  ]
+}

@@ -1,0 +1,627 @@
+{
+  "id": "t34",
+  "summary": "Register semantics, access width, bit aliases, storage và recovery.",
+  "objectives": [
+    "TRM, register map, RO/RW/W1C and safe access",
+    "Read-only register model, masks and side effects",
+    "Recovery plan, console, validated images and fallback",
+    "U-Boot memory command semantics in sandbox only"
+  ],
+  "diagram": [
+    [
+      "Register map",
+      "TRM định nghĩa offset, access width, field và side effect."
+    ],
+    [
+      "RO/RW/W1C",
+      "Quyền truy cập có nghĩa khác nhau với bit ghi."
+    ],
+    [
+      "SET/CLEAR alias",
+      "Alias ghi mask, không đọc hay ghi value toàn bộ register."
+    ],
+    [
+      "Alignment và width",
+      "Byte offset và bus operation phải hợp đồng."
+    ],
+    [
+      "Read side effect",
+      "Đọc cũng có thể làm thay đổi phần cứng."
+    ],
+    [
+      "Byte và block",
+      "Storage offset phải ghi đơn vị."
+    ]
+  ],
+  "interviews": [
+    "Giải thích Register map; cơ chế, giới hạn và ví dụ?",
+    "Giải thích RO/RW/W1C; cơ chế, giới hạn và ví dụ?",
+    "Giải thích SET/CLEAR alias; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Alignment và width; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Read side effect; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Byte và block; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Persistent environment; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Recovery evidence; cơ chế, giới hạn và ví dụ?"
+  ],
+  "check": [
+    "Register map — giải thích cơ chế và kiểm",
+    "RO/RW/W1C — giải thích cơ chế và kiểm",
+    "SET/CLEAR alias — giải thích cơ chế và kiểm",
+    "Alignment và width — giải thích cơ chế và kiểm",
+    "Read side effect — giải thích cơ chế và kiểm",
+    "Byte và block — giải thích cơ chế và kiểm"
+  ],
+  "ai": "Nhận định AI cần review: Offset trong fixture là địa chỉ thật. Kiểm bằng source đúng tag, model âm và independent oracle. So TRM/revision, table fields và unit test invalid offsets.",
+  "resources": [
+    [
+      "U-Boot sandbox",
+      "https://docs.u-boot.org/en/v2025.01/arch/sandbox/sandbox.html"
+    ],
+    [
+      "Memory command source",
+      "https://github.com/u-boot/u-boot/blob/v2025.01/cmd/mem.c"
+    ],
+    [
+      "Command parser",
+      "https://github.com/u-boot/u-boot/blob/v2025.01/common/cli.c"
+    ],
+    [
+      "Linux device I/O",
+      "https://docs.kernel.org/6.12/driver-api/device-io.html"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t34-l1",
+      "title": "Kiểm model: Mô hình thanh ghi và recovery",
+      "goal": "Chuyển demo đụng thanh ghi thành kiểm tra an toàn và lặp lại.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+      "tools": "GCC, Make, notebook",
+      "minutes": 60,
+      "commands": "cd labs/t34\nmake check",
+      "steps": [
+        "Dự đoán các assertion/output, ghi state trước/sau.",
+        "Chạy make check ghi actual.",
+        "Thử mutation trong bản sao, sửa và kiểm lại."
+      ],
+      "expected": "PASS: SET/CLEAR, W1C, RO, width, offset, mask, alias, two restores",
+      "why": "write_reg kiểm width, offset alignment và valid mask trước switch. Không có pointer đến địa chỉ vật lý; các field struct là RAM bình thường. OE là RW trong fixture, DATA RO, SET/CLEAR aliases, STATUS W1C. read_reg reject alias. main khởi tạo baseline, ba thao tác thành công và năm negative; sau đó gán baseline hai lần, đọc lại. Model không mô phỏng ordering, barrier, device side effect khác hay bus fault. Review những nơi return trước mutation; đây là hợp đồng có thể kiểm bằng assertion.",
+      "pitfall": "Ghi data=1 trực tiếp là tương đương.",
+      "debug": "Tính bitwise OR và kiểm expected 0x43.",
+      "criteria": [
+        "Prediction khớp oracle",
+        "Có một negative và repaired PASS"
+      ],
+      "extra": "Thêm tám vector mask có bit 0/7/reserved, kiểm invalid read/write, hai restore và bảng byte/block; giải thích vì sao không được dùng fixture address thật.",
+      "hints": [
+        "TRM định nghĩa offset, access width, field và side effect.",
+        "Tính bitwise OR và kiểm expected 0x43."
+      ],
+      "solution": "PASS: SET/CLEAR, W1C, RO, width, offset, mask, alias, two restores Đổi STATUS clear thành assignment trong copy; test W1C phải fail. Khôi phục, thêm test reserved bit và invalid width giữ state."
+    },
+    {
+      "id": "t34-l2",
+      "title": "Source walk và phản ví dụ: Alignment và width",
+      "goal": "Lần theo contract thật và giới hạn.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+      "tools": "Source upstream, tài liệu chính thức, notebook",
+      "minutes": 60,
+      "commands": "# Đọc source đúng tag; xem link ở phần tài liệu\ncd labs/t34\nmake check",
+      "steps": [
+        "Tra hai reference và tìm caller/config.",
+        "So tình huống 3/4 với source, xác định nơi update state.",
+        "Viết table assumptions/evidence/limit."
+      ],
+      "expected": "Reject, state unchanged",
+      "why": "Fixture yêu cầu 4-byte aligned.",
+      "pitfall": "Access width tự chuyển do compiler.",
+      "debug": "Negative cases check trước mutation.",
+      "criteria": [
+        "Có ít nhất hai nguồn",
+        "Nêu đúng assumption và phản ví dụ"
+      ],
+      "extra": "Mô phỏng thay một bit và chứng minh không đổi bit kia",
+      "hints": [
+        "Byte offset và bus operation phải hợp đồng.",
+        "Negative cases check trước mutation."
+      ],
+      "solution": "Fixture yêu cầu 4-byte aligned. Negative cases check trước mutation."
+    },
+    {
+      "id": "t34-l4",
+      "title": "Kiểm chứng tích hợp: Recovery evidence",
+      "goal": "Test 8 vector bit, 2 lần khôi phục. Chỉ đụng RAM mô phỏng",
+      "env": "Guest Linux/board riêng nếu có; không có thì offline/source review, ghi PENDING.",
+      "tools": "Notebook, tool theo tài liệu",
+      "minutes": 90,
+      "commands": "# Xem lệnh và điều kiện tại phần lab 2/3 của bài\ncd labs/t34\nmake check",
+      "steps": [
+        "Lập baseline với version/config, giữ hash.",
+        "Thực hiện thao tác được phép trong môi trường lab hoặc vẽ plan nếu thiếu.",
+        "So evidence và nêu recovery/limitation."
+      ],
+      "expected": "Khôi phục baseline fixture",
+      "why": "Restore struct known-good, kiểm actual value; không phải storage.",
+      "pitfall": "Khẳng định đã cứu board.",
+      "debug": "Ghi scope, baseline hash/marker và guest recovery riêng.",
+      "criteria": [
+        "Evidence table có version",
+        "Không bịa guest/board result"
+      ],
+      "extra": "Boot lại VM từ bản trước, kiểm tra marker",
+      "hints": [
+        "Khôi phục phải chứng minh lại marker và dữ liệu.",
+        "Ghi scope, baseline hash/marker và guest recovery riêng."
+      ],
+      "solution": "Restore struct known-good, kiểm actual value; không phải storage. Đọc U-Boot v2025.01 cmd/mem.c và tài liệu memory command để hiểu syntax/count/width, không thực thi lệnh memory write trên board thật. Đọc TRM của thiết bị được phép nếu có nhưng chỉ điền table offline. Với VM riêng, tạo snapshot/known-good và restore bằng cơ chế VM; kiểm marker, hash file đã chọn và giới hạn. Không ghi persistent environment hoặc flash. Nếu thiếu VM, thực hiện hai lần restore struct trong model và vẽ recovery/acceptance plan."
+    }
+  ],
+  "challenge": {
+    "id": "t34-l3",
+    "title": "Thử thách độc lập: Mô hình thanh ghi và recovery",
+    "goal": "Thêm tám vector mask có bit 0/7/reserved, kiểm invalid read/write, hai restore và bảng byte/block; giải thích vì sao không được dùng fixture address thật.",
+    "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+    "tools": "GCC, Make, notebook",
+    "minutes": 80,
+    "commands": "cd labs/t34\nmake check",
+    "steps": [
+      "Viết prediction và test thêm trước khi xem hint.",
+      "Tái hiện mutation trong copy, ghi failure.",
+      "Sửa, chạy lại; viết RCA và giới hạn."
+    ],
+    "expected": "PASS: SET/CLEAR, W1C, RO, width, offset, mask, alias, two restores; test bổ sung phải bắt lỗi.",
+    "why": "write_reg kiểm width, offset alignment và valid mask trước switch. Không có pointer đến địa chỉ vật lý; các field struct là RAM bình thường. OE là RW trong fixture, DATA RO, SET/CLEAR aliases, STATUS W1C. read_reg reject alias. main khởi tạo baseline, ba thao tác thành công và năm negative; sau đó gán baseline hai lần, đọc lại. Model không mô phỏng ordering, barrier, device side effect khác hay bus fault. Review những nơi return trước mutation; đây là hợp đồng có thể kiểm bằng assertion.",
+    "pitfall": "Khẳng định đã cứu board.",
+    "debug": "Ghi scope, baseline hash/marker và guest recovery riêng.",
+    "criteria": [
+      "Test thêm có independent oracle",
+      "Negative/repaired logs"
+    ],
+    "extra": "Boot lại VM từ bản trước, kiểm tra marker",
+    "hints": [
+      "Khôi phục phải chứng minh lại marker và dữ liệu.",
+      "Đổi STATUS clear thành assignment trong copy; test W1C phải fail. Khôi phục, thêm test reserved bit và invalid width giữ state."
+    ],
+    "solution": "Đổi STATUS clear thành assignment trong copy; test W1C phải fail. Khôi phục, thêm test reserved bit và invalid width giữ state."
+  },
+  "quiz": [
+    {
+      "id": "t34-q1",
+      "type": "Chọn một",
+      "topic": "Register map",
+      "prompt": "Nhận định chính xác về Register map trong chương này?",
+      "options": [
+        "TRM định nghĩa offset, access width, field và side effect.",
+        "Offset trong fixture là địa chỉ thật.",
+        "Quyền truy cập có nghĩa khác nhau với bit ghi."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Offset là byte displacement từ base được mô tả, không phải GPIO number; bus có thể yêu cầu alignment và access width. Reserved bits cần xử lý theo manual. SoC revision khác có thể đổi layout. Model OE=0, DATA=4, SET=8, CLEAR=12, STATUS=16 là offsets tự tạo; width=4 byte, mask 0xff. Không dùng làm board address. So TRM/revision, table fields và unit test invalid offsets."
+    },
+    {
+      "id": "t34-q2",
+      "type": "Chọn một",
+      "topic": "RO/RW/W1C",
+      "prompt": "Nhận định chính xác về RO/RW/W1C trong chương này?",
+      "options": [
+        "RMW luôn giữ bit không liên quan.",
+        "Alias ghi mask, không đọc hay ghi value toàn bộ register.",
+        "Quyền truy cập có nghĩa khác nhau với bit ghi."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "RO phản ánh state, ghi có thể ignored hoặc bus fault thực; RW lưu value; W1C ghi bit 1 để clear đúng status bit, ghi 0 bảo toàn. Một register thật có thể mixed semantics; không dùng generic RMW. STATUS ban đầu 0x07, W1C write0x01 => 0x06; copy current=7 rồi OR1 ghi7 sẽ clear cả 3 flags. Tính tay expected và kiểm state trước/sau, đối chiếu access field của TRM."
+    },
+    {
+      "id": "t34-q3",
+      "type": "Chọn một",
+      "topic": "SET/CLEAR alias",
+      "prompt": "Nhận định chính xác về SET/CLEAR alias trong chương này?",
+      "options": [
+        "Byte offset và bus operation phải hợp đồng.",
+        "Alias ghi mask, không đọc hay ghi value toàn bộ register.",
+        "Muốn đặt bit 0 thì ghi full data=1."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Hardware có thể cung cấp dedicated register SET/CLEAR để tránh read-modify-write ở shared register. Model DATA read-only; SET OR mask, CLEAR AND inverse. Không suy mọi SoC có alias hoặc atomicity giữa các bus masters. DATA0x42, SET1→0x43, CLEAR2→0x41. Chỉ bit được chỉ định thay đổi. So mask, original value và trạng thái sau, kiểm bit ngoài mask unchanged."
+    },
+    {
+      "id": "t34-q4",
+      "type": "Chọn một",
+      "topic": "Alignment và width",
+      "prompt": "Nhận định chính xác về Alignment và width trong chương này?",
+      "options": [
+        "Byte offset và bus operation phải hợp đồng.",
+        "Nếu C cast build được thì access đúng.",
+        "Đọc cũng có thể làm thay đổi phần cứng."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Unaligned access có thể fault, split transaction hoặc khác behavior; 8/16/32-bit register không tương thích tùy hardware. C type không tự bảo đảm bus width, endianness hay ordering. Linux MMIO APIs khác RAM pointer, nhưng ở đây không thực hiện MMIO. Model reject width2 và off3 trước khi mutation; off4 DATA read-only. Kiểm width/offset/bounds trước switch; negative fixture."
+    },
+    {
+      "id": "t34-q5",
+      "type": "Chọn một",
+      "topic": "Read side effect",
+      "prompt": "Nhận định chính xác về Read side effect trong chương này?",
+      "options": [
+        "Read-only command luôn vô hại.",
+        "Storage offset phải ghi đơn vị.",
+        "Đọc cũng có thể làm thay đổi phần cứng."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Một số status clear-on-read, FIFO read pop, latch hoặc ACK. Debugger/tracer đọc sai thời điểm có thể làm mất sự kiện. TRM và driver ownership quyết định quyền đọc. Model read chỉ cho OE/DATA/STATUS, reject write-only SET/CLEAR. read_reg SET trả -1; không tự đoán alias đọc về 0. Tìm register semantics trong tài liệu; dùng snapshot do driver cung cấp nếu được."
+    },
+    {
+      "id": "t34-q6",
+      "type": "Chọn một",
+      "topic": "Byte và block",
+      "prompt": "Nhận định chính xác về Byte và block trong chương này?",
+      "options": [
+        "State RAM và persistent storage có lifetime khác.",
+        "Storage offset phải ghi đơn vị.",
+        "Block 8 nghĩa byte8."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Block number nhân logical block size; erase granularity, partition, filesystem và image size khác nhau. Dùng số nguyên đủ rộng kiểm overflow và end exclusive trước truy cập file. Không chuyển ví dụ thành lệnh ghi disk. File giả block512, start8 => 4096 byte; length2 blocks=1024, end5120; không phải 8 byte. Kiểm metadata, hash và file ranges offline, không dùng thiết bị thật."
+    },
+    {
+      "id": "t34-q7",
+      "type": "Chọn một",
+      "topic": "Persistent environment",
+      "prompt": "Nhận định chính xác về Persistent environment trong chương này?",
+      "options": [
+        "State RAM và persistent storage có lifetime khác.",
+        "Đã reset struct thì flash thật rollback chắc chắn thành công.",
+        "Khôi phục phải chứng minh lại marker và dữ liệu."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "U-Boot env in RAM khi sửa có thể mất qua restart; persistent update phụ thuộc backend/config, mất điện giữa ghi có hậu quả. A/B fallback, validated artifact và rescue path phải được thiết kế trước. Không thử saveenv/flash trên board production. Fixture b được bad state rồi gán lại baseline, độc lập hai lần. Đây không phải phục hồi eMMC. Lập recovery matrix: artifact identity, boot source, console, restore verification."
+    },
+    {
+      "id": "t34-q8",
+      "type": "Chọn một",
+      "topic": "Recovery evidence",
+      "prompt": "Nhận định chính xác về Recovery evidence trong chương này?",
+      "options": [
+        "Chỉ chạy reset một lần thấy prompt thì toàn board đã recovered.",
+        "TRM định nghĩa offset, access width, field và side effect.",
+        "Khôi phục phải chứng minh lại marker và dữ liệu."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Lỗi bootloader có thể mất console hoặc access storage; cần đường recovery theo vendor, backup chính xác, board revision và verified images. Guest snapshot và offline fixture giúp học quy trình mà không mạo hiểm. Đừng coi boot prompt là đủ product ready. Giữ baseline data0x42,status7; sau mutation restore, kiểm lại read DATA và state. So log known-good và restored, hash, chức năng đích, ghi unresolved hardware layer."
+    },
+    {
+      "id": "t34-q9",
+      "type": "Dự đoán",
+      "topic": "Register map",
+      "prompt": "DATA=0x42, SET mask1. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "DATA=0x43",
+        "Ghi data=1 trực tiếp là tương đương.",
+        "STATUS=6"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "OR bit0, giữ bit khác; exact write mask. Tính bitwise OR và kiểm expected 0x43. Không được suy: Ghi data=1 trực tiếp là tương đương."
+    },
+    {
+      "id": "t34-q10",
+      "type": "Debug",
+      "topic": "RO/RW/W1C",
+      "prompt": "STATUS=7, W1C write1. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Ghi current value 7 để giữ status.",
+        "DATA=0x41",
+        "STATUS=6"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Bit đã ghi 1 clear, 0 giữ. So 7 & ~1 với 7 & ~7. Không được suy: Ghi current value 7 để giữ status."
+    },
+    {
+      "id": "t34-q11",
+      "type": "Tình huống",
+      "topic": "SET/CLEAR alias",
+      "prompt": "DATA=0x43, CLEAR2. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Reject, state unchanged",
+        "DATA=0x41",
+        "XOR mọi bit ngoài mask."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Clear bit1, bit0 và bit6 giữ. Kiểm kết quả nhị phân. Không được suy: XOR mọi bit ngoài mask."
+    },
+    {
+      "id": "t34-q12",
+      "type": "Đọc code",
+      "topic": "Alignment và width",
+      "prompt": "Width2 hoặc offset3. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Reject, state unchanged",
+        "Access width tự chuyển do compiler.",
+        "Reject"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Fixture yêu cầu 4-byte aligned. Negative cases check trước mutation. Không được suy: Access width tự chuyển do compiler."
+    },
+    {
+      "id": "t34-q13",
+      "type": "Dự đoán",
+      "topic": "Read side effect",
+      "prompt": "Ghi DATA offset4. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Ghi data trực tiếp để nhanh.",
+        "Reject",
+        "Reject"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "DATA RO trong model; SET/CLEAR là đường ghi được định nghĩa. Verify error và original data. Không được suy: Ghi data trực tiếp để nhanh."
+    },
+    {
+      "id": "t34-q14",
+      "type": "Debug",
+      "topic": "Byte và block",
+      "prompt": "Read SET. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Byte offset4096",
+        "Reject",
+        "Trả 0 mặc định."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "SET là write-only alias, không có readable data contract. read_reg chỉ ba offsets cho phép. Không được suy: Trả 0 mặc định."
+    },
+    {
+      "id": "t34-q15",
+      "type": "Tình huống",
+      "topic": "Persistent environment",
+      "prompt": "Mô hình block8, size512. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Byte offset4096",
+        "Offset8 byte.",
+        "Khôi phục baseline fixture"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Convert units và bounds trước arithmetic. Tính offset/length/end riêng. Không được suy: Offset8 byte."
+    },
+    {
+      "id": "t34-q16",
+      "type": "Dự đoán",
+      "topic": "Recovery evidence",
+      "prompt": "Reset model hai lần. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Khẳng định đã cứu board.",
+        "DATA=0x43",
+        "Khôi phục baseline fixture"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Restore struct known-good, kiểm actual value; không phải storage. Ghi scope, baseline hash/marker và guest recovery riêng. Không được suy: Khẳng định đã cứu board."
+    },
+    {
+      "id": "t34-q17",
+      "type": "Đúng / Sai",
+      "topic": "Evidence",
+      "prompt": "Có thể dùng kết quả model host để kết luận board thật có hành vi giống hệt.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t34-q18",
+      "type": "Chọn nhiều",
+      "topic": "Evidence",
+      "prompt": "Để kiểm kết luận trong tình huống đầu, chọn các bằng chứng phù hợp.",
+      "options": [
+        "Tính bitwise OR và kiểm expected 0x43.",
+        "So TRM/revision, table fields và unit test invalid offsets.",
+        "Ghi data=1 trực tiếp là tương đương."
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "OR bit0, giữ bit khác; exact write mask. So TRM/revision, table fields và unit test invalid offsets."
+    },
+    {
+      "id": "t34-q19",
+      "type": "Tự luận",
+      "topic": "Engineering",
+      "prompt": "Giải thích cơ chế và thiết kế test âm: Thêm tám vector mask có bit 0/7/reserved, kiểm invalid read/write, hai restore và bảng byte/block; giải thích vì sao không được dùng fixture address thật.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Đổi STATUS clear thành assignment trong copy; test W1C phải fail. Khôi phục, thêm test reserved bit và invalid width giữ state."
+    },
+    {
+      "id": "t34-q20",
+      "type": "Đọc code",
+      "topic": "Model",
+      "prompt": "Khi chạy model, oracle chính là gì?",
+      "options": [
+        "PASS: SET/CLEAR, W1C, RO, width, offset, mask, alias, two restores",
+        "Mọi output đều chứng minh hardware.",
+        "Không cần kiểm return/state."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "write_reg kiểm width, offset alignment và valid mask trước switch. Không có pointer đến địa chỉ vật lý; các field struct là RAM bình thường. OE là RW trong fixture, DATA RO, SET/CLEAR aliases, STATUS W1C. read_reg reject alias. main khởi tạo baseline, ba thao tác thành công và năm negative; sau đó gán baseline hai lần, đọc lại. Model không mô phỏng ordering, barrier, device side effect khác hay bus fault. Review những nơi return trước mutation; đây là hợp đồng có thể kiểm bằng assertion. PASS: SET/CLEAR, W1C, RO, width, offset, mask, alias, two restores"
+    },
+    {
+      "id": "t34-q21",
+      "type": "Chọn nhiều",
+      "topic": "Engineering",
+      "prompt": "Chọn hai thao tác đúng khi sửa một lỗi trong model.",
+      "options": [
+        "Giữ baseline và predicted result",
+        "Thay một điều kiện, chạy negative và regression",
+        "Chỉnh assertion chỉ để báo PASS"
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Đổi STATUS clear thành assignment trong copy; test W1C phải fail. Khôi phục, thêm test reserved bit và invalid width giữ state."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t34-c1",
+      "topic": "Register map",
+      "front": "Register map: giải thích cơ chế, ví dụ và biên?",
+      "back": "Offset là byte displacement từ base được mô tả, không phải GPIO number; bus có thể yêu cầu alignment và access width. Reserved bits cần xử lý theo manual. SoC revision khác có thể đổi layout. Model OE=0, DATA=4, SET=8, CLEAR=12, STATUS=16 là offsets tự tạo; width=4 byte, mask 0xff. Không dùng làm board address. So TRM/revision, table fields và unit test invalid offsets."
+    },
+    {
+      "id": "t34-c2",
+      "topic": "RO/RW/W1C",
+      "front": "RO/RW/W1C: giải thích cơ chế, ví dụ và biên?",
+      "back": "RO phản ánh state, ghi có thể ignored hoặc bus fault thực; RW lưu value; W1C ghi bit 1 để clear đúng status bit, ghi 0 bảo toàn. Một register thật có thể mixed semantics; không dùng generic RMW. STATUS ban đầu 0x07, W1C write0x01 => 0x06; copy current=7 rồi OR1 ghi7 sẽ clear cả 3 flags. Tính tay expected và kiểm state trước/sau, đối chiếu access field của TRM."
+    },
+    {
+      "id": "t34-c3",
+      "topic": "SET/CLEAR alias",
+      "front": "SET/CLEAR alias: giải thích cơ chế, ví dụ và biên?",
+      "back": "Hardware có thể cung cấp dedicated register SET/CLEAR để tránh read-modify-write ở shared register. Model DATA read-only; SET OR mask, CLEAR AND inverse. Không suy mọi SoC có alias hoặc atomicity giữa các bus masters. DATA0x42, SET1→0x43, CLEAR2→0x41. Chỉ bit được chỉ định thay đổi. So mask, original value và trạng thái sau, kiểm bit ngoài mask unchanged."
+    },
+    {
+      "id": "t34-c4",
+      "topic": "Alignment và width",
+      "front": "Alignment và width: giải thích cơ chế, ví dụ và biên?",
+      "back": "Unaligned access có thể fault, split transaction hoặc khác behavior; 8/16/32-bit register không tương thích tùy hardware. C type không tự bảo đảm bus width, endianness hay ordering. Linux MMIO APIs khác RAM pointer, nhưng ở đây không thực hiện MMIO. Model reject width2 và off3 trước khi mutation; off4 DATA read-only. Kiểm width/offset/bounds trước switch; negative fixture."
+    },
+    {
+      "id": "t34-c5",
+      "topic": "Read side effect",
+      "front": "Read side effect: giải thích cơ chế, ví dụ và biên?",
+      "back": "Một số status clear-on-read, FIFO read pop, latch hoặc ACK. Debugger/tracer đọc sai thời điểm có thể làm mất sự kiện. TRM và driver ownership quyết định quyền đọc. Model read chỉ cho OE/DATA/STATUS, reject write-only SET/CLEAR. read_reg SET trả -1; không tự đoán alias đọc về 0. Tìm register semantics trong tài liệu; dùng snapshot do driver cung cấp nếu được."
+    },
+    {
+      "id": "t34-c6",
+      "topic": "Byte và block",
+      "front": "Byte và block: giải thích cơ chế, ví dụ và biên?",
+      "back": "Block number nhân logical block size; erase granularity, partition, filesystem và image size khác nhau. Dùng số nguyên đủ rộng kiểm overflow và end exclusive trước truy cập file. Không chuyển ví dụ thành lệnh ghi disk. File giả block512, start8 => 4096 byte; length2 blocks=1024, end5120; không phải 8 byte. Kiểm metadata, hash và file ranges offline, không dùng thiết bị thật."
+    },
+    {
+      "id": "t34-c7",
+      "topic": "Persistent environment",
+      "front": "Persistent environment: giải thích cơ chế, ví dụ và biên?",
+      "back": "U-Boot env in RAM khi sửa có thể mất qua restart; persistent update phụ thuộc backend/config, mất điện giữa ghi có hậu quả. A/B fallback, validated artifact và rescue path phải được thiết kế trước. Không thử saveenv/flash trên board production. Fixture b được bad state rồi gán lại baseline, độc lập hai lần. Đây không phải phục hồi eMMC. Lập recovery matrix: artifact identity, boot source, console, restore verification."
+    },
+    {
+      "id": "t34-c8",
+      "topic": "Recovery evidence",
+      "front": "Recovery evidence: giải thích cơ chế, ví dụ và biên?",
+      "back": "Lỗi bootloader có thể mất console hoặc access storage; cần đường recovery theo vendor, backup chính xác, board revision và verified images. Guest snapshot và offline fixture giúp học quy trình mà không mạo hiểm. Đừng coi boot prompt là đủ product ready. Giữ baseline data0x42,status7; sau mutation restore, kiểm lại read DATA và state. So log known-good và restored, hash, chức năng đích, ghi unresolved hardware layer."
+    },
+    {
+      "id": "t34-c9",
+      "topic": "Register map",
+      "front": "Dự đoán / debug: DATA=0x42, SET mask1",
+      "back": "OR bit0, giữ bit khác; exact write mask. Tính bitwise OR và kiểm expected 0x43. Không được suy: Ghi data=1 trực tiếp là tương đương."
+    },
+    {
+      "id": "t34-c10",
+      "topic": "RO/RW/W1C",
+      "front": "Dự đoán / debug: STATUS=7, W1C write1",
+      "back": "Bit đã ghi 1 clear, 0 giữ. So 7 & ~1 với 7 & ~7. Không được suy: Ghi current value 7 để giữ status."
+    },
+    {
+      "id": "t34-c11",
+      "topic": "SET/CLEAR alias",
+      "front": "Dự đoán / debug: DATA=0x43, CLEAR2",
+      "back": "Clear bit1, bit0 và bit6 giữ. Kiểm kết quả nhị phân. Không được suy: XOR mọi bit ngoài mask."
+    },
+    {
+      "id": "t34-c12",
+      "topic": "Alignment và width",
+      "front": "Dự đoán / debug: Width2 hoặc offset3",
+      "back": "Fixture yêu cầu 4-byte aligned. Negative cases check trước mutation. Không được suy: Access width tự chuyển do compiler."
+    },
+    {
+      "id": "t34-c13",
+      "topic": "Read side effect",
+      "front": "Dự đoán / debug: Ghi DATA offset4",
+      "back": "DATA RO trong model; SET/CLEAR là đường ghi được định nghĩa. Verify error và original data. Không được suy: Ghi data trực tiếp để nhanh."
+    },
+    {
+      "id": "t34-c14",
+      "topic": "Byte và block",
+      "front": "Dự đoán / debug: Read SET",
+      "back": "SET là write-only alias, không có readable data contract. read_reg chỉ ba offsets cho phép. Không được suy: Trả 0 mặc định."
+    },
+    {
+      "id": "t34-c15",
+      "topic": "Persistent environment",
+      "front": "Dự đoán / debug: Mô hình block8, size512",
+      "back": "Convert units và bounds trước arithmetic. Tính offset/length/end riêng. Không được suy: Offset8 byte."
+    },
+    {
+      "id": "t34-c16",
+      "topic": "Recovery evidence",
+      "front": "Dự đoán / debug: Reset model hai lần",
+      "back": "Restore struct known-good, kiểm actual value; không phải storage. Ghi scope, baseline hash/marker và guest recovery riêng. Không được suy: Khẳng định đã cứu board."
+    },
+    {
+      "id": "t34-c17",
+      "topic": "Evidence",
+      "front": "Host model chứng minh tới đâu?",
+      "back": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t34-c18",
+      "topic": "Evidence",
+      "front": "Cần kiểm gì trước khi chấp nhận case 1?",
+      "back": "OR bit0, giữ bit khác; exact write mask. So TRM/revision, table fields và unit test invalid offsets."
+    },
+    {
+      "id": "t34-c19",
+      "topic": "Engineering",
+      "front": "Quy trình independent challenge?",
+      "back": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Đổi STATUS clear thành assignment trong copy; test W1C phải fail. Khôi phục, thêm test reserved bit và invalid width giữ state."
+    },
+    {
+      "id": "t34-c20",
+      "topic": "Model",
+      "front": "Bất biến trong mã model?",
+      "back": "write_reg kiểm width, offset alignment và valid mask trước switch. Không có pointer đến địa chỉ vật lý; các field struct là RAM bình thường. OE là RW trong fixture, DATA RO, SET/CLEAR aliases, STATUS W1C. read_reg reject alias. main khởi tạo baseline, ba thao tác thành công và năm negative; sau đó gán baseline hai lần, đọc lại. Model không mô phỏng ordering, barrier, device side effect khác hay bus fault. Review những nơi return trước mutation; đây là hợp đồng có thể kiểm bằng assertion. PASS: SET/CLEAR, W1C, RO, width, offset, mask, alias, two restores"
+    },
+    {
+      "id": "t34-c21",
+      "topic": "Engineering",
+      "front": "Vì sao negative và regression cần tách?",
+      "back": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Đổi STATUS clear thành assignment trong copy; test W1C phải fail. Khôi phục, thêm test reserved bit và invalid width giữ state."
+    }
+  ]
+}

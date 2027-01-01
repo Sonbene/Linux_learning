@@ -1,0 +1,631 @@
+{
+  "id": "t40",
+  "summary": "Timing, monotonic clocks, trace correlation, percentile và RCA hệ thống.",
+  "objectives": [
+    "Monotonic clocks, timestamp units and end-to-end latency",
+    "Scheduler, preemption, IRQ, bus and queue backpressure",
+    "ftrace/trace-cmd, perf and userspace logging",
+    "Percentile latency, throughput, jitter and measurement overhead"
+  ],
+  "diagram": [
+    [
+      "Monotonic clock",
+      "Đo elapsed time bằng nguồn clock phù hợp, không phụ thuộc wall-clock adjustment."
+    ],
+    [
+      "End-to-end latency",
+      "Define start/end cùng hợp đồng và sequence."
+    ],
+    [
+      "Scheduler/preemption",
+      "Tác vụ runnable không đồng nghĩa đang chạy."
+    ],
+    [
+      "Queue và backpressure",
+      "Producer nhanh hơn consumer có thể làm queue đầy hoặc tăng delay."
+    ],
+    [
+      "Percentile và nearest rank",
+      "Percentile nói về phân phối, không phải trung bình."
+    ],
+    [
+      "Jitter và measurement overhead",
+      "Độ biến thiên và tác động quan sát cần báo rõ."
+    ]
+  ],
+  "interviews": [
+    "Giải thích Monotonic clock; cơ chế, giới hạn và ví dụ?",
+    "Giải thích End-to-end latency; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Scheduler/preemption; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Queue và backpressure; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Percentile và nearest rank; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Jitter và measurement overhead; cơ chế, giới hạn và ví dụ?",
+    "Giải thích ftrace và perf; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Regression budget; cơ chế, giới hạn và ví dụ?"
+  ],
+  "check": [
+    "Monotonic clock — giải thích cơ chế và kiểm",
+    "End-to-end latency — giải thích cơ chế và kiểm",
+    "Scheduler/preemption — giải thích cơ chế và kiểm",
+    "Queue và backpressure — giải thích cơ chế và kiểm",
+    "Percentile và nearest rank — giải thích cơ chế và kiểm",
+    "Jitter và measurement overhead — giải thích cơ chế và kiểm"
+  ],
+  "ai": "Nhận định AI cần review: Dùng time-of-day để đo microseconds chính xác tuyệt đối. Kiểm bằng source đúng tag, model âm và independent oracle. Ghi clock_gettime clock ID, unit, resolution và pair identity.",
+  "resources": [
+    [
+      "ftrace",
+      "https://docs.kernel.org/6.12/trace/ftrace.html"
+    ],
+    [
+      "Trace events",
+      "https://docs.kernel.org/6.12/trace/events.html"
+    ],
+    [
+      "Timekeeping",
+      "https://docs.kernel.org/6.12/core-api/timekeeping.html"
+    ],
+    [
+      "clock_gettime",
+      "https://man7.org/linux/man-pages/man2/clock_gettime.2.html"
+    ],
+    [
+      "perf",
+      "https://man7.org/linux/man-pages/man1/perf.1.html"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t40-l1",
+      "title": "Kiểm model: Timing và RCA hệ thống",
+      "goal": "Xác định trễ do scheduler, bus hay logic ứng dụng.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+      "tools": "GCC, Make, notebook",
+      "minutes": 60,
+      "commands": "cd labs/t40\nmake check",
+      "steps": [
+        "Dự đoán các assertion/output, ghi state trước/sau.",
+        "Chạy make check ghi actual.",
+        "Thử mutation trong bản sao, sửa và kiểm lại."
+      ],
+      "expected": "baseline p50=10 p99=10 max=100 us; loaded p50=20 p99=250 max=250 us; PASS nearest-rank synthetic",
+      "why": "cmp dùng comparison thay subtraction để tránh overflow; qsort ascending. quantile nhận n trong 1..1000, percent1..100; (n*percent+99)/100 integer implements ceil; return rank−1. Vectors synthetic baseline và loaded đã thiết kế; example [1,2,5,9] p50=2 p99=9. Không đo thời gian; loss0 theo generation. Nếu dùng data thực, validate clock/domain, monotonic sequence, missing and sample count trước sort, không bỏ outlier trừ policy đã định. Quantile API nonempty arrays và sorted precondition.",
+      "pitfall": "25000 us.",
+      "debug": "Ghi clock/unit, pair seq.",
+      "criteria": [
+        "Prediction khớp oracle",
+        "Có một negative và repaired PASS"
+      ],
+      "extra": "Tự viết oracle nearest-rank, thử input unsorted, n=1, n=4, tail10 và tail20; thiết kế A/B đo 1000 event, reports loss, overhead và giới hạn.",
+      "hints": [
+        "Đo elapsed time bằng nguồn clock phù hợp, không phụ thuộc wall-clock adjustment.",
+        "Ghi clock/unit, pair seq."
+      ],
+      "solution": "baseline p50=10 p99=10 max=100 us; loaded p50=20 p99=250 max=250 us; PASS nearest-rank synthetic Đổi rank thành n*percent/100 hoặc trả sorted[rank] trong copy; thêm n=3/4 boundary để bắt rounding/off-by-one trước khi sửa."
+    },
+    {
+      "id": "t40-l2",
+      "title": "Source walk và phản ví dụ: Queue và backpressure",
+      "goal": "Lần theo contract thật và giới hạn.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+      "tools": "Source upstream, tài liệu chính thức, notebook",
+      "minutes": 60,
+      "commands": "# Đọc source đúng tag; xem link ở phần tài liệu\ncd labs/t40\nmake check",
+      "steps": [
+        "Tra hai reference và tìm caller/config.",
+        "So tình huống 3/4 với source, xác định nơi update state.",
+        "Viết table assumptions/evidence/limit."
+      ],
+      "expected": "Báo loss cùng phân phối",
+      "why": "Missing sample làm selection bias, không coi loss=0.",
+      "pitfall": "Bỏ mất rồi chỉ report p99.",
+      "debug": "Count produced/completed/dropped.",
+      "criteria": [
+        "Có ít nhất hai nguồn",
+        "Nêu đúng assumption và phản ví dụ"
+      ],
+      "extra": "Tự viết bộ tính percentile và đối chiếu tập nhỏ",
+      "hints": [
+        "Producer nhanh hơn consumer có thể làm queue đầy hoặc tăng delay.",
+        "Count produced/completed/dropped."
+      ],
+      "solution": "Missing sample làm selection bias, không coi loss=0. Count produced/completed/dropped."
+    },
+    {
+      "id": "t40-l4",
+      "title": "Kiểm chứng tích hợp: Regression budget",
+      "goal": "Hai phân phối cùng đơn vị, số mẫu/loss, một giả thuyết bị bác và 1 bước tiếp theo",
+      "env": "Guest Linux/board riêng nếu có; không có thì offline/source review, ghi PENDING.",
+      "tools": "Notebook, tool theo tài liệu",
+      "minutes": 90,
+      "commands": "# Xem lệnh và điều kiện tại phần lab 2/3 của bài\ncd labs/t40\nmake check",
+      "steps": [
+        "Lập baseline với version/config, giữ hash.",
+        "Thực hiện thao tác được phép trong môi trường lab hoặc vẽ plan nếu thiếu.",
+        "So evidence và nêu recovery/limitation."
+      ],
+      "expected": "Claim algorithm, không benchmark",
+      "why": "Vectors tự tạo, không clock/hardware thực.",
+      "pitfall": "Scheduler regression đã chứng minh.",
+      "debug": "Đo guest 1000 samples khi có và compare controlled baseline.",
+      "criteria": [
+        "Evidence table có version",
+        "Không bịa guest/board result"
+      ],
+      "extra": "Thi tháng 10, nộp RCA có phản chứng và cách rollback",
+      "hints": [
+        "Đặt ngưỡng trước khi đo và có phản chứng.",
+        "Đo guest 1000 samples khi có và compare controlled baseline."
+      ],
+      "solution": "Vectors tự tạo, không clock/hardware thực. Chạy make check. Đọc Linux 6.12 ftrace docs, tracepoint sched_wakeup/sched_switch/irq_handler_entry nếu có; read-only inventory tracefs/config trong guest riêng. Khi có môi trường được phép, thu bounded trace với một workload tự tạo, chọn clock và markers, count loss; chạy baseline 1000 event, bounded load, logging off/on, giữ same build. Không bật tracing toàn hệ production hoặc claim trace đã thu khi thiếu tools. Tính p50/p99/max nearest-rank riêng, lưu CSV sequence/timestamps."
+    }
+  ],
+  "challenge": {
+    "id": "t40-l3",
+    "title": "Thử thách độc lập: Timing và RCA hệ thống",
+    "goal": "Tự viết oracle nearest-rank, thử input unsorted, n=1, n=4, tail10 và tail20; thiết kế A/B đo 1000 event, reports loss, overhead và giới hạn.",
+    "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+    "tools": "GCC, Make, notebook",
+    "minutes": 80,
+    "commands": "cd labs/t40\nmake check",
+    "steps": [
+      "Viết prediction và test thêm trước khi xem hint.",
+      "Tái hiện mutation trong copy, ghi failure.",
+      "Sửa, chạy lại; viết RCA và giới hạn."
+    ],
+    "expected": "baseline p50=10 p99=10 max=100 us; loaded p50=20 p99=250 max=250 us; PASS nearest-rank synthetic; test bổ sung phải bắt lỗi.",
+    "why": "cmp dùng comparison thay subtraction để tránh overflow; qsort ascending. quantile nhận n trong 1..1000, percent1..100; (n*percent+99)/100 integer implements ceil; return rank−1. Vectors synthetic baseline và loaded đã thiết kế; example [1,2,5,9] p50=2 p99=9. Không đo thời gian; loss0 theo generation. Nếu dùng data thực, validate clock/domain, monotonic sequence, missing and sample count trước sort, không bỏ outlier trừ policy đã định. Quantile API nonempty arrays và sorted precondition.",
+    "pitfall": "Scheduler regression đã chứng minh.",
+    "debug": "Đo guest 1000 samples khi có và compare controlled baseline.",
+    "criteria": [
+      "Test thêm có independent oracle",
+      "Negative/repaired logs"
+    ],
+    "extra": "Thi tháng 10, nộp RCA có phản chứng và cách rollback",
+    "hints": [
+      "Đặt ngưỡng trước khi đo và có phản chứng.",
+      "Đổi rank thành n*percent/100 hoặc trả sorted[rank] trong copy; thêm n=3/4 boundary để bắt rounding/off-by-one trước khi sửa."
+    ],
+    "solution": "Đổi rank thành n*percent/100 hoặc trả sorted[rank] trong copy; thêm n=3/4 boundary để bắt rounding/off-by-one trước khi sửa."
+  },
+  "quiz": [
+    {
+      "id": "t40-q1",
+      "type": "Chọn một",
+      "topic": "Monotonic clock",
+      "prompt": "Nhận định chính xác về Monotonic clock trong chương này?",
+      "options": [
+        "Đo elapsed time bằng nguồn clock phù hợp, không phụ thuộc wall-clock adjustment.",
+        "Dùng time-of-day để đo microseconds chính xác tuyệt đối.",
+        "Define start/end cùng hợp đồng và sequence."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "CLOCK_MONOTONIC không nhảy vì chỉnh realtime, nhưng có semantics về suspend; CLOCK_BOOTTIME bao gồm suspend, MONOTONIC_RAW có mục đích khác. Cùng log cần thống nhất clock/domain, đơn vị ns/us/ms, conversion đủ rộng. t0=1000000ns, t1=1025000ns =>25000ns=25us. So wall time cùng sequence không đủ nếu clock khác. Ghi clock_gettime clock ID, unit, resolution và pair identity."
+    },
+    {
+      "id": "t40-q2",
+      "type": "Chọn một",
+      "topic": "End-to-end latency",
+      "prompt": "Nhận định chính xác về End-to-end latency trong chương này?",
+      "options": [
+        "Throughput cao nghĩa latency thấp.",
+        "Tác vụ runnable không đồng nghĩa đang chạy.",
+        "Define start/end cùng hợp đồng và sequence."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "IRQ arrival, handler start, queue enqueue, worker start, completion, userspace read và action có latency components. Không cộng hai interval overlap như độc lập. Throughput là rate, latency là delay; queue có thể giữ throughput nhưng tăng tail. Đo cùng seq từ sample ready đến output accepted, không từ arbitrary printf tới printf. Trace markers và sequence, tách waiting/service time, report loss."
+    },
+    {
+      "id": "t40-q3",
+      "type": "Chọn một",
+      "topic": "Scheduler/preemption",
+      "prompt": "Nhận định chính xác về Scheduler/preemption trong chương này?",
+      "options": [
+        "Producer nhanh hơn consumer có thể làm queue đầy hoặc tăng delay.",
+        "Tác vụ runnable không đồng nghĩa đang chạy.",
+        "Worker chậm luôn do CPU computation."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Wakeup-to-run phụ thuộc priority, runnable queue, CPU affinity, preemption, IRQ/softirq và scheduler. I/O block có thời gian chờ khác; bus arbitration/clock ảnh hưởng peripheral. Không chỉnh priority mù vì có thể starvation/inversion. Worker wake t0 nhưng sched_switch tới worker t1, t1−t0 là delay trong observation scope. Correlate sched_wakeup/sched_switch, bus timing và code markers."
+    },
+    {
+      "id": "t40-q4",
+      "type": "Chọn một",
+      "topic": "Queue và backpressure",
+      "prompt": "Nhận định chính xác về Queue và backpressure trong chương này?",
+      "options": [
+        "Producer nhanh hơn consumer có thể làm queue đầy hoặc tăng delay.",
+        "Xóa samples lost rồi báo p99 đẹp là đủ.",
+        "Percentile nói về phân phối, không phải trung bình."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Queue bounded policy phải định nghĩa drop/merge/block, watermarks và ownership. Throughput long-run bị giới hạn bottleneck; occupancy/loss phải đo cùng time window. Không bỏ lost samples khi tính distribution vì selection bias. 1000 accepted, 20 lost ngoài distribution; report denominator và loss. Fixture T40 loss0. Ghi produced, completed, dropped/gaps, queue depth, endpoints."
+    },
+    {
+      "id": "t40-q5",
+      "type": "Chọn một",
+      "topic": "Percentile và nearest rank",
+      "prompt": "Nhận định chính xác về Percentile và nearest rank trong chương này?",
+      "options": [
+        "p99 baseline bằng max100.",
+        "Độ biến thiên và tác động quan sát cần báo rõ.",
+        "Percentile nói về phân phối, không phải trung bình."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Sort n samples ascending; nearest-rank percentile p dùng ceil(p*n/100), 1-based. Quy ước khác có interpolation, nên ghi rõ. p99 không có nghĩa guaranteed worst-case; max chỉ max observed. Baseline 990×10us,10×100us: p99=10; loaded980×20,20×250: p99=250. Tính tay index990, test sorted vectors."
+    },
+    {
+      "id": "t40-q6",
+      "type": "Chọn một",
+      "topic": "Jitter và measurement overhead",
+      "prompt": "Nhận định chính xác về Jitter và measurement overhead trong chương này?",
+      "options": [
+        "Trace và profiling cho evidence khác nhau.",
+        "Độ biến thiên và tác động quan sát cần báo rõ.",
+        "Log nhiều không ảnh hưởng hệ embedded."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Instrumentation có thể thay timing, lock, cache, I/O; printf nặng và tracing buffer có thể drop. So baseline tracing disabled/enabled, cùng load và clock. Không coi mọi overhead là constant để trừ bừa. Jitter định nghĩa theo interval deviation hoặc spread tùy mục tiêu. Nếu logging bật làm latency tăng, test cùng sample rate/hardware và ghi instrumentation mode. A/B logging, counts, trace buffer loss, CPU usage."
+    },
+    {
+      "id": "t40-q7",
+      "type": "Chọn một",
+      "topic": "ftrace và perf",
+      "prompt": "Nhận định chính xác về ftrace và perf trong chương này?",
+      "options": [
+        "Trace và profiling cho evidence khác nhau.",
+        "perf sample stack là timeline chính xác từng event.",
+        "Đặt ngưỡng trước khi đo và có phản chứng."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "ftrace/tracepoints quan sát kernel events (sched, IRQ, workqueue) qua tracefs với config; trace-cmd thu/đọc trace; perf sampling/counters tùy support/permissions. Chọn event cụ thể, bounded capture, không bật mọi event trên production. Read-only inventory tracefs và perf list; guest trace theo scheduler/IRQ event filter. Không bịa trace nếu thiếu capability. Read trace docs, config, trace_clock và loss; map sequence IDs."
+    },
+    {
+      "id": "t40-q8",
+      "type": "Chọn một",
+      "topic": "Regression budget",
+      "prompt": "Nhận định chính xác về Regression budget trong chương này?",
+      "options": [
+        "Một lần p99 thấp chứng minh fix chắc chắn.",
+        "Đo elapsed time bằng nguồn clock phù hợp, không phụ thuộc wall-clock adjustment.",
+        "Đặt ngưỡng trước khi đo và có phản chứng."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Acceptance gồm p50/p99/max, count, loss và load; compare same input, clock, build, warmup, environment, measurement settings. Nếu sample distribution khác, không tuyên bố causal chỉ từ correlation. RCA chọn một hypothesis, controlled experiment và rollback. Baseline and loaded fixture cho khác tail; chỉ chứng minh code quantile, chưa đo hardware. Ghi distributions, repeated trials, effect size, uncertainty và next test."
+    },
+    {
+      "id": "t40-q9",
+      "type": "Dự đoán",
+      "topic": "Monotonic clock",
+      "prompt": "t0 1000000ns, t1 1025000ns. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "25 us",
+        "25000 us.",
+        "Không ghép timestamps"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Hiệu 25000 ns, divide1000. Ghi clock/unit, pair seq. Không được suy: 25000 us."
+    },
+    {
+      "id": "t40-q10",
+      "type": "Debug",
+      "topic": "End-to-end latency",
+      "prompt": "Sequence mismatch. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Ghép theo thứ tự log bất kể ID.",
+        "Scheduler wait hypothesis",
+        "Không ghép timestamps"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Hai events khác không tạo latency hợp lệ. Check unique seq and loss. Không được suy: Ghép theo thứ tự log bất kể ID."
+    },
+    {
+      "id": "t40-q11",
+      "type": "Tình huống",
+      "topic": "Scheduler/preemption",
+      "prompt": "Wakeup tới sched_switch lâu. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Báo loss cùng phân phối",
+        "Scheduler wait hypothesis",
+        "CPU compute chậm chắc chắn."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Runnable nhưng chưa running; cần same CPU/task context trace. Correlate scheduler event and queue. Không được suy: CPU compute chậm chắc chắn."
+    },
+    {
+      "id": "t40-q12",
+      "type": "Đọc code",
+      "topic": "Queue và backpressure",
+      "prompt": "20 samples mất ngoài 1000. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Báo loss cùng phân phối",
+        "Bỏ mất rồi chỉ report p99.",
+        "p99=10, max100"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Missing sample làm selection bias, không coi loss=0. Count produced/completed/dropped. Không được suy: Bỏ mất rồi chỉ report p99."
+    },
+    {
+      "id": "t40-q13",
+      "type": "Dự đoán",
+      "topic": "Percentile và nearest rank",
+      "prompt": "990 samples10, 10 samples100. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "p99=100 vì tail.",
+        "p99=250",
+        "p99=10, max100"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Rank990, sorted[989]=10. Tính nearest rank và verify model. Không được suy: p99=100 vì tail."
+    },
+    {
+      "id": "t40-q14",
+      "type": "Debug",
+      "topic": "Jitter và measurement overhead",
+      "prompt": "Loaded980×20,20×250. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Observer effect cần kiểm",
+        "p99=250",
+        "Average là p99."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Rank990 nằm trong tail20. So p50/p99/max. Không được suy: Average là p99."
+    },
+    {
+      "id": "t40-q15",
+      "type": "Tình huống",
+      "topic": "ftrace và perf",
+      "prompt": "Bật logging làm tail khác. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Observer effect cần kiểm",
+        "Trừ hằng số tùy ý.",
+        "Claim algorithm, không benchmark"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Logging có I/O/lock và scheduler overhead. A/B same input, loss/counts. Không được suy: Trừ hằng số tùy ý."
+    },
+    {
+      "id": "t40-q16",
+      "type": "Dự đoán",
+      "topic": "Regression budget",
+      "prompt": "Synthetic distribution PASS. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Scheduler regression đã chứng minh.",
+        "25 us",
+        "Claim algorithm, không benchmark"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Vectors tự tạo, không clock/hardware thực. Đo guest 1000 samples khi có và compare controlled baseline. Không được suy: Scheduler regression đã chứng minh."
+    },
+    {
+      "id": "t40-q17",
+      "type": "Đúng / Sai",
+      "topic": "Evidence",
+      "prompt": "Có thể dùng kết quả model host để kết luận board thật có hành vi giống hệt.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t40-q18",
+      "type": "Chọn nhiều",
+      "topic": "Evidence",
+      "prompt": "Để kiểm kết luận trong tình huống đầu, chọn các bằng chứng phù hợp.",
+      "options": [
+        "Ghi clock/unit, pair seq.",
+        "Ghi clock_gettime clock ID, unit, resolution và pair identity.",
+        "25000 us."
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Hiệu 25000 ns, divide1000. Ghi clock_gettime clock ID, unit, resolution và pair identity."
+    },
+    {
+      "id": "t40-q19",
+      "type": "Tự luận",
+      "topic": "Engineering",
+      "prompt": "Giải thích cơ chế và thiết kế test âm: Tự viết oracle nearest-rank, thử input unsorted, n=1, n=4, tail10 và tail20; thiết kế A/B đo 1000 event, reports loss, overhead và giới hạn.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Đổi rank thành n*percent/100 hoặc trả sorted[rank] trong copy; thêm n=3/4 boundary để bắt rounding/off-by-one trước khi sửa."
+    },
+    {
+      "id": "t40-q20",
+      "type": "Đọc code",
+      "topic": "Model",
+      "prompt": "Khi chạy model, oracle chính là gì?",
+      "options": [
+        "baseline p50=10 p99=10 max=100 us; loaded p50=20 p99=250 max=250 us; PASS nearest-rank synthetic",
+        "Mọi output đều chứng minh hardware.",
+        "Không cần kiểm return/state."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "cmp dùng comparison thay subtraction để tránh overflow; qsort ascending. quantile nhận n trong 1..1000, percent1..100; (n*percent+99)/100 integer implements ceil; return rank−1. Vectors synthetic baseline và loaded đã thiết kế; example [1,2,5,9] p50=2 p99=9. Không đo thời gian; loss0 theo generation. Nếu dùng data thực, validate clock/domain, monotonic sequence, missing and sample count trước sort, không bỏ outlier trừ policy đã định. Quantile API nonempty arrays và sorted precondition. baseline p50=10 p99=10 max=100 us; loaded p50=20 p99=250 max=250 us; PASS nearest-rank synthetic"
+    },
+    {
+      "id": "t40-q21",
+      "type": "Chọn nhiều",
+      "topic": "Engineering",
+      "prompt": "Chọn hai thao tác đúng khi sửa một lỗi trong model.",
+      "options": [
+        "Giữ baseline và predicted result",
+        "Thay một điều kiện, chạy negative và regression",
+        "Chỉnh assertion chỉ để báo PASS"
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Đổi rank thành n*percent/100 hoặc trả sorted[rank] trong copy; thêm n=3/4 boundary để bắt rounding/off-by-one trước khi sửa."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t40-c1",
+      "topic": "Monotonic clock",
+      "front": "Monotonic clock: giải thích cơ chế, ví dụ và biên?",
+      "back": "CLOCK_MONOTONIC không nhảy vì chỉnh realtime, nhưng có semantics về suspend; CLOCK_BOOTTIME bao gồm suspend, MONOTONIC_RAW có mục đích khác. Cùng log cần thống nhất clock/domain, đơn vị ns/us/ms, conversion đủ rộng. t0=1000000ns, t1=1025000ns =>25000ns=25us. So wall time cùng sequence không đủ nếu clock khác. Ghi clock_gettime clock ID, unit, resolution và pair identity."
+    },
+    {
+      "id": "t40-c2",
+      "topic": "End-to-end latency",
+      "front": "End-to-end latency: giải thích cơ chế, ví dụ và biên?",
+      "back": "IRQ arrival, handler start, queue enqueue, worker start, completion, userspace read và action có latency components. Không cộng hai interval overlap như độc lập. Throughput là rate, latency là delay; queue có thể giữ throughput nhưng tăng tail. Đo cùng seq từ sample ready đến output accepted, không từ arbitrary printf tới printf. Trace markers và sequence, tách waiting/service time, report loss."
+    },
+    {
+      "id": "t40-c3",
+      "topic": "Scheduler/preemption",
+      "front": "Scheduler/preemption: giải thích cơ chế, ví dụ và biên?",
+      "back": "Wakeup-to-run phụ thuộc priority, runnable queue, CPU affinity, preemption, IRQ/softirq và scheduler. I/O block có thời gian chờ khác; bus arbitration/clock ảnh hưởng peripheral. Không chỉnh priority mù vì có thể starvation/inversion. Worker wake t0 nhưng sched_switch tới worker t1, t1−t0 là delay trong observation scope. Correlate sched_wakeup/sched_switch, bus timing và code markers."
+    },
+    {
+      "id": "t40-c4",
+      "topic": "Queue và backpressure",
+      "front": "Queue và backpressure: giải thích cơ chế, ví dụ và biên?",
+      "back": "Queue bounded policy phải định nghĩa drop/merge/block, watermarks và ownership. Throughput long-run bị giới hạn bottleneck; occupancy/loss phải đo cùng time window. Không bỏ lost samples khi tính distribution vì selection bias. 1000 accepted, 20 lost ngoài distribution; report denominator và loss. Fixture T40 loss0. Ghi produced, completed, dropped/gaps, queue depth, endpoints."
+    },
+    {
+      "id": "t40-c5",
+      "topic": "Percentile và nearest rank",
+      "front": "Percentile và nearest rank: giải thích cơ chế, ví dụ và biên?",
+      "back": "Sort n samples ascending; nearest-rank percentile p dùng ceil(p*n/100), 1-based. Quy ước khác có interpolation, nên ghi rõ. p99 không có nghĩa guaranteed worst-case; max chỉ max observed. Baseline 990×10us,10×100us: p99=10; loaded980×20,20×250: p99=250. Tính tay index990, test sorted vectors."
+    },
+    {
+      "id": "t40-c6",
+      "topic": "Jitter và measurement overhead",
+      "front": "Jitter và measurement overhead: giải thích cơ chế, ví dụ và biên?",
+      "back": "Instrumentation có thể thay timing, lock, cache, I/O; printf nặng và tracing buffer có thể drop. So baseline tracing disabled/enabled, cùng load và clock. Không coi mọi overhead là constant để trừ bừa. Jitter định nghĩa theo interval deviation hoặc spread tùy mục tiêu. Nếu logging bật làm latency tăng, test cùng sample rate/hardware và ghi instrumentation mode. A/B logging, counts, trace buffer loss, CPU usage."
+    },
+    {
+      "id": "t40-c7",
+      "topic": "ftrace và perf",
+      "front": "ftrace và perf: giải thích cơ chế, ví dụ và biên?",
+      "back": "ftrace/tracepoints quan sát kernel events (sched, IRQ, workqueue) qua tracefs với config; trace-cmd thu/đọc trace; perf sampling/counters tùy support/permissions. Chọn event cụ thể, bounded capture, không bật mọi event trên production. Read-only inventory tracefs và perf list; guest trace theo scheduler/IRQ event filter. Không bịa trace nếu thiếu capability. Read trace docs, config, trace_clock và loss; map sequence IDs."
+    },
+    {
+      "id": "t40-c8",
+      "topic": "Regression budget",
+      "front": "Regression budget: giải thích cơ chế, ví dụ và biên?",
+      "back": "Acceptance gồm p50/p99/max, count, loss và load; compare same input, clock, build, warmup, environment, measurement settings. Nếu sample distribution khác, không tuyên bố causal chỉ từ correlation. RCA chọn một hypothesis, controlled experiment và rollback. Baseline and loaded fixture cho khác tail; chỉ chứng minh code quantile, chưa đo hardware. Ghi distributions, repeated trials, effect size, uncertainty và next test."
+    },
+    {
+      "id": "t40-c9",
+      "topic": "Monotonic clock",
+      "front": "Dự đoán / debug: t0 1000000ns, t1 1025000ns",
+      "back": "Hiệu 25000 ns, divide1000. Ghi clock/unit, pair seq. Không được suy: 25000 us."
+    },
+    {
+      "id": "t40-c10",
+      "topic": "End-to-end latency",
+      "front": "Dự đoán / debug: Sequence mismatch",
+      "back": "Hai events khác không tạo latency hợp lệ. Check unique seq and loss. Không được suy: Ghép theo thứ tự log bất kể ID."
+    },
+    {
+      "id": "t40-c11",
+      "topic": "Scheduler/preemption",
+      "front": "Dự đoán / debug: Wakeup tới sched_switch lâu",
+      "back": "Runnable nhưng chưa running; cần same CPU/task context trace. Correlate scheduler event and queue. Không được suy: CPU compute chậm chắc chắn."
+    },
+    {
+      "id": "t40-c12",
+      "topic": "Queue và backpressure",
+      "front": "Dự đoán / debug: 20 samples mất ngoài 1000",
+      "back": "Missing sample làm selection bias, không coi loss=0. Count produced/completed/dropped. Không được suy: Bỏ mất rồi chỉ report p99."
+    },
+    {
+      "id": "t40-c13",
+      "topic": "Percentile và nearest rank",
+      "front": "Dự đoán / debug: 990 samples10, 10 samples100",
+      "back": "Rank990, sorted[989]=10. Tính nearest rank và verify model. Không được suy: p99=100 vì tail."
+    },
+    {
+      "id": "t40-c14",
+      "topic": "Jitter và measurement overhead",
+      "front": "Dự đoán / debug: Loaded980×20,20×250",
+      "back": "Rank990 nằm trong tail20. So p50/p99/max. Không được suy: Average là p99."
+    },
+    {
+      "id": "t40-c15",
+      "topic": "ftrace và perf",
+      "front": "Dự đoán / debug: Bật logging làm tail khác",
+      "back": "Logging có I/O/lock và scheduler overhead. A/B same input, loss/counts. Không được suy: Trừ hằng số tùy ý."
+    },
+    {
+      "id": "t40-c16",
+      "topic": "Regression budget",
+      "front": "Dự đoán / debug: Synthetic distribution PASS",
+      "back": "Vectors tự tạo, không clock/hardware thực. Đo guest 1000 samples khi có và compare controlled baseline. Không được suy: Scheduler regression đã chứng minh."
+    },
+    {
+      "id": "t40-c17",
+      "topic": "Evidence",
+      "front": "Host model chứng minh tới đâu?",
+      "back": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t40-c18",
+      "topic": "Evidence",
+      "front": "Cần kiểm gì trước khi chấp nhận case 1?",
+      "back": "Hiệu 25000 ns, divide1000. Ghi clock_gettime clock ID, unit, resolution và pair identity."
+    },
+    {
+      "id": "t40-c19",
+      "topic": "Engineering",
+      "front": "Quy trình independent challenge?",
+      "back": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Đổi rank thành n*percent/100 hoặc trả sorted[rank] trong copy; thêm n=3/4 boundary để bắt rounding/off-by-one trước khi sửa."
+    },
+    {
+      "id": "t40-c20",
+      "topic": "Model",
+      "front": "Bất biến trong mã model?",
+      "back": "cmp dùng comparison thay subtraction để tránh overflow; qsort ascending. quantile nhận n trong 1..1000, percent1..100; (n*percent+99)/100 integer implements ceil; return rank−1. Vectors synthetic baseline và loaded đã thiết kế; example [1,2,5,9] p50=2 p99=9. Không đo thời gian; loss0 theo generation. Nếu dùng data thực, validate clock/domain, monotonic sequence, missing and sample count trước sort, không bỏ outlier trừ policy đã định. Quantile API nonempty arrays và sorted precondition. baseline p50=10 p99=10 max=100 us; loaded p50=20 p99=250 max=250 us; PASS nearest-rank synthetic"
+    },
+    {
+      "id": "t40-c21",
+      "topic": "Engineering",
+      "front": "Vì sao negative và regression cần tách?",
+      "back": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Đổi rank thành n*percent/100 hoặc trả sorted[rank] trong copy; thêm n=3/4 boundary để bắt rounding/off-by-one trước khi sửa."
+    }
+  ]
+}

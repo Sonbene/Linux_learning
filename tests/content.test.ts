@@ -319,3 +319,33 @@ it('publishes the boot chapters with complete models and stable assessments', ()
     expect(glossary.filter((term) => term.lesson === id).length).toBeGreaterThanOrEqual(6)
   }
 })
+
+it('publishes T33–T42 with complete source and stable assessments', () => {
+  expect(ready.slice(0, 42).map((w) => w.id)).toEqual(
+    Array.from({ length: 42 }, (_, i) => 't' + String(i + 1).padStart(2, '0')),
+  )
+  const extras: Record<string, string[]> = {
+    t33: ['labinfo.c'],
+    t37: ['symbols.c'],
+    t39: ['safe_threads.c'],
+    t42: ['manifest.py'],
+  }
+  for (let i = 33; i <= 42; i++) {
+    const id = 't' + i
+    const m = modules[id]!
+    expect(m.markdown.match(/^## /gm)).toHaveLength(26)
+    expect(m.markdown.split(/\s+/).length).toBeGreaterThanOrEqual(5000)
+    const blocks = [...m.markdown.matchAll(/^\x60{3}(?:c|makefile|python|bash)\n([\s\S]*?)^\x60{3}/gm)].map(
+      ([, body]) => body.trim(),
+    )
+    for (const file of ['model.c', 'Makefile', ...(extras[id] || [])])
+      expect(blocks, id + '/' + file).toContain(readFileSync('labs/' + id + '/' + file, 'utf8').trim())
+    expect(m.labs).toHaveLength(3)
+    expect(m.quiz).toHaveLength(21)
+    expect(m.cards).toHaveLength(21)
+    expect(m.interviews).toHaveLength(8)
+    expect(m.markdown.match(/^\x60{3}flow$/gm)!.length).toBeGreaterThanOrEqual(3)
+    expect(m.markdown.match(/^\x60{3}formula$/gm)!.length).toBeGreaterThanOrEqual(2)
+    expect(glossary.filter((term) => term.lesson === id).length).toBeGreaterThanOrEqual(6)
+  }
+})

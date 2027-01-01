@@ -1,0 +1,635 @@
+{
+  "id": "t42",
+  "summary": "P5: Buildroot/Yocto, image integration, reproducibility, CI, manifest và boot smoke.",
+  "objectives": [
+    "Buildroot external tree, defconfig, packages and toolchain",
+    "Kernel/DTB/rootfs/image pipeline, init and service integration",
+    "Yocto layers, recipes, BitBake and machine/distro concepts",
+    "Compare build systems, artifact versioning and reproducibility"
+  ],
+  "diagram": [
+    [
+      "Buildroot & output domains",
+      "Buildroot tạo hệ thống Linux hoàn chỉnh từ cấu hình và package metadata."
+    ],
+    [
+      "br2-external & package",
+      "Giữ customization của gateway bên ngoài source Buildroot."
+    ],
+    [
+      "Yocto layers & recipes",
+      "Yocto/OpenEmbedded biểu diễn build graph bằng metadata, không chỉ script shell."
+    ],
+    [
+      "Buildroot vs Yocto",
+      "Chọn theo product, team và maintenance, không theo khẩu hiệu."
+    ],
+    [
+      "Reproducibility & manifest",
+      "Build identity phải nối source/config/toolchain/artifact với kết quả test."
+    ],
+    [
+      "Init & readiness",
+      "Boot tới shell là chưa đủ nếu gateway chưa sẵn sàng."
+    ]
+  ],
+  "interviews": [
+    "Giải thích Buildroot & output domains; cơ chế, giới hạn và ví dụ?",
+    "Giải thích br2-external & package; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Yocto layers & recipes; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Buildroot vs Yocto; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Reproducibility & manifest; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Init & readiness; cơ chế, giới hạn và ví dụ?",
+    "Giải thích CI tiers & release gate; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Licenses & supply-chain evidence; cơ chế, giới hạn và ví dụ?"
+  ],
+  "check": [
+    "Buildroot & output domains — giải thích cơ chế và kiểm",
+    "br2-external & package — giải thích cơ chế và kiểm",
+    "Yocto layers & recipes — giải thích cơ chế và kiểm",
+    "Buildroot vs Yocto — giải thích cơ chế và kiểm",
+    "Reproducibility & manifest — giải thích cơ chế và kiểm",
+    "Init & readiness — giải thích cơ chế và kiểm"
+  ],
+  "ai": "Nhận định AI cần review: Tar thư mục output/target là phương pháp luôn tương đương rootfs image. Kiểm bằng source đúng tag, model âm và independent oracle. Kiểm build config, actual images list, toolchain tuple, filesystem format, artifact manifest.",
+  "resources": [
+    [
+      "Buildroot manual",
+      "https://buildroot.org/downloads/manual/manual.html"
+    ],
+    [
+      "Yocto Project concepts (5.0)",
+      "https://docs.yoctoproject.org/5.0/overview-manual/concepts.html"
+    ],
+    [
+      "Yocto layers (5.0)",
+      "https://docs.yoctoproject.org/5.0/dev-manual/layers.html"
+    ],
+    [
+      "Yocto SBOM (5.0)",
+      "https://docs.yoctoproject.org/5.0/dev-manual/sbom.html"
+    ],
+    [
+      "GNU make manual",
+      "https://www.gnu.org/software/make/manual/html_node/index.html"
+    ],
+    [
+      "Reproducible builds SOURCE_DATE_EPOCH",
+      "https://reproducible-builds.org/docs/source-date-epoch/"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t42-l1",
+      "title": "Kiểm model: P5 • image và CI",
+      "goal": "Cố định môi trường chạy và loại phụ thuộc ngầm vào laptop.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+      "tools": "GCC, Make, notebook",
+      "minutes": 60,
+      "commands": "cd labs/t42\nmake check",
+      "steps": [
+        "Dự đoán các assertion/output, ghi state trước/sau.",
+        "Chạy make check ghi actual.",
+        "Thử mutation trong bản sao, sửa và kiểm lại."
+      ],
+      "expected": "PASS: expected build+readiness; missing config, mismatch and false marker rejected; PASS: repeatable manifest, missing file and changed content detected",
+      "why": "feed nhận toàn dòng marker chính xác, expected chỉ set khi fixture-v1, other tạo error, ready chỉ set nếu identity đã thấy và chưa error. pass là conjunction; main kiểm đúng build, ready trước identity, missing config và sai build. Production phải xử lý mọi unexpected build marker, duplicate run, EOF, timeout, log source identity và parser limits; model không tổng quát. manifest.py sort names, check is_file, read bytes, json.dumps sort_keys, test hai temp dirs giống nhau, reverse list, missing và changed. Đây là file fixture, không hashing image thực. Với image lớn cần streaming digest thay read_bytes; tên manifest phải lấy từ allowlist trusted.",
+      "pitfall": "Commit output/target là cách duy trì customization chuẩn.",
+      "debug": "Xóa riêng output test, reconstruct từ pinned config.",
+      "criteria": [
+        "Prediction khớp oracle",
+        "Có một negative và repaired PASS"
+      ],
+      "extra": "Viết external-tree skeleton/Yocto layer sketch, build identity contract và CI matrix có timeout, negative smoke cases và mandatory gate. Thêm test marker lặp/wrong identity và Python manifest large file streaming; nếu có guest artifacts thì kiểm actual hashes và boot, không tự nhận đã chạy.",
+      "hints": [
+        "Buildroot tạo hệ thống Linux hoàn chỉnh từ cấu hình và package metadata.",
+        "Xóa riêng output test, reconstruct từ pinned config."
+      ],
+      "solution": "PASS: expected build+readiness; missing config, mismatch and false marker rejected; PASS: repeatable manifest, missing file and changed content detected Trong copy đổi pass thành chỉ s.ready hoặc feed chấp nhận ready trước identity; assertion âm phải fail (chú ý missing marker/identity). Với manifest đổi hash content thành hash filename; test changed phải fail. Sửa lại, chạy cả hai."
+    },
+    {
+      "id": "t42-l2",
+      "title": "Source walk và phản ví dụ: Buildroot vs Yocto",
+      "goal": "Lần theo contract thật và giới hạn.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+      "tools": "Source upstream, tài liệu chính thức, notebook",
+      "minutes": 60,
+      "commands": "# Đọc source đúng tag; xem link ở phần tài liệu\ncd labs/t42\nmake check",
+      "steps": [
+        "Tra hai reference và tìm caller/config.",
+        "So tình huống 3/4 với source, xác định nơi update state.",
+        "Viết table assumptions/evidence/limit."
+      ],
+      "expected": "Dùng ADR với constraints, không mặc định",
+      "why": "Ecosystem và product ownership quan trọng hơn tên tool.",
+      "pitfall": "So sánh công cụ chỉ bằng build time lần đầu.",
+      "debug": "So supported board, maintenance, features, team và licenses.",
+      "criteria": [
+        "Có ít nhất hai nguồn",
+        "Nêu đúng assumption và phản ví dụ"
+      ],
+      "extra": "Viết smoke test chờ marker với timeout và log đầy đủ",
+      "hints": [
+        "Chọn theo product, team và maintenance, không theo khẩu hiệu.",
+        "So supported board, maintenance, features, team và licenses."
+      ],
+      "solution": "Ecosystem và product ownership quan trọng hơn tên tool. So supported board, maintenance, features, team và licenses."
+    },
+    {
+      "id": "t42-l4",
+      "title": "Kiểm chứng tích hợp: Licenses & supply-chain evidence",
+      "goal": "Lệnh clean build, log boot có marker và một lỗi CI đúng kỳ vọng",
+      "env": "Guest Linux/board riêng nếu có; không có thì offline/source review, ghi PENDING.",
+      "tools": "Notebook, tool theo tài liệu",
+      "minutes": 90,
+      "commands": "# Xem lệnh và điều kiện tại phần lab 2/3 của bài\ncd labs/t42\nmake check",
+      "steps": [
+        "Lập baseline với version/config, giữ hash.",
+        "Thực hiện thao tác được phép trong môi trường lab hoặc vẽ plan nếu thiếu.",
+        "So evidence và nêu recovery/limitation."
+      ],
+      "expected": "Review và bổ sung metadata, không claim compliance",
+      "why": "Tool tạo evidence theo metadata, không thay review.",
+      "pitfall": "Tạo được tar SBOM nghĩa mọi license đã xử lý.",
+      "debug": "Kiểm coverage, warnings, package origin và source/license obligations.",
+      "criteria": [
+        "Evidence table có version",
+        "Không bịa guest/board result"
+      ],
+      "extra": "Rebuild từ thư mục output mới, xác nhận các phiên bản",
+      "hints": [
+        "Release không chỉ là file image; cần provenance và thông tin license.",
+        "Kiểm coverage, warnings, package origin và source/license obligations."
+      ],
+      "solution": "Tool tạo evidence theo metadata, không thay review. Lab 2: đọc Buildroot manual; sketch external tree gồm external.desc, Config.in, external.mk, configs/elm_defconfig, package/elm/Config.in và elm.mk; ghi file names và dependency graph. Nếu đã có checkout/version phù hợp và defconfig thật, lệnh định hướng: make O=/absolute/output BR2_EXTERNAL=/absolute/external elm_defconfig; make O=/absolute/output -j2; make O=/absolute/output legal-info. Không copy đường dẫn minh họa để chạy thiếu config. So output/host, staging, target, images. Với Yocto đã setup đúng release, source oe-init-build-env rồi bitbake-layers show-layers, bitbake -e elm-gateway (recipe phải tồn tại); bitbake image của project; kiểm tmp/deploy/images theo MACHINE. Lab 3: khi có kernel/rootfs và QEMU machine khớp T32, run smoke bounded theo hướng dẫn board, thu serial log và manifest, so identity/ready/errors cùng run. Chưa có environment thì viết CI pseudocode và chạy model; đánh dấu image/guest NOT RUN. Không ghi image vào đĩa vật lý."
+    }
+  ],
+  "challenge": {
+    "id": "t42-l3",
+    "title": "Thử thách độc lập: P5 • image và CI",
+    "goal": "Viết external-tree skeleton/Yocto layer sketch, build identity contract và CI matrix có timeout, negative smoke cases và mandatory gate. Thêm test marker lặp/wrong identity và Python manifest large file streaming; nếu có guest artifacts thì kiểm actual hashes và boot, không tự nhận đã chạy.",
+    "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+    "tools": "GCC, Make, notebook",
+    "minutes": 80,
+    "commands": "cd labs/t42\nmake check",
+    "steps": [
+      "Viết prediction và test thêm trước khi xem hint.",
+      "Tái hiện mutation trong copy, ghi failure.",
+      "Sửa, chạy lại; viết RCA và giới hạn."
+    ],
+    "expected": "PASS: expected build+readiness; missing config, mismatch and false marker rejected; PASS: repeatable manifest, missing file and changed content detected; test bổ sung phải bắt lỗi.",
+    "why": "feed nhận toàn dòng marker chính xác, expected chỉ set khi fixture-v1, other tạo error, ready chỉ set nếu identity đã thấy và chưa error. pass là conjunction; main kiểm đúng build, ready trước identity, missing config và sai build. Production phải xử lý mọi unexpected build marker, duplicate run, EOF, timeout, log source identity và parser limits; model không tổng quát. manifest.py sort names, check is_file, read bytes, json.dumps sort_keys, test hai temp dirs giống nhau, reverse list, missing và changed. Đây là file fixture, không hashing image thực. Với image lớn cần streaming digest thay read_bytes; tên manifest phải lấy từ allowlist trusted.",
+    "pitfall": "Tạo được tar SBOM nghĩa mọi license đã xử lý.",
+    "debug": "Kiểm coverage, warnings, package origin và source/license obligations.",
+    "criteria": [
+      "Test thêm có independent oracle",
+      "Negative/repaired logs"
+    ],
+    "extra": "Rebuild từ thư mục output mới, xác nhận các phiên bản",
+    "hints": [
+      "Release không chỉ là file image; cần provenance và thông tin license.",
+      "Trong copy đổi pass thành chỉ s.ready hoặc feed chấp nhận ready trước identity; assertion âm phải fail (chú ý missing marker/identity). Với manifest đổi hash content thành hash filename; test changed phải fail. Sửa lại, chạy cả hai."
+    ],
+    "solution": "Trong copy đổi pass thành chỉ s.ready hoặc feed chấp nhận ready trước identity; assertion âm phải fail (chú ý missing marker/identity). Với manifest đổi hash content thành hash filename; test changed phải fail. Sửa lại, chạy cả hai."
+  },
+  "quiz": [
+    {
+      "id": "t42-q1",
+      "type": "Chọn một",
+      "topic": "Buildroot & output domains",
+      "prompt": "Nhận định chính xác về Buildroot & output domains trong chương này?",
+      "options": [
+        "Buildroot tạo hệ thống Linux hoàn chỉnh từ cấu hình và package metadata.",
+        "Tar thư mục output/target là phương pháp luôn tương đương rootfs image.",
+        "Giữ customization của gateway bên ngoài source Buildroot."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Toolchain target/host khác nhau; output/host chứa công cụ host và cross toolchain, staging symlink tới target sysroot (headers/libs), target là tree gần rootfs chưa thích hợp deploy trực tiếp, images chứa artifact deploy theo config. O= tách build products khỏi source; clean build khi đổi ABI/toolchain hoặc để chứng minh tái lập. Kernel Image, rootfs.ext4, dtb hoặc bootloader chỉ sinh nếu config yêu cầu; không giả định mọi build có cùng tên file. Đọc config và ls images, phân biệt staging/target. Kiểm build config, actual images list, toolchain tuple, filesystem format, artifact manifest."
+    },
+    {
+      "id": "t42-q2",
+      "type": "Chọn một",
+      "topic": "br2-external & package",
+      "prompt": "Nhận định chính xác về br2-external & package trong chương này?",
+      "options": [
+        "Sửa trực tiếp output/target rồi coi thay đổi sẽ sống qua clean build.",
+        "Yocto/OpenEmbedded biểu diễn build graph bằng metadata, không chỉ script shell.",
+        "Giữ customization của gateway bên ngoài source Buildroot."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "br2-external có external.desc, Config.in, external.mk; configs chứa defconfig, package/gateway chứa Config.in và gateway.mk; source có version/site/hash hoặc phương án local development rõ. generic-package khai báo bước build/install cho project không dùng infra chuyên biệt; dùng TARGET_CC, TARGET_CFLAGS và TARGET_DIR phù hợp, không dùng cc host cho executable target. Gateway install binary /usr/bin/elm-gateway, config /etc/elm/gateway.conf; init SysV hoặc systemd tùy image. Đưa config và service identity vào integration test. Không copy bí mật vào overlay. Rebuild từ source + external tree + defconfig pinned; kiểm package selection và file ownership trong image."
+    },
+    {
+      "id": "t42-q3",
+      "type": "Chọn một",
+      "topic": "Yocto layers & recipes",
+      "prompt": "Nhận định chính xác về Yocto layers & recipes trong chương này?",
+      "options": [
+        "Chọn theo product, team và maintenance, không theo khẩu hiệu.",
+        "Yocto/OpenEmbedded biểu diễn build graph bằng metadata, không chỉ script shell.",
+        "Copy một .bb sang bất kỳ release Yocto nào chắc chắn build được."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "BitBake xử lý recipe .bb, append .bbappend, class, layer.conf và config MACHINE/DISTRO. Tasks như fetch/unpack/patch/configure/compile/install/package/image theo recipe và class; dependencies, task signatures và sstate hỗ trợ reuse. Layer priority và overrides ảnh hưởng metadata; dùng branch release tương thích. meta-elm có recipe gateway, image recipe thêm package, machine config tách BSP; bitbake-layers show-layers và bitbake -e recipe giúp kiểm metadata thật. Không giả định output path/task giống Buildroot. Kiểm layer revision, compatibility, MACHINE, DISTRO, recipe providers và deploy/images theo machine."
+    },
+    {
+      "id": "t42-q4",
+      "type": "Chọn một",
+      "topic": "Buildroot vs Yocto",
+      "prompt": "Nhận định chính xác về Buildroot vs Yocto trong chương này?",
+      "options": [
+        "Chọn theo product, team và maintenance, không theo khẩu hiệu.",
+        "Yocto luôn tốt hơn Buildroot hoặc Buildroot không dùng được production.",
+        "Build identity phải nối source/config/toolchain/artifact với kết quả test."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Buildroot hợp image appliance tương đối nhỏ, full-image update và ít biến thể; Yocto hỗ trợ metadata/layer ecosystem, package manifests, nhiều product và policy phức tạp, đổi lại graph/resources/learning cost. Cả hai có khả năng tạo image; khả năng update và packaging tùy thiết kế, không tự có OTA an toàn. Cho P5 guest, chọn Buildroot để giảm friction. Nếu công ty có BSP Yocto vendor, lấy quy trình layer/recipe của công ty, không port khi chưa có lý do. ADR so RAM/disk build, rebuild duration, BSP support, license process, deployment/update strategy và team skill."
+    },
+    {
+      "id": "t42-q5",
+      "type": "Chọn một",
+      "topic": "Reproducibility & manifest",
+      "prompt": "Nhận định chính xác về Reproducibility & manifest trong chương này?",
+      "options": [
+        "Build cùng commit chắc chắn binary byte-identical; hoặc SHA giống nghĩa image đúng chức năng.",
+        "Boot tới shell là chưa đủ nếu gateway chưa sẵn sàng.",
+        "Build identity phải nối source/config/toolchain/artifact với kết quả test."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Pin source versions/commits, hashes, dependencies, host environment/container, config, locale và reproducible build flags nếu support; SOURCE_DATE_EPOCH hỗ trợ nhưng không tự bảo đảm deterministic. SHA-256 so bytes của từng artifact; manifest giống nhau sau hai independent builds là bằng chứng trong điều kiện đã ghi; hash không xác minh tính đúng/chữ ký hay license. Hai file tên Image có thể khác content. Manifest sorted canonical JSON và hash mỗi file, reject missing; lưu revision/build ID và config hash bên cạnh. Không hash tên đường dẫn thay content. Hai clean output dirs, cùng pinned inputs, compare hashes; nếu khác phân tích timestamps/build paths/config, báo nondeterminism."
+    },
+    {
+      "id": "t42-q6",
+      "type": "Chọn một",
+      "topic": "Init & readiness",
+      "prompt": "Nhận định chính xác về Init & readiness trong chương này?",
+      "options": [
+        "CI giảm regression bằng evidence, không tự chứng minh đủ mọi target.",
+        "Boot tới shell là chưa đủ nếu gateway chưa sẵn sàng.",
+        "Bất kỳ dòng READY=1 hoặc login prompt đều là test thành công."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Init system khởi động service theo dependencies; process lifecycle, config validation, permission, sensor/storage availability và service health quyết định readiness. Marker phải đến từ real check của service/harness, chứa build ID; không coi chuỗi in tùy ý là nguồn tin production hoặc authentication. Fixture cần ELM_BUILD=fixture-v1 trước ELM_READY=1; ELM_CONFIG_MISSING làm fail. Trong real smoke script gắn marker sau config smoke và bounded self-test, logs từ đúng guest và run ID. Test wrong build, readiness trước identity, missing config, timeout và process exit; lưu full serial log."
+    },
+    {
+      "id": "t42-q7",
+      "type": "Chọn một",
+      "topic": "CI tiers & release gate",
+      "prompt": "Nhận định chính xác về CI tiers & release gate trong chương này?",
+      "options": [
+        "CI giảm regression bằng evidence, không tự chứng minh đủ mọi target.",
+        "QEMU pass chứng minh mọi GPIO, I²C và flash board thực hoạt động.",
+        "Release không chỉ là file image; cần provenance và thông tin license."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Unit job host compile warnings/test negative, image job pin toolchain/build metadata, guest job boot bounded QEMU matching architecture và artifacts, hardware job riêng nếu có board và quyền. Pipeline publish artifacts + logs + manifest; fail khi tiêu chí không đạt, ghi SKIPPED explicitly. Cache chỉ tăng tốc, clean rebuild test tái lập. Model check trên mỗi PR; image/nightly nếu chi phí lớn; guest boot dùng known command tương ứng board/machine; timeout 120s minh họa phải điều chỉnh theo measured baseline. Không deploy release khi mandatory tier pending. Matrix host/guest/board, actual durations, timeout/exit status và known limitations; kiểm artifact hash trước boot."
+    },
+    {
+      "id": "t42-q8",
+      "type": "Chọn một",
+      "topic": "Licenses & supply-chain evidence",
+      "prompt": "Nhận định chính xác về Licenses & supply-chain evidence trong chương này?",
+      "options": [
+        "SBOM có nghĩa image không có lỗi và đã tuân thủ pháp lý.",
+        "Buildroot tạo hệ thống Linux hoàn chỉnh từ cấu hình và package metadata.",
+        "Release không chỉ là file image; cần provenance và thông tin license."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Buildroot make legal-info thu license/source/manifest theo package metadata và giới hạn documented, không tự là ý kiến pháp lý; Yocto có SPDX generation tùy release/config, SBOM là danh sách components/provenance hỗ trợ review. Pin source, lưu checksum và review package update; không đặt secrets vào image hoặc build logs. Một package custom cần license expression và license files/hashes phù hợp; giữ file legal-info và source obligations theo policy công ty. Build success không tự validate license text. Check generated manifest coverage, missing warnings, source/license records; quy trình review riêng và không ghi nhận PASS nếu chưa thực hiện."
+    },
+    {
+      "id": "t42-q9",
+      "type": "Dự đoán",
+      "topic": "Buildroot & output domains",
+      "prompt": "Developer vá file trong output/target. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Clean build có thể mất vá; đưa vào package/overlay đúng",
+        "Commit output/target là cách duy trì customization chuẩn.",
+        "Có thể sai target ABI; sửa dùng cross compiler"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "output tree là sản phẩm phát sinh, không source of truth. Xóa riêng output test, reconstruct từ pinned config. Không được suy: Commit output/target là cách duy trì customization chuẩn."
+    },
+    {
+      "id": "t42-q10",
+      "type": "Debug",
+      "topic": "br2-external & package",
+      "prompt": "Gateway compile bằng cc host trong image build. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Compile không lỗi thì target chạy.",
+        "Dừng và kiểm layer compatibility/version",
+        "Có thể sai target ABI; sửa dùng cross compiler"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "host build tools và target executable khác arch/ABI. file/readelf header so target architecture, ABI và interpreter. Không được suy: Compile không lỗi thì target chạy."
+    },
+    {
+      "id": "t42-q11",
+      "type": "Tình huống",
+      "topic": "Yocto layers & recipes",
+      "prompt": "Yocto layer branch lệch release. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Dùng ADR với constraints, không mặc định",
+        "Dừng và kiểm layer compatibility/version",
+        "BitBake tự sửa mọi mismatch."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Metadata APIs và overrides, recipes có thể thay đổi. Kiểm revisions, layer dependencies, show-layers, parse. Không được suy: BitBake tự sửa mọi mismatch."
+    },
+    {
+      "id": "t42-q12",
+      "type": "Đọc code",
+      "topic": "Buildroot vs Yocto",
+      "prompt": "Chọn cho một appliance và BSP vendor. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Dùng ADR với constraints, không mặc định",
+        "So sánh công cụ chỉ bằng build time lần đầu.",
+        "Manifest khác; truy build inputs"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Ecosystem và product ownership quan trọng hơn tên tool. So supported board, maintenance, features, team và licenses. Không được suy: So sánh công cụ chỉ bằng build time lần đầu."
+    },
+    {
+      "id": "t42-q13",
+      "type": "Dự đoán",
+      "topic": "Reproducibility & manifest",
+      "prompt": "Tên file ảnh giống nhưng bytes đổi. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Tên ảnh là build identity đủ.",
+        "Smoke fail",
+        "Manifest khác; truy build inputs"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Hash đọc bytes content, thứ tự names normalized. Tạo changed fixture, assert SHA khác; missing file must fail. Không được suy: Tên ảnh là build identity đủ."
+    },
+    {
+      "id": "t42-q14",
+      "type": "Debug",
+      "topic": "Init & readiness",
+      "prompt": "READY xuất hiện trước identity hoặc CONFIG_MISSING. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Guest PASS, hardware NOT RUN",
+        "Smoke fail",
+        "Chỉ grep READY là đủ."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Readiness cần đúng build, thứ tự và error-free state. Test marker sequence độc lập, timeout và error. Không được suy: Chỉ grep READY là đủ."
+    },
+    {
+      "id": "t42-q15",
+      "type": "Tình huống",
+      "topic": "CI tiers & release gate",
+      "prompt": "QEMU boot pass nhưng board chưa cắm. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Guest PASS, hardware NOT RUN",
+        "Release đã vượt toàn bộ hardware gate.",
+        "Review và bổ sung metadata, không claim compliance"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Emulator không mô phỏng mọi peripheral/timing/power. Traceability hardware checks, board revision và logs riêng. Không được suy: Release đã vượt toàn bộ hardware gate."
+    },
+    {
+      "id": "t42-q16",
+      "type": "Dự đoán",
+      "topic": "Licenses & supply-chain evidence",
+      "prompt": "legal-info có warning, SBOM thiếu custom package. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Tạo được tar SBOM nghĩa mọi license đã xử lý.",
+        "Clean build có thể mất vá; đưa vào package/overlay đúng",
+        "Review và bổ sung metadata, không claim compliance"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Tool tạo evidence theo metadata, không thay review. Kiểm coverage, warnings, package origin và source/license obligations. Không được suy: Tạo được tar SBOM nghĩa mọi license đã xử lý."
+    },
+    {
+      "id": "t42-q17",
+      "type": "Đúng / Sai",
+      "topic": "Evidence",
+      "prompt": "Có thể dùng kết quả model host để kết luận board thật có hành vi giống hệt.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t42-q18",
+      "type": "Chọn nhiều",
+      "topic": "Evidence",
+      "prompt": "Để kiểm kết luận trong tình huống đầu, chọn các bằng chứng phù hợp.",
+      "options": [
+        "Xóa riêng output test, reconstruct từ pinned config.",
+        "Kiểm build config, actual images list, toolchain tuple, filesystem format, artifact manifest.",
+        "Commit output/target là cách duy trì customization chuẩn."
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "output tree là sản phẩm phát sinh, không source of truth. Kiểm build config, actual images list, toolchain tuple, filesystem format, artifact manifest."
+    },
+    {
+      "id": "t42-q19",
+      "type": "Tự luận",
+      "topic": "Engineering",
+      "prompt": "Giải thích cơ chế và thiết kế test âm: Viết external-tree skeleton/Yocto layer sketch, build identity contract và CI matrix có timeout, negative smoke cases và mandatory gate. Thêm test marker lặp/wrong identity và Python manifest large file streaming; nếu có guest artifacts thì kiểm actual hashes và boot, không tự nhận đã chạy.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Trong copy đổi pass thành chỉ s.ready hoặc feed chấp nhận ready trước identity; assertion âm phải fail (chú ý missing marker/identity). Với manifest đổi hash content thành hash filename; test changed phải fail. Sửa lại, chạy cả hai."
+    },
+    {
+      "id": "t42-q20",
+      "type": "Đọc code",
+      "topic": "Model",
+      "prompt": "Khi chạy model, oracle chính là gì?",
+      "options": [
+        "PASS: expected build+readiness; missing config, mismatch and false marker rejected; PASS: repeatable manifest, missing file and changed content detected",
+        "Mọi output đều chứng minh hardware.",
+        "Không cần kiểm return/state."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "feed nhận toàn dòng marker chính xác, expected chỉ set khi fixture-v1, other tạo error, ready chỉ set nếu identity đã thấy và chưa error. pass là conjunction; main kiểm đúng build, ready trước identity, missing config và sai build. Production phải xử lý mọi unexpected build marker, duplicate run, EOF, timeout, log source identity và parser limits; model không tổng quát. manifest.py sort names, check is_file, read bytes, json.dumps sort_keys, test hai temp dirs giống nhau, reverse list, missing và changed. Đây là file fixture, không hashing image thực. Với image lớn cần streaming digest thay read_bytes; tên manifest phải lấy từ allowlist trusted. PASS: expected build+readiness; missing config, mismatch and false marker rejected; PASS: repeatable manifest, missing file and changed content detected"
+    },
+    {
+      "id": "t42-q21",
+      "type": "Chọn nhiều",
+      "topic": "Engineering",
+      "prompt": "Chọn hai thao tác đúng khi sửa một lỗi trong model.",
+      "options": [
+        "Giữ baseline và predicted result",
+        "Thay một điều kiện, chạy negative và regression",
+        "Chỉnh assertion chỉ để báo PASS"
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Trong copy đổi pass thành chỉ s.ready hoặc feed chấp nhận ready trước identity; assertion âm phải fail (chú ý missing marker/identity). Với manifest đổi hash content thành hash filename; test changed phải fail. Sửa lại, chạy cả hai."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t42-c1",
+      "topic": "Buildroot & output domains",
+      "front": "Buildroot & output domains: giải thích cơ chế, ví dụ và biên?",
+      "back": "Toolchain target/host khác nhau; output/host chứa công cụ host và cross toolchain, staging symlink tới target sysroot (headers/libs), target là tree gần rootfs chưa thích hợp deploy trực tiếp, images chứa artifact deploy theo config. O= tách build products khỏi source; clean build khi đổi ABI/toolchain hoặc để chứng minh tái lập. Kernel Image, rootfs.ext4, dtb hoặc bootloader chỉ sinh nếu config yêu cầu; không giả định mọi build có cùng tên file. Đọc config và ls images, phân biệt staging/target. Kiểm build config, actual images list, toolchain tuple, filesystem format, artifact manifest."
+    },
+    {
+      "id": "t42-c2",
+      "topic": "br2-external & package",
+      "front": "br2-external & package: giải thích cơ chế, ví dụ và biên?",
+      "back": "br2-external có external.desc, Config.in, external.mk; configs chứa defconfig, package/gateway chứa Config.in và gateway.mk; source có version/site/hash hoặc phương án local development rõ. generic-package khai báo bước build/install cho project không dùng infra chuyên biệt; dùng TARGET_CC, TARGET_CFLAGS và TARGET_DIR phù hợp, không dùng cc host cho executable target. Gateway install binary /usr/bin/elm-gateway, config /etc/elm/gateway.conf; init SysV hoặc systemd tùy image. Đưa config và service identity vào integration test. Không copy bí mật vào overlay. Rebuild từ source + external tree + defconfig pinned; kiểm package selection và file ownership trong image."
+    },
+    {
+      "id": "t42-c3",
+      "topic": "Yocto layers & recipes",
+      "front": "Yocto layers & recipes: giải thích cơ chế, ví dụ và biên?",
+      "back": "BitBake xử lý recipe .bb, append .bbappend, class, layer.conf và config MACHINE/DISTRO. Tasks như fetch/unpack/patch/configure/compile/install/package/image theo recipe và class; dependencies, task signatures và sstate hỗ trợ reuse. Layer priority và overrides ảnh hưởng metadata; dùng branch release tương thích. meta-elm có recipe gateway, image recipe thêm package, machine config tách BSP; bitbake-layers show-layers và bitbake -e recipe giúp kiểm metadata thật. Không giả định output path/task giống Buildroot. Kiểm layer revision, compatibility, MACHINE, DISTRO, recipe providers và deploy/images theo machine."
+    },
+    {
+      "id": "t42-c4",
+      "topic": "Buildroot vs Yocto",
+      "front": "Buildroot vs Yocto: giải thích cơ chế, ví dụ và biên?",
+      "back": "Buildroot hợp image appliance tương đối nhỏ, full-image update và ít biến thể; Yocto hỗ trợ metadata/layer ecosystem, package manifests, nhiều product và policy phức tạp, đổi lại graph/resources/learning cost. Cả hai có khả năng tạo image; khả năng update và packaging tùy thiết kế, không tự có OTA an toàn. Cho P5 guest, chọn Buildroot để giảm friction. Nếu công ty có BSP Yocto vendor, lấy quy trình layer/recipe của công ty, không port khi chưa có lý do. ADR so RAM/disk build, rebuild duration, BSP support, license process, deployment/update strategy và team skill."
+    },
+    {
+      "id": "t42-c5",
+      "topic": "Reproducibility & manifest",
+      "front": "Reproducibility & manifest: giải thích cơ chế, ví dụ và biên?",
+      "back": "Pin source versions/commits, hashes, dependencies, host environment/container, config, locale và reproducible build flags nếu support; SOURCE_DATE_EPOCH hỗ trợ nhưng không tự bảo đảm deterministic. SHA-256 so bytes của từng artifact; manifest giống nhau sau hai independent builds là bằng chứng trong điều kiện đã ghi; hash không xác minh tính đúng/chữ ký hay license. Hai file tên Image có thể khác content. Manifest sorted canonical JSON và hash mỗi file, reject missing; lưu revision/build ID và config hash bên cạnh. Không hash tên đường dẫn thay content. Hai clean output dirs, cùng pinned inputs, compare hashes; nếu khác phân tích timestamps/build paths/config, báo nondeterminism."
+    },
+    {
+      "id": "t42-c6",
+      "topic": "Init & readiness",
+      "front": "Init & readiness: giải thích cơ chế, ví dụ và biên?",
+      "back": "Init system khởi động service theo dependencies; process lifecycle, config validation, permission, sensor/storage availability và service health quyết định readiness. Marker phải đến từ real check của service/harness, chứa build ID; không coi chuỗi in tùy ý là nguồn tin production hoặc authentication. Fixture cần ELM_BUILD=fixture-v1 trước ELM_READY=1; ELM_CONFIG_MISSING làm fail. Trong real smoke script gắn marker sau config smoke và bounded self-test, logs từ đúng guest và run ID. Test wrong build, readiness trước identity, missing config, timeout và process exit; lưu full serial log."
+    },
+    {
+      "id": "t42-c7",
+      "topic": "CI tiers & release gate",
+      "front": "CI tiers & release gate: giải thích cơ chế, ví dụ và biên?",
+      "back": "Unit job host compile warnings/test negative, image job pin toolchain/build metadata, guest job boot bounded QEMU matching architecture và artifacts, hardware job riêng nếu có board và quyền. Pipeline publish artifacts + logs + manifest; fail khi tiêu chí không đạt, ghi SKIPPED explicitly. Cache chỉ tăng tốc, clean rebuild test tái lập. Model check trên mỗi PR; image/nightly nếu chi phí lớn; guest boot dùng known command tương ứng board/machine; timeout 120s minh họa phải điều chỉnh theo measured baseline. Không deploy release khi mandatory tier pending. Matrix host/guest/board, actual durations, timeout/exit status và known limitations; kiểm artifact hash trước boot."
+    },
+    {
+      "id": "t42-c8",
+      "topic": "Licenses & supply-chain evidence",
+      "front": "Licenses & supply-chain evidence: giải thích cơ chế, ví dụ và biên?",
+      "back": "Buildroot make legal-info thu license/source/manifest theo package metadata và giới hạn documented, không tự là ý kiến pháp lý; Yocto có SPDX generation tùy release/config, SBOM là danh sách components/provenance hỗ trợ review. Pin source, lưu checksum và review package update; không đặt secrets vào image hoặc build logs. Một package custom cần license expression và license files/hashes phù hợp; giữ file legal-info và source obligations theo policy công ty. Build success không tự validate license text. Check generated manifest coverage, missing warnings, source/license records; quy trình review riêng và không ghi nhận PASS nếu chưa thực hiện."
+    },
+    {
+      "id": "t42-c9",
+      "topic": "Buildroot & output domains",
+      "front": "Dự đoán / debug: Developer vá file trong output/target",
+      "back": "output tree là sản phẩm phát sinh, không source of truth. Xóa riêng output test, reconstruct từ pinned config. Không được suy: Commit output/target là cách duy trì customization chuẩn."
+    },
+    {
+      "id": "t42-c10",
+      "topic": "br2-external & package",
+      "front": "Dự đoán / debug: Gateway compile bằng cc host trong image build",
+      "back": "host build tools và target executable khác arch/ABI. file/readelf header so target architecture, ABI và interpreter. Không được suy: Compile không lỗi thì target chạy."
+    },
+    {
+      "id": "t42-c11",
+      "topic": "Yocto layers & recipes",
+      "front": "Dự đoán / debug: Yocto layer branch lệch release",
+      "back": "Metadata APIs và overrides, recipes có thể thay đổi. Kiểm revisions, layer dependencies, show-layers, parse. Không được suy: BitBake tự sửa mọi mismatch."
+    },
+    {
+      "id": "t42-c12",
+      "topic": "Buildroot vs Yocto",
+      "front": "Dự đoán / debug: Chọn cho một appliance và BSP vendor",
+      "back": "Ecosystem và product ownership quan trọng hơn tên tool. So supported board, maintenance, features, team và licenses. Không được suy: So sánh công cụ chỉ bằng build time lần đầu."
+    },
+    {
+      "id": "t42-c13",
+      "topic": "Reproducibility & manifest",
+      "front": "Dự đoán / debug: Tên file ảnh giống nhưng bytes đổi",
+      "back": "Hash đọc bytes content, thứ tự names normalized. Tạo changed fixture, assert SHA khác; missing file must fail. Không được suy: Tên ảnh là build identity đủ."
+    },
+    {
+      "id": "t42-c14",
+      "topic": "Init & readiness",
+      "front": "Dự đoán / debug: READY xuất hiện trước identity hoặc CONFIG_MISSING",
+      "back": "Readiness cần đúng build, thứ tự và error-free state. Test marker sequence độc lập, timeout và error. Không được suy: Chỉ grep READY là đủ."
+    },
+    {
+      "id": "t42-c15",
+      "topic": "CI tiers & release gate",
+      "front": "Dự đoán / debug: QEMU boot pass nhưng board chưa cắm",
+      "back": "Emulator không mô phỏng mọi peripheral/timing/power. Traceability hardware checks, board revision và logs riêng. Không được suy: Release đã vượt toàn bộ hardware gate."
+    },
+    {
+      "id": "t42-c16",
+      "topic": "Licenses & supply-chain evidence",
+      "front": "Dự đoán / debug: legal-info có warning, SBOM thiếu custom package",
+      "back": "Tool tạo evidence theo metadata, không thay review. Kiểm coverage, warnings, package origin và source/license obligations. Không được suy: Tạo được tar SBOM nghĩa mọi license đã xử lý."
+    },
+    {
+      "id": "t42-c17",
+      "topic": "Evidence",
+      "front": "Host model chứng minh tới đâu?",
+      "back": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t42-c18",
+      "topic": "Evidence",
+      "front": "Cần kiểm gì trước khi chấp nhận case 1?",
+      "back": "output tree là sản phẩm phát sinh, không source of truth. Kiểm build config, actual images list, toolchain tuple, filesystem format, artifact manifest."
+    },
+    {
+      "id": "t42-c19",
+      "topic": "Engineering",
+      "front": "Quy trình independent challenge?",
+      "back": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Trong copy đổi pass thành chỉ s.ready hoặc feed chấp nhận ready trước identity; assertion âm phải fail (chú ý missing marker/identity). Với manifest đổi hash content thành hash filename; test changed phải fail. Sửa lại, chạy cả hai."
+    },
+    {
+      "id": "t42-c20",
+      "topic": "Model",
+      "front": "Bất biến trong mã model?",
+      "back": "feed nhận toàn dòng marker chính xác, expected chỉ set khi fixture-v1, other tạo error, ready chỉ set nếu identity đã thấy và chưa error. pass là conjunction; main kiểm đúng build, ready trước identity, missing config và sai build. Production phải xử lý mọi unexpected build marker, duplicate run, EOF, timeout, log source identity và parser limits; model không tổng quát. manifest.py sort names, check is_file, read bytes, json.dumps sort_keys, test hai temp dirs giống nhau, reverse list, missing và changed. Đây là file fixture, không hashing image thực. Với image lớn cần streaming digest thay read_bytes; tên manifest phải lấy từ allowlist trusted. PASS: expected build+readiness; missing config, mismatch and false marker rejected; PASS: repeatable manifest, missing file and changed content detected"
+    },
+    {
+      "id": "t42-c21",
+      "topic": "Engineering",
+      "front": "Vì sao negative và regression cần tách?",
+      "back": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Trong copy đổi pass thành chỉ s.ready hoặc feed chấp nhận ready trước identity; assertion âm phải fail (chú ý missing marker/identity). Với manifest đổi hash content thành hash filename; test changed phải fail. Sửa lại, chạy cả hai."
+    }
+  ]
+}

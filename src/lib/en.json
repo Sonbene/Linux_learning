@@ -559,5 +559,15 @@
   "PWM period/duty/polarity, timer counter, framework, quantization và kiểm dạng sóng.": "PWM period/duty/polarity, timer counters, framework, quantization and waveform verification.",
   "PWM consumer, LED brightness, policy freshness/fault, error handling và evidence gate cho P4.": "PWM consumers, LED brightness, freshness/fault policy, error handling and evidence gates for P4.",
   "Reset, Boot ROM, SRAM/DDR, xPL, U-Boot proper, image format và bằng chứng từng tầng boot.": "Reset, Boot ROM, SRAM/DDR, xPL, U-Boot proper, image formats and boot-stage evidence.",
-  "Kernel image và boot protocol ARM/AArch64, DTB, memory layout, console, initramfs, rootfs và PID 1.": "Kernel images and ARM/AArch64 boot protocols, DTB, memory layout, console, initramfs, rootfs and PID 1."
+  "Kernel image và boot protocol ARM/AArch64, DTB, memory layout, console, initramfs, rootfs và PID 1.": "Kernel images and ARM/AArch64 boot protocols, DTB, memory layout, console, initramfs, rootfs and PID 1.",
+  "U-Boot sandbox, command table, argc/argv, Kconfig và validation.": "U-Boot sandbox, command table, argc/argv, Kconfig and validation.",
+  "Register semantics, access width, bit aliases, storage và recovery.": "Register semantics, access width, bit aliases, storage and recovery.",
+  "I²C, TMP102, hwmon và adapter lấy mẫu hợp đồng rõ ràng.": "I2C, TMP102, hwmon and a contract-based sensor adapter.",
+  "P4 tích hợp sensor, hysteresis, freshness, fault latch và kiểm chứng cold boot.": "P4 sensor integration, hysteresis, freshness, fault latch and cold-boot evidence.",
+  "Oops, WARN/panic, symbol+offset, build identity và phân tích trace.": "Oops, WARN/panic, symbol offsets, build identity and trace analysis.",
+  "IRQ routing, hard IRQ/threaded context, workqueue, coalescing và teardown.": "IRQ routing, hard IRQ/threaded context, workqueues, coalescing and teardown.",
+  "Race, invariants, lock ordering, lockdep và sanitizers.": "Races, invariants, lock ordering, lockdep and sanitizers.",
+  "Timing, monotonic clocks, trace correlation, percentile và RCA hệ thống.": "Timing, monotonic clocks, trace correlation, percentiles and system RCA.",
+  "P5: yêu cầu đo được, kiến trúc gateway, ownership, queue, lỗi và acceptance.": "P5: measurable requirements, gateway architecture, ownership, queues, faults and acceptance.",
+  "P5: Buildroot/Yocto, image integration, reproducibility, CI, manifest và boot smoke.": "P5: Buildroot/Yocto, image integration, reproducibility, CI, manifests and boot smoke."
 }

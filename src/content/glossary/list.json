@@ -2032,5 +2032,707 @@
     "example": "BusyBox init",
     "related": "Initramfs",
     "lesson": "t32"
+  },
+  {
+    "term": "U-Boot sandbox",
+    "vi": "Build U-Boot như chương trình host để kiểm generic code, không mô phỏng đầy đủ silicon.",
+    "definition": "CONFIG_SANDBOX chọn arch/sandbox, các driver mô phỏng và host I/O. Source architecture-specific của target không chạy trong native sandbox; test logic generic CLI, driver model, parser, configuration. Phải build với host compiler và dependencies phù hợp, dùng output directory riêng.",
+    "plain": "Build U-Boot như chương trình host để kiểm generic code, không mô phỏng đầy đủ silicon.",
+    "example": "make O=out sandbox_defconfig rồi make O=out -j2; out/u-boot là executable native nếu build đúng. Xem help và version, không kết nối image thật.",
+    "related": "Command table",
+    "lesson": "t33"
+  },
+  {
+    "term": "Command table",
+    "vi": "Macro đăng ký metadata và handler, không tạo syscall Linux.",
+    "definition": "include/command.h chứa struct cmd_tbl. U_BOOT_CMD tạo mục tương ứng trong linker list; command lookup tìm tên, kiểm maxargs, gọi callback và xử lý return. Kconfig bật một tính năng nhưng cmd/Makefile phải liên kết object; nếu không, macro trong file không xuất hiện ở binary.",
+    "plain": "Macro đăng ký metadata và handler, không tạo syscall Linux.",
+    "example": "labinfo có name, maxargs 2, repeatable 1, do_labinfo, usage, help. Static symbol handler vẫn được linker list tham chiếu.",
+    "related": "argc và argv",
+    "lesson": "t33"
+  },
+  {
+    "term": "argc và argv",
+    "vi": "argc tính cả tên command; argv là mảng token đã parse.",
+    "definition": "Callback nhận struct cmd_tbl pointer, flag, argc và char *const argv[]. argc=2 nghĩa argv[0] là labinfo, argv[1] là bank. Không dereference argv[1] trước kiểm argc. Đối số có thể được parser expansion trước handler; validation phải kiểm nội dung cuối.",
+    "plain": "argc tính cả tên command; argv là mảng token đã parse.",
+    "example": "labinfo a có argc2; labinfo có argc1; labinfo a b có argc3. maxargs giới hạn trên, handler vẫn kiểm đúng count.",
+    "related": "CMD_RET_USAGE",
+    "lesson": "t33"
+  },
+  {
+    "term": "CMD_RET_USAGE",
+    "vi": "Return code là hợp đồng với CLI, không phải số tùy ý.",
+    "definition": "CMD_RET_SUCCESS biểu thị thành công; CMD_RET_FAILURE cho lỗi; CMD_RET_USAGE để báo sai cách dùng và in usage theo dispatcher. Không mặc định errno âm tương đương code này. Hàm không cập nhật output khi input sai trong model; U-Boot command in result chỉ sau validation.",
+    "plain": "Return code là hợp đồng với CLI, không phải số tùy ý.",
+    "example": "labinfo c trả FAILURE; labinfo thiếu bank trả USAGE; a trả SUCCESS và in ID 101.",
+    "related": "Command expansion",
+    "lesson": "t33"
+  },
+  {
+    "term": "Command expansion",
+    "vi": "Shell/CLI phân tích token trước handler.",
+    "definition": "U-Boot proper có parser simple/hush tùy config. Biến environment, quote, separator và expansion không nhất thiết như Bash; return status được dùng để điều khiển script tùy cú pháp. Dữ liệu input sau expansion vẫn là input cần validate. Không đưa dữ liệu không tin cậy vào command string ghép nối.",
+    "plain": "Shell/CLI phân tích token trước handler.",
+    "example": "printenv bank đọc biến, env set trong sandbox chỉ mô phỏng RAM nếu không lưu; kiểm help theo binary. Bài lab không cần biến env để chạy.",
+    "related": "Kconfig và Kbuild command",
+    "lesson": "t33"
+  },
+  {
+    "term": "Kconfig và Kbuild command",
+    "vi": "Cấu hình, object và linker list phải đi cùng nhau.",
+    "definition": "Ví dụ local patch sandbox có thể thêm obj-$(CONFIG_SANDBOX) += labinfo.o vào cmd/Makefile chỉ trong checkout lab. Nếu muốn upstream, tạo option CMD_LABINFO phụ thuộc phù hợp, help rõ và test. Không thêm global object vào target khi chỉ dành tutorial.",
+    "plain": "Cấu hình, object và linker list phải đi cùng nhau.",
+    "example": "Sau build so out/u-boot, version, help, clean output; thử remove object rule trong bản copy để chứng minh không có command.",
+    "related": "Read-only contract",
+    "lesson": "t33"
+  },
+  {
+    "term": "Read-only contract",
+    "vi": "Lệnh chẩn đoán phải xác định phạm vi side effect.",
+    "definition": "Read-only về thiết bị không nhất thiết không side effect (đọc một số register có clear-on-read). Fixture trả constant bank ID, không mở storage, không đọc địa chỉ tùy ý, không mutate environment. Repeatable phù hợp lệnh vô hại, không dành cho lệnh ghi.",
+    "plain": "Lệnh chẩn đoán phải xác định phạm vi side effect.",
+    "example": "Khi nhập a0, strcmp không khớp; không chọn bank mặc định. Hai bank a/b có ID độc lập không phải địa chỉ.",
+    "related": "Command test",
+    "lesson": "t33"
+  },
+  {
+    "term": "Command test",
+    "vi": "Test hành vi qua dispatcher và host model ở hai tầng.",
+    "definition": "Host parser unit kiểm điều kiện argc/token và preserve output, không kiểm linker list thật hay CLI. Sandbox integration cần build đúng source, chạy help, success, error và xét return/usage. Test mỗi input bằng executable mới hoặc script có trạng thái kiểm rõ.",
+    "plain": "Test hành vi qua dispatcher và host model ở hai tầng.",
+    "example": "C model cho a=101, b=202, invalid a0 giữ output, missing/excess giữ output. Sandbox build riêng nếu đủ toolchain.",
+    "related": "U-Boot sandbox",
+    "lesson": "t33"
+  },
+  {
+    "term": "Register map",
+    "vi": "TRM định nghĩa offset, access width, field và side effect.",
+    "definition": "Offset là byte displacement từ base được mô tả, không phải GPIO number; bus có thể yêu cầu alignment và access width. Reserved bits cần xử lý theo manual. SoC revision khác có thể đổi layout.",
+    "plain": "TRM định nghĩa offset, access width, field và side effect.",
+    "example": "Model OE=0, DATA=4, SET=8, CLEAR=12, STATUS=16 là offsets tự tạo; width=4 byte, mask 0xff. Không dùng làm board address.",
+    "related": "RO/RW/W1C",
+    "lesson": "t34"
+  },
+  {
+    "term": "RO/RW/W1C",
+    "vi": "Quyền truy cập có nghĩa khác nhau với bit ghi.",
+    "definition": "RO phản ánh state, ghi có thể ignored hoặc bus fault thực; RW lưu value; W1C ghi bit 1 để clear đúng status bit, ghi 0 bảo toàn. Một register thật có thể mixed semantics; không dùng generic RMW.",
+    "plain": "Quyền truy cập có nghĩa khác nhau với bit ghi.",
+    "example": "STATUS ban đầu 0x07, W1C write0x01 => 0x06; copy current=7 rồi OR1 ghi7 sẽ clear cả 3 flags.",
+    "related": "SET/CLEAR alias",
+    "lesson": "t34"
+  },
+  {
+    "term": "SET/CLEAR alias",
+    "vi": "Alias ghi mask, không đọc hay ghi value toàn bộ register.",
+    "definition": "Hardware có thể cung cấp dedicated register SET/CLEAR để tránh read-modify-write ở shared register. Model DATA read-only; SET OR mask, CLEAR AND inverse. Không suy mọi SoC có alias hoặc atomicity giữa các bus masters.",
+    "plain": "Alias ghi mask, không đọc hay ghi value toàn bộ register.",
+    "example": "DATA0x42, SET1→0x43, CLEAR2→0x41. Chỉ bit được chỉ định thay đổi.",
+    "related": "Alignment và width",
+    "lesson": "t34"
+  },
+  {
+    "term": "Alignment và width",
+    "vi": "Byte offset và bus operation phải hợp đồng.",
+    "definition": "Unaligned access có thể fault, split transaction hoặc khác behavior; 8/16/32-bit register không tương thích tùy hardware. C type không tự bảo đảm bus width, endianness hay ordering. Linux MMIO APIs khác RAM pointer, nhưng ở đây không thực hiện MMIO.",
+    "plain": "Byte offset và bus operation phải hợp đồng.",
+    "example": "Model reject width2 và off3 trước khi mutation; off4 DATA read-only.",
+    "related": "Read side effect",
+    "lesson": "t34"
+  },
+  {
+    "term": "Read side effect",
+    "vi": "Đọc cũng có thể làm thay đổi phần cứng.",
+    "definition": "Một số status clear-on-read, FIFO read pop, latch hoặc ACK. Debugger/tracer đọc sai thời điểm có thể làm mất sự kiện. TRM và driver ownership quyết định quyền đọc. Model read chỉ cho OE/DATA/STATUS, reject write-only SET/CLEAR.",
+    "plain": "Đọc cũng có thể làm thay đổi phần cứng.",
+    "example": "read_reg SET trả -1; không tự đoán alias đọc về 0.",
+    "related": "Byte và block",
+    "lesson": "t34"
+  },
+  {
+    "term": "Byte và block",
+    "vi": "Storage offset phải ghi đơn vị.",
+    "definition": "Block number nhân logical block size; erase granularity, partition, filesystem và image size khác nhau. Dùng số nguyên đủ rộng kiểm overflow và end exclusive trước truy cập file. Không chuyển ví dụ thành lệnh ghi disk.",
+    "plain": "Storage offset phải ghi đơn vị.",
+    "example": "File giả block512, start8 => 4096 byte; length2 blocks=1024, end5120; không phải 8 byte.",
+    "related": "Persistent environment",
+    "lesson": "t34"
+  },
+  {
+    "term": "Persistent environment",
+    "vi": "State RAM và persistent storage có lifetime khác.",
+    "definition": "U-Boot env in RAM khi sửa có thể mất qua restart; persistent update phụ thuộc backend/config, mất điện giữa ghi có hậu quả. A/B fallback, validated artifact và rescue path phải được thiết kế trước. Không thử saveenv/flash trên board production.",
+    "plain": "State RAM và persistent storage có lifetime khác.",
+    "example": "Fixture b được bad state rồi gán lại baseline, độc lập hai lần. Đây không phải phục hồi eMMC.",
+    "related": "Recovery evidence",
+    "lesson": "t34"
+  },
+  {
+    "term": "Recovery evidence",
+    "vi": "Khôi phục phải chứng minh lại marker và dữ liệu.",
+    "definition": "Lỗi bootloader có thể mất console hoặc access storage; cần đường recovery theo vendor, backup chính xác, board revision và verified images. Guest snapshot và offline fixture giúp học quy trình mà không mạo hiểm. Đừng coi boot prompt là đủ product ready.",
+    "plain": "Khôi phục phải chứng minh lại marker và dữ liệu.",
+    "example": "Giữ baseline data0x42,status7; sau mutation restore, kiểm lại read DATA và state.",
+    "related": "Register map",
+    "lesson": "t34"
+  },
+  {
+    "term": "I²C open-drain",
+    "vi": "SDA/SCL thường cần pull-up; output kéo thấp hoặc nhả line.",
+    "definition": "Bus open-drain cho phép wired-AND, idle high nhờ pull-up. Rise time phụ thuộc điện trở/capacitance, mức áp và topology; quá mạnh gây sink current, quá yếu gây cạnh lên chậm. Controller và target cần tương thích level/timing.",
+    "plain": "SDA/SCL thường cần pull-up; output kéo thấp hoặc nhả line.",
+    "example": "Khi một device kéo SDA thấp, đường không thể lên high dù các device khác release. Không nối 5 V vào pin chưa kiểm mức điện.",
+    "related": "I²C address và ACK",
+    "lesson": "t35"
+  },
+  {
+    "term": "I²C address và ACK",
+    "vi": "Address 7-bit và bit R/W là khái niệm riêng.",
+    "definition": "START, address phase, ACK/NACK và data bytes được định nghĩa theo protocol. ACK là receiver kéo SDA thấp ở clock tương ứng; NACK có nhiều nguyên nhân như address sai/busy/end of read. Linux API sử dụng 7-bit address thông thường, không truyền byte đã shift nếu API yêu cầu address. TMP102 ADD0 chọn address theo wiring, tra datasheet.",
+    "plain": "Address 7-bit và bit R/W là khái niệm riêng.",
+    "example": "Địa chỉ 7-bit giả 0x48, write address byte0x90, read0x91 trên wire; không coi 0x90 là Linux client address.",
+    "related": "I²C adapter và client",
+    "lesson": "t35"
+  },
+  {
+    "term": "I²C adapter và client",
+    "vi": "Controller là adapter, thiết bị có address là client.",
+    "definition": "DT child node khai báo compatible/reg, adapter registration tạo bus; kernel matching driver tạo client binding. Linux bus numbering có thể đổi qua mux/reorder. Kernel driver dùng i2c_transfer hoặc SMBus helpers tùy device capability; caller kiểm return count/error.",
+    "plain": "Controller là adapter, thiết bị có address là client.",
+    "example": "/sys/bus/i2c/devices có adapter/client entries; hwmon xuất hiện khi driver đăng ký phù hợp. Không hardcode adapter number từ ảnh demo.",
+    "related": "Register protocol",
+    "lesson": "t35"
+  },
+  {
+    "term": "Register protocol",
+    "vi": "Thanh ghi cảm biến là data format, không phải trực tiếp Celsius.",
+    "definition": "TMP102 normal mode dùng signed 12-bit two's complement ở upper bits của hai byte; mỗi LSB 0.0625°C. Extended mode khác; phải biết mode. Endian của wire word và host khác; ghép byte theo datasheet trước shift/sign extension.",
+    "plain": "Thanh ghi cảm biến là data format, không phải trực tiếp Celsius.",
+    "example": "Raw 0x1900→0x190=400 steps→25°C. Raw 0xff00→0xff0=4080 unsigned, sign extend→-16 steps→-1°C.",
+    "related": "hwmon ABI",
+    "lesson": "t35"
+  },
+  {
+    "term": "hwmon ABI",
+    "vi": "Kernel driver chuẩn cung cấp text nhiệt độ theo millidegree Celsius.",
+    "definition": "temp1_input thường là số nguyên milli°C theo hwmon ABI. Sysfs attribute đọc một value, không stream sensor samples; driver có update interval/cache tùy implementation. Tìm device qua name và parent identity, xử lý lỗi đọc và unplug.",
+    "plain": "Kernel driver chuẩn cung cấp text nhiệt độ theo millidegree Celsius.",
+    "example": "File có dòng 25000 tương ứng 25°C, dòng -1000 tương ứng -1°C, không tự nhân 1000 thêm.",
+    "related": "Sample validity",
+    "lesson": "t35"
+  },
+  {
+    "term": "Sample validity",
+    "vi": "Tách last valid value, timestamp và trạng thái valid.",
+    "definition": "Adapter parse bounded text bằng strtol, end pointer, errno, miền product; model dùng range -40000..125000 m°C tự chọn. Age dùng monotonic timestamp, reject now lùi và age≥500ms. Khi read lỗi, không trả sample cũ như fresh.",
+    "plain": "Tách last valid value, timestamp và trạng thái valid.",
+    "example": "Model at100ms, now599→fresh, 600→stale; 99→invalid backward. Unknown identity hoặc malformed text reject.",
+    "related": "SPI và UART",
+    "lesson": "t35"
+  },
+  {
+    "term": "SPI và UART",
+    "vi": "Ba bus có contract wiring/framing khác nhau.",
+    "definition": "SPI thường dùng clock, MOSI/MISO và chip select; CPOL/CPHA quyết định mode, không có address/ACK tiêu chuẩn như I²C, full duplex tùy thiết bị. UART asynchronous dùng baud, frame start/stop; không có shared clock. Chọn theo throughput, pin count, topology và peripheral.",
+    "plain": "Ba bus có contract wiring/framing khác nhau.",
+    "example": "Một SPI sensor được chọn bằng CS, I²C address và pull-up, UART console dùng baud. Không chuyển driver giữa bus chỉ bằng đổi tên.",
+    "related": "Bus error và physical evidence",
+    "lesson": "t35"
+  },
+  {
+    "term": "Bus error và physical evidence",
+    "vi": "Error ở user space là dấu vết, chưa xác định root cause bus.",
+    "definition": "NACK trong transaction có thể thành errno driver tùy controller; ENOENT khi open temp1_input nghĩa path không tồn tại, không nhất thiết bus NACK. EIO/timeout, missing driver, PM, power và stale cache cần phân tầng.",
+    "plain": "Error ở user space là dấu vết, chưa xác định root cause bus.",
+    "example": "Nếu hwmon number đổi sau reboot, tìm name/parent thay vì hardcode; nếu actual bus error, log driver/controller và instrument.",
+    "related": "I²C open-drain",
+    "lesson": "t35"
+  },
+  {
+    "term": "P4 architecture",
+    "vi": "Tách input, policy, output và observability thành contract riêng.",
+    "definition": "Adapter T35 lấy valid sample milli°C với monotonic timestamp; policy quyết định mode; output backend T30 nhận duty cap và apply; log chứa sequence/time/state/result. Không bind lỗi input vào logic sysfs cụ thể. Dependency injection cho phép test policy trước device.",
+    "plain": "Tách input, policy, output và observability thành contract riêng.",
+    "example": "Fixture nhận event có valid/temp/now; nếu không có event, age tăng nhưng không update timestamp. Service thật có error path riêng.",
+    "related": "Hysteresis",
+    "lesson": "t36"
+  },
+  {
+    "term": "Hysteresis",
+    "vi": "Hai ngưỡng tránh chatter quanh một threshold.",
+    "definition": "Khi chưa hot, temp≥60000 m°C chuyển HOT. Khi hot, temp≤55000 thoát; khoảng giữa giữ state cũ. Không dùng một if duy nhất khiến output nhảy mỗi nhiễu nhỏ. Hysteresis khác debounce time.",
+    "plain": "Hai ngưỡng tránh chatter quanh một threshold.",
+    "example": "59000 NORMAL, 60000 HOT, 57000 vẫn HOT, 55000 NORMAL. Cùng 57000 có thể khác mode tùy history.",
+    "related": "Freshness và sample interval",
+    "lesson": "t36"
+  },
+  {
+    "term": "Freshness và sample interval",
+    "vi": "Không có sample mới phải phát hiện bằng thời gian.",
+    "definition": "Monotonic clock phù hợp elapsed time; age>=500 ms là STALE khi không latch. Sample interval giả định phải thấp hơn budget stale, scheduler delay và bus latency ảnh hưởng. Không update when khi poll không có mẫu mới.",
+    "plain": "Không có sample mới phải phát hiện bằng thời gian.",
+    "example": "Last valid t4, now504 no event age500→STALE. Không lấy wall clock timezone làm căn cứ elapsed.",
+    "related": "Fault latch",
+    "lesson": "t36"
+  },
+  {
+    "term": "Output mapping",
+    "vi": "Mode logical ánh xạ sang yêu cầu duty có giới hạn.",
+    "definition": "Mode enum cố định: STARTUP0 NORMAL20 HOT60 STALE5 FAULT0. T30 cap 60%, fixed period1ms, polarity tùy config; disable/zero duty không bảo đảm mức điện an toàn với mọi provider. Consumer không tự ghi register.",
+    "plain": "Mode logical ánh xạ sang yêu cầu duty có giới hạn.",
+    "example": "HOT60% của 1ms =600000ns; FAULT0 là request. Backend apply lỗi phải ghi UNKNOWN khi fallback fail.",
+    "related": "Service lifecycle",
+    "lesson": "t36"
+  },
+  {
+    "term": "Service lifecycle",
+    "vi": "PID1/init quản lý daemon, startup/shutdown có thứ tự.",
+    "definition": "Daemon validate config, discover sensor/output, initialize state STARTUP, poll with bounded interval, log valid/invalid. Shutdown dừng producer, release backend và xác minh theo contract; system watchdog nếu có policy thiết kế độc lập. Không lạm dụng restart để che lỗi.",
+    "plain": "PID1/init quản lý daemon, startup/shutdown có thứ tự.",
+    "example": "Init script của image lab hoặc systemd unit phù hợp rootfs; log readiness sau setup hoàn tất, không chỉ process spawn.",
+    "related": "Soak và restart",
+    "lesson": "t36"
+  },
+  {
+    "term": "Soak và restart",
+    "vi": "Acceptance gồm thời gian và lỗi, không chỉ happy path.",
+    "definition": "Cần test thay đổi sample, stale, fault/recovery, 3 restart độc lập và soak 30 phút trên guest/HW nếu có. Synthetic model có thể chạy nhanh nhiều sequence nhưng không chứng minh 30 phút wall time. Measure loss, latency, CPU/memory nếu yêu cầu.",
+    "plain": "Acceptance gồm thời gian và lỗi, không chỉ happy path.",
+    "example": "main lặp ba state mới, kiểm mỗi transition. Đây là restart mô hình, không power cycle.",
+    "related": "Release gate",
+    "lesson": "t36"
+  },
+  {
+    "term": "Release gate",
+    "vi": "Kết quả acceptance phải nối yêu cầu với evidence và rollback.",
+    "definition": "Config version, artifact identity, thresholds, sample age, output mapping và failure behavior cần manifest; rootfs service dependencies từ T32, hardware measurement riêng. Không release nếu chưa có required safety evidence.",
+    "plain": "Kết quả acceptance phải nối yêu cầu với evidence và rollback.",
+    "example": "Tạo bảng six transitions, test reset, invalid, stale; ghi pending 30min soak và board.",
+    "related": "P4 architecture",
+    "lesson": "t36"
+  },
+  {
+    "term": "Oops, WARN, panic",
+    "vi": "Mức độ và hậu quả khác nhau; không phải mọi trace đều panic.",
+    "definition": "Oops là báo lỗi nghiêm trọng khi kernel gặp exception hoặc bug; kernel có thể tiếp tục tùy context/policy nhưng state không còn đáng tin. WARN ghi cảnh báo và trace tùy implementation, panic dừng kernel theo policy. panic_on_oops/panic_on_warn có thể thay đổi behavior.",
+    "plain": "Mức độ và hậu quả khác nhau; không phải mọi trace đều panic.",
+    "example": "Đọc first error/exception trước Call Trace, phân biệt cảnh báo invariant với fault. Không cố tái hiện bằng crash trên host.",
+    "related": "PC, LR và register",
+    "lesson": "t37"
+  },
+  {
+    "term": "PC, LR và register",
+    "vi": "PC là vị trí thực thi, register dump phản ánh machine state.",
+    "definition": "ARM/AArch64 có PC, LR hoặc ELR và exception registers tùy log/context. x86 có IP và regs riêng. Fault address khác PC: instruction fault ở một location, access vào address khác. Stack pointer và task giúp xác định context.",
+    "plain": "PC là vị trí thực thi, register dump phản ánh machine state.",
+    "example": "Ví dụ giả PC reader+0x20, fault address 0: có thể dereference null nhưng phải đọc instruction/register và caller, không kết luận chỉ từ 0.",
+    "related": "Call trace",
+    "lesson": "t37"
+  },
+  {
+    "term": "Call trace",
+    "vi": "Stack unwind cho biết các frame có thể lần theo, không phải complete history.",
+    "definition": "Compiler optimization/inlining, frame pointers, unwinder và stack corruption ảnh hưởng trace. Return address thường gần caller sau call; symbol offset giúp tìm source range. Interrupt context có thể xen vào. Một frame có dấu không chắc chắn cần giữ thông tin.",
+    "plain": "Stack unwind cho biết các frame có thể lần theo, không phải complete history.",
+    "example": "Synthetic reader+0x20/0x80 và worker+0x40/0x120 là hai frames cần map theo symbol fixture A.",
+    "related": "Symbol + offset",
+    "lesson": "t37"
+  },
+  {
+    "term": "Symbol + offset",
+    "vi": "Offset trong symbol khác địa chỉ absolute và source line.",
+    "definition": "symbol+offset/size thường biểu thị offset byte từ start symbol và kích thước symbol được báo. Cần offset<size và matching identity; source mapping qua DWARF có thể ra nhiều inline frames. Một offset hợp lệ chưa chứng minh build đúng.",
+    "plain": "Offset trong symbol khác địa chỉ absolute và source line.",
+    "example": "reader size0x80, offset0x20 hợp lệ, 0x80 ngoài range. worker0x40/0x120 hợp lệ.",
+    "related": "vmlinux và module",
+    "lesson": "t37"
+  },
+  {
+    "term": "vmlinux và module",
+    "vi": "Debug cần exact unstripped artifact tương ứng.",
+    "definition": "vmlinux ELF chứa symbols/DWARF nếu config phù hợp; compressed boot Image không thay thế. Module .ko có relocation/load address khác kernel core. Build ID, commit/config/toolchain giúp identity. Stripped image thiếu debug info có thể chỉ map symbol, không file/line.",
+    "plain": "Debug cần exact unstripped artifact tương ứng.",
+    "example": "Host symbols.c build -O0 -g, nm tìm worker; addr2line trên địa chỉ nm của binary đúng. Không dùng host symbol cho kernel.",
+    "related": "KASLR và normalization",
+    "lesson": "t37"
+  },
+  {
+    "term": "KASLR và normalization",
+    "vi": "Runtime absolute address có thể được relocate.",
+    "definition": "KASLR thay location giữa boots. Symbol+offset đã normalized có thể hữu ích; raw address phải được translate đúng với build, module load mapping và architecture. Không lấy offset KASLR đoán từ blog hoặc cố leak address. Source decode_stacktrace có yêu cầu artifact và logs.",
+    "plain": "Runtime absolute address có thể được relocate.",
+    "example": "Chỉ xử lý trace đã có quyền với exact vmlinux/module; nếu thiếu mapping, ghi unknown thay vì symbol hóa bừa.",
+    "related": "Taint và log provenance",
+    "lesson": "t37"
+  },
+  {
+    "term": "Taint và log provenance",
+    "vi": "Taint flag là context chẩn đoán, không trực tiếp là nguyên nhân.",
+    "definition": "Kernel taint có thể báo proprietary module, forced load, prior WARN, out-of-tree, v.v.; xem table version. Một taint bit có thể giữ tới reboot dù module unload. Log timestamp, boot ID và config cần lưu raw trước lọc.",
+    "plain": "Taint flag là context chẩn đoán, không trực tiếp là nguyên nhân.",
+    "example": "/proc/sys/kernel/tainted nếu guest hỗ trợ; decode theo docs. Không kết luận module out-of-tree là root cause chỉ từ taint.",
+    "related": "Crash capture và RCA",
+    "lesson": "t37"
+  },
+  {
+    "term": "Crash capture và RCA",
+    "vi": "Capture bị mất hoặc symbol mismatch tạo kết luận giả.",
+    "definition": "pstore có backend/config tùy nền tảng lưu một phần log qua reboot; kdump cần crashkernel/memory reservation và setup riêng. Không bảo đảm đầy đủ mọi stack. Chọn safe existing trace; giữ raw, redacted copy và build artifacts.",
+    "plain": "Capture bị mất hoặc symbol mismatch tạo kết luận giả.",
+    "example": "T37 model chỉ reject build B với tên/offset hợp lệ; không tạo Oops. Guest dump_stack có thể ghi trace một lần trong controlled context nếu lab kernel riêng.",
+    "related": "Oops, WARN, panic",
+    "lesson": "t37"
+  },
+  {
+    "term": "IRQ routing",
+    "vi": "Tín hiệu thiết bị qua interrupt controller được ánh xạ đến Linux IRQ.",
+    "definition": "Hwirq và Linux virtual IRQ khác nhau; irqdomain ánh xạ theo controller, DT interrupt specifier, trigger type và topology. IRQ number không phải GPIO line number. Handler đăng ký Linux IRQ theo resource API và controller setup.",
+    "plain": "Tín hiệu thiết bị qua interrupt controller được ánh xạ đến Linux IRQ.",
+    "example": "GPIO edge đi qua gpio irqchip rồi parent controller tùy SoC. /proc/interrupts hiển thị counter Linux IRQ theo CPU.",
+    "related": "Trigger, mask, ACK",
+    "lesson": "t38"
+  },
+  {
+    "term": "Trigger, mask, ACK",
+    "vi": "Edge và level yêu cầu xử lý nguồn khác nhau.",
+    "definition": "Edge phát hiện chuyển mức; level giữ asserted khi nguyên nhân còn. Interrupt controller và thiết bị có acknowledge/mask semantics khác. Driver phải clear nguyên nhân theo datasheet/handler contract; không giả định ack controller clear peripheral.",
+    "plain": "Edge và level yêu cầu xử lý nguồn khác nhau.",
+    "example": "Level source vẫn asserted sau return có thể retrigger, tạo storm. Edge mất có thể do masking/latch.",
+    "related": "Hard IRQ context",
+    "lesson": "t38"
+  },
+  {
+    "term": "Hard IRQ context",
+    "vi": "Handler thường không được sleep, cần việc ngắn và bounded.",
+    "definition": "Trong hard interrupt context, không gọi mutex_lock hoặc API might_sleep; dùng appropriate spinlock/atomic, không allocate GFP_KERNEL. Read status an toàn theo driver, xác nhận source rồi queue work hoặc wake thread. PREEMPT_RT thay một số semantics nhưng phải kiểm context cụ thể.",
+    "plain": "Handler thường không được sleep, cần việc ngắn và bounded.",
+    "example": "I²C transfer thường ngủ, chuyển sang threaded handler/workqueue. Không dùng delay dài hoặc logging dày trong top-half.",
+    "related": "Shared interrupt",
+    "lesson": "t38"
+  },
+  {
+    "term": "Shared interrupt",
+    "vi": "Trên shared line, handler kiểm đúng nguồn của nó.",
+    "definition": "IRQF_SHARED cần dev_id phù hợp duy nhất cho action; nếu device không phát IRQ, handler trả IRQ_NONE theo contract; IRQ_HANDLED khi đã xử lý, IRQ_WAKE_THREAD khi yêu cầu thread. Mask/disable shared line cần cân nhắc ảnh hưởng device khác.",
+    "plain": "Trên shared line, handler kiểm đúng nguồn của nó.",
+    "example": "Hai peripheral cùng Linux IRQ: không claim IRQ của người khác.",
+    "related": "Threaded IRQ và workqueue",
+    "lesson": "t38"
+  },
+  {
+    "term": "Threaded IRQ và workqueue",
+    "vi": "Chuyển việc có thể sleep sang context phù hợp.",
+    "definition": "request_threaded_irq có primary handler và thread_fn; IRQF_ONESHOT có semantics masking cho threaded IRQ theo controller. Workqueue chạy callback policy tùy loại; ordinary worker process context có thể ngủ, BH workqueue không. Softirq context không được coi process context.",
+    "plain": "Chuyển việc có thể sleep sang context phù hợp.",
+    "example": "Hard IRQ ghi pending/ack rồi thread đọc I²C; worker sử dụng device state còn sống.",
+    "related": "Event coalescing",
+    "lesson": "t38"
+  },
+  {
+    "term": "Event coalescing",
+    "vi": "Batch là policy, không phải số event vật lý.",
+    "definition": "Một pending work có thể không queue thêm cùng item khi đã pending; cần định nghĩa preserve count/data, merge hoặc drop. Nếu mỗi edge quan trọng, dùng bounded queue/counter/timestamp và overflow policy thay vì bool pending duy nhất.",
+    "plain": "Batch là policy, không phải số event vật lý.",
+    "example": "Fixture 100 accepted, mỗi 5 events một batch, 4 merged mỗi batch: handled20, merged80. Không gọi 80 mất dữ liệu nếu policy cho phép merge.",
+    "related": "Teardown synchronization",
+    "lesson": "t38"
+  },
+  {
+    "term": "Teardown synchronization",
+    "vi": "Dừng producer, rồi sync/cancel/drain, cuối cùng free.",
+    "definition": "cancel_work_sync bảo đảm không pending/executing khi không có enqueue race; cần chặn nguồn mới. free_irq/synchronize_irq và shutdown ordering phụ thuộc context; không gọi sync khi giữ lock worker cần. Devres không thay thế quiesce state và work lifetime.",
+    "plain": "Dừng producer, rồi sync/cancel/drain, cuối cùng free.",
+    "example": "stop thiết lập active=false trước drain final pending; event tiếp theo rejected. 10 lần stop kiểm không còn pending.",
+    "related": "IRQ latency và storm",
+    "lesson": "t38"
+  },
+  {
+    "term": "IRQ latency và storm",
+    "vi": "Counter tăng không phản ánh thời gian xử lý hoặc edge count chính xác.",
+    "definition": "/proc/interrupts counters theo CPU; coalescing, shared line và trigger ảnh hưởng. IRQ storm có thể do level never clear hoặc noise; debounce khác interrupt rate limit. Đo entry/exit/thread completion bằng trace và sequence ID, observer overhead.",
+    "plain": "Counter tăng không phản ánh thời gian xử lý hoặc edge count chính xác.",
+    "example": "GPIO keys driver có debounce/wakeup policies, đọc source đúng version; synthetic events không chứng minh pin IRQ.",
+    "related": "IRQ routing",
+    "lesson": "t38"
+  },
+  {
+    "term": "Data race và lost update",
+    "vi": "Hai accesses xung đột không đồng bộ có thể vi phạm C memory model.",
+    "definition": "Trong C user space, conflicting non-atomic accesses từ threads, ít nhất một write không happens-before, tạo data race UB. Kernel LKMM có primitives và rules riêng; race logic có thể xảy ra dù dùng atomics từng thao tác. Model sequential mô phỏng schedule không thực hiện UB.",
+    "plain": "Hai accesses xung đột không đồng bộ có thể vi phạm C memory model.",
+    "example": "a=x,b=x cùng đọc 10; a ghi11,b ghi11; expected12 nhưng actual11.",
+    "related": "Invariants và critical section",
+    "lesson": "t39"
+  },
+  {
+    "term": "Invariants và critical section",
+    "vi": "Lock bảo vệ hợp đồng nhiều field, không chỉ một dòng code.",
+    "definition": "Nếu head/used/buffer hoặc count state phải nhất quán, lock scope bao cả read-modify-write và validation. Split read/check/write qua unlock có TOCTOU. T14 FIFO từng minh họa. Mutex dùng context ngủ được, spinlock cho context phù hợp và section ngắn.",
+    "plain": "Lock bảo vệ hợp đồng nhiều field, không chỉ một dòng code.",
+    "example": "Lock từng read và write riêng vẫn lost update nếu invariant cần toàn operation.",
+    "related": "Atomic và refcount",
+    "lesson": "t39"
+  },
+  {
+    "term": "Atomic và refcount",
+    "vi": "Atomic operation không tự bảo vệ toàn bộ object invariant/lifetime.",
+    "definition": "atomic increment xử lý counter operation; ordering phụ thuộc API; nhiều field cần lock hoặc protocol. refcount_t chuyên reference lifetime, khác counter statistics; acquire object trước use và release theo path; tránh resurrect/free races.",
+    "plain": "Atomic operation không tự bảo vệ toàn bộ object invariant/lifetime.",
+    "example": "Đọc pointer rồi increment ref sau khi object có thể free là lỗi lifetime.",
+    "related": "RCU",
+    "lesson": "t39"
+  },
+  {
+    "term": "RCU",
+    "vi": "RCU tối ưu read-mostly bằng grace period, không miễn mọi synchronization.",
+    "definition": "Reader dùng read-side critical section và pointer access API phù hợp; writer publish replacement, defer free tới grace period; concurrent writer cần serialize theo data structure. Không mặc định reader có thể sleep trong mọi RCU flavor.",
+    "plain": "RCU tối ưu read-mostly bằng grace period, không miễn mọi synchronization.",
+    "example": "Xóa node khỏi list không nghĩa free ngay nếu reader cũ còn thấy.",
+    "related": "Lock ordering",
+    "lesson": "t39"
+  },
+  {
+    "term": "Lock ordering",
+    "vi": "Vòng AB/BA tạo deadlock possibility.",
+    "definition": "Nếu task1 giữ A rồi đợi B, task2 giữ B rồi đợi A, có cycle. Quy định rank A<B cho mọi path; không gọi callback ẩn lấy lock đảo order. Priority inversion khác deadlock: high-priority chờ resource held by lower-priority task.",
+    "plain": "Vòng AB/BA tạo deadlock possibility.",
+    "example": "order_ok(0,1) true, (1,0) false trong fixture. Không acquire actual locks theo order sai.",
+    "related": "Lockdep",
+    "lesson": "t39"
+  },
+  {
+    "term": "KASAN, KCSAN, UBSAN",
+    "vi": "Tool tìm lớp lỗi khác nhau, coverage hữu hạn.",
+    "definition": "KASAN kiểm nhiều lỗi memory safety như out-of-bounds/use-after-free tùy mode; báo allocation/free/use stack. KCSAN sampling data races theo kernel instrumentation và watchpoints; không phát hiện mọi race. UBSAN bắt một số undefined behavior. Debug builds ảnh hưởng timing, footprint.",
+    "plain": "Tool tìm lớp lỗi khác nhau, coverage hữu hạn.",
+    "example": "KASAN UAF: xác định allocated object, freeing path, access after free; không sửa bằng thêm arbitrary delay.",
+    "related": "RCA và regression",
+    "lesson": "t39"
+  },
+  {
+    "term": "RCA và regression",
+    "vi": "Tái hiện schedule, thay tối thiểu và kiểm bất biến.",
+    "definition": "Deterministic model tách logic khỏi scheduler probability; pthread mutex test chạy thực nhưng không thể bao hết interleavings. Stress, sanitizer, source review và negative oracle bổ sung nhau. Không cố tạo real kernel deadlock hoặc crash trên host.",
+    "plain": "Tái hiện schedule, thay tối thiểu và kiểm bất biến.",
+    "example": "1000 sequential Vector x; racy_schedule returns x+1; serialized x+2; actual safe_threads total2000.",
+    "related": "Data race và lost update",
+    "lesson": "t39"
+  },
+  {
+    "term": "Monotonic clock",
+    "vi": "Đo elapsed time bằng nguồn clock phù hợp, không phụ thuộc wall-clock adjustment.",
+    "definition": "CLOCK_MONOTONIC không nhảy vì chỉnh realtime, nhưng có semantics về suspend; CLOCK_BOOTTIME bao gồm suspend, MONOTONIC_RAW có mục đích khác. Cùng log cần thống nhất clock/domain, đơn vị ns/us/ms, conversion đủ rộng.",
+    "plain": "Đo elapsed time bằng nguồn clock phù hợp, không phụ thuộc wall-clock adjustment.",
+    "example": "t0=1000000ns, t1=1025000ns =>25000ns=25us. So wall time cùng sequence không đủ nếu clock khác.",
+    "related": "End-to-end latency",
+    "lesson": "t40"
+  },
+  {
+    "term": "End-to-end latency",
+    "vi": "Define start/end cùng hợp đồng và sequence.",
+    "definition": "IRQ arrival, handler start, queue enqueue, worker start, completion, userspace read và action có latency components. Không cộng hai interval overlap như độc lập. Throughput là rate, latency là delay; queue có thể giữ throughput nhưng tăng tail.",
+    "plain": "Define start/end cùng hợp đồng và sequence.",
+    "example": "Đo cùng seq từ sample ready đến output accepted, không từ arbitrary printf tới printf.",
+    "related": "Scheduler/preemption",
+    "lesson": "t40"
+  },
+  {
+    "term": "Scheduler/preemption",
+    "vi": "Tác vụ runnable không đồng nghĩa đang chạy.",
+    "definition": "Wakeup-to-run phụ thuộc priority, runnable queue, CPU affinity, preemption, IRQ/softirq và scheduler. I/O block có thời gian chờ khác; bus arbitration/clock ảnh hưởng peripheral. Không chỉnh priority mù vì có thể starvation/inversion.",
+    "plain": "Tác vụ runnable không đồng nghĩa đang chạy.",
+    "example": "Worker wake t0 nhưng sched_switch tới worker t1, t1−t0 là delay trong observation scope.",
+    "related": "Queue và backpressure",
+    "lesson": "t40"
+  },
+  {
+    "term": "Queue và backpressure",
+    "vi": "Producer nhanh hơn consumer có thể làm queue đầy hoặc tăng delay.",
+    "definition": "Queue bounded policy phải định nghĩa drop/merge/block, watermarks và ownership. Throughput long-run bị giới hạn bottleneck; occupancy/loss phải đo cùng time window. Không bỏ lost samples khi tính distribution vì selection bias.",
+    "plain": "Producer nhanh hơn consumer có thể làm queue đầy hoặc tăng delay.",
+    "example": "1000 accepted, 20 lost ngoài distribution; report denominator và loss. Fixture T40 loss0.",
+    "related": "Percentile và nearest rank",
+    "lesson": "t40"
+  },
+  {
+    "term": "Percentile và nearest rank",
+    "vi": "Percentile nói về phân phối, không phải trung bình.",
+    "definition": "Sort n samples ascending; nearest-rank percentile p dùng ceil(p*n/100), 1-based. Quy ước khác có interpolation, nên ghi rõ. p99 không có nghĩa guaranteed worst-case; max chỉ max observed.",
+    "plain": "Percentile nói về phân phối, không phải trung bình.",
+    "example": "Baseline 990×10us,10×100us: p99=10; loaded980×20,20×250: p99=250.",
+    "related": "Jitter và measurement overhead",
+    "lesson": "t40"
+  },
+  {
+    "term": "Jitter và measurement overhead",
+    "vi": "Độ biến thiên và tác động quan sát cần báo rõ.",
+    "definition": "Instrumentation có thể thay timing, lock, cache, I/O; printf nặng và tracing buffer có thể drop. So baseline tracing disabled/enabled, cùng load và clock. Không coi mọi overhead là constant để trừ bừa. Jitter định nghĩa theo interval deviation hoặc spread tùy mục tiêu.",
+    "plain": "Độ biến thiên và tác động quan sát cần báo rõ.",
+    "example": "Nếu logging bật làm latency tăng, test cùng sample rate/hardware và ghi instrumentation mode.",
+    "related": "ftrace và perf",
+    "lesson": "t40"
+  },
+  {
+    "term": "ftrace và perf",
+    "vi": "Trace và profiling cho evidence khác nhau.",
+    "definition": "ftrace/tracepoints quan sát kernel events (sched, IRQ, workqueue) qua tracefs với config; trace-cmd thu/đọc trace; perf sampling/counters tùy support/permissions. Chọn event cụ thể, bounded capture, không bật mọi event trên production.",
+    "plain": "Trace và profiling cho evidence khác nhau.",
+    "example": "Read-only inventory tracefs và perf list; guest trace theo scheduler/IRQ event filter. Không bịa trace nếu thiếu capability.",
+    "related": "Regression budget",
+    "lesson": "t40"
+  },
+  {
+    "term": "Regression budget",
+    "vi": "Đặt ngưỡng trước khi đo và có phản chứng.",
+    "definition": "Acceptance gồm p50/p99/max, count, loss và load; compare same input, clock, build, warmup, environment, measurement settings. Nếu sample distribution khác, không tuyên bố causal chỉ từ correlation. RCA chọn một hypothesis, controlled experiment và rollback.",
+    "plain": "Đặt ngưỡng trước khi đo và có phản chứng.",
+    "example": "Baseline and loaded fixture cho khác tail; chỉ chứng minh code quantile, chưa đo hardware.",
+    "related": "Monotonic clock",
+    "lesson": "t40"
+  },
+  {
+    "term": "Requirement traceability",
+    "vi": "Yêu cầu phải có điều kiện và kết quả kiểm được; không dùng từ ổn định chung chung.",
+    "definition": "Đặt mã R1 lấy mẫu mục tiêu 10 Hz, R2 range hợp lệ, R3 queue bounded, R4 FIFO các record accepted, R5 lỗi storage không làm mất silently, R6 trạng thái freshness không quá 500 ms. Với mỗi requirement ghi tolerance, điều kiện load, môi trường và test ID. Fixture chỉ chứng minh R2–R5 ở mức model; R1 và R6 cần thời gian thật.",
+    "plain": "Yêu cầu phải có điều kiện và kết quả kiểm được; không dùng từ ổn định chung chung.",
+    "example": "Với khoảng lấy mẫu 100 ms, test guest ghi sequence và monotonic timestamp; không kết luận chính xác tần số từ số vòng while. Tách loss do nguồn, queue overflow, storage và publish.",
+    "related": "Architecture & boundaries",
+    "lesson": "t41"
+  },
+  {
+    "term": "Architecture & boundaries",
+    "vi": "Mỗi khối có nhiệm vụ, giao diện và failure policy rõ.",
+    "definition": "Data plane: hwmon hoặc IIO adapter → sample validation → bounded queue → storage writer → output. Control plane: cấu hình, start/stop, health. Observability đọc counter/snapshot, không được biến logging thành một đường blocking không giới hạn. Chọn API kernel hiện có trước khi viết driver; xác nhận ABI cho đúng sensor.",
+    "plain": "Mỗi khối có nhiệm vụ, giao diện và failure policy rõ.",
+    "example": "Adapter trả error cùng source identity; sample mang sequence, monotonic ms, milli-degree và valid. Không đưa file descriptor sensor hay pointer stack vào queue; truyền value nhỏ hoặc định nghĩa rõ ownership khi dùng buffer.",
+    "related": "Data ownership & durability",
+    "lesson": "t41"
+  },
+  {
+    "term": "Data ownership & durability",
+    "vi": "ACCEPTED trong RAM khác COMMITTED tới storage bền.",
+    "definition": "Producer gán sequence trước khi enqueue, queue sao chép struct value; consumer sở hữu snapshot khi pop. Model pop chỉ được chạy khi storage_ok true (giả thiết mock). Thực tế cần peek/reserve, write, check length, fsync theo durability contract rồi ack/dequeue; crash giữa commit và ack có thể phát lại, cần định danh/dedup. fsync file không tự bảo đảm metadata directory của rename.",
+    "plain": "ACCEPTED trong RAM khác COMMITTED tới storage bền.",
+    "example": "Record seq=10 đã nằm queue nhưng chưa flush, power loss có thể mất; đừng báo durable. Storage full phải làm rõ pause/drop, retry bounded và observable.",
+    "related": "Bounded queue & backpressure",
+    "lesson": "t41"
+  },
+  {
+    "term": "Bounded queue & backpressure",
+    "vi": "Khi consumer chậm, buffer hữu hạn buộc phải quyết định.",
+    "definition": "Circular FIFO giữ head, used và tail=(head+used)%CAP; full không overwrite accepted trong drop-newest policy. Drop counter tăng riêng với invalid sample; không block vô hạn acquisition. Tùy ứng dụng có thể chọn drop-oldest để ưu tiên freshness hoặc block với timeout; ADR phải ghi trade-off.",
+    "plain": "Khi consumer chậm, buffer hữu hạn buộc phải quyết định.",
+    "example": "CAP=4, bốn sample seq0..3; seq4 đến khi full bị từ chối, drops=1; sau recovery drain 0..3. Thêm writer/reader thực cần đồng bộ và kiểm invariant, model không thread-safe.",
+    "related": "Health & fault policy",
+    "lesson": "t41"
+  },
+  {
+    "term": "Health & fault policy",
+    "vi": "Biết gateway khỏe không chỉ dựa vào process còn sống.",
+    "definition": "Tách source_ok, storage_ok, freshness, last_error, accepted/dropped/invalid, queue occupancy, last committed seq. Tuổi mẫu dùng monotonic cùng boot, không subtract timestamp giữa hai máy. Failure policy được chọn theo use case: degraded có thể lưu nhưng không report healthy; stale sample không được coi mới.",
+    "plain": "Biết gateway khỏe không chỉ dựa vào process còn sống.",
+    "example": "Nếu sensor ngắt, process service vẫn running và last_value còn 25 °C, age=900 ms vượt ngưỡng 500 → stale. Khi recover xóa health lỗi theo điều kiện xác nhận, không reset counters tùy ý.",
+    "related": "Hardware & resource budgets",
+    "lesson": "t41"
+  },
+  {
+    "term": "Hardware & resource budgets",
+    "vi": "Kiến trúc chạy được trên laptop chưa chứng minh vừa board.",
+    "definition": "Đọc sơ đồ board/datasheet, bus rate, nguồn/power sequencing, storage endurance, thermal, RAM và boot budget. I²C sample rate còn tùy conversion time, bus contention và scheduler; 10 Hz yêu cầu end-to-end deadline chứ không chỉ clock I²C. Ghi budget và measurement method trước.",
+    "plain": "Kiến trúc chạy được trên laptop chưa chứng minh vừa board.",
+    "example": "CAP=4 chỉ nắm 4 record, payload RAM = 4*sizeof(sample) chưa gồm overhead. Dùng sizeof khi build target để tính padding; không dựa trên ABI host. Không ghi flash thường xuyên không giới hạn.",
+    "related": "ADR & trust boundary",
+    "lesson": "t41"
+  },
+  {
+    "term": "ADR & trust boundary",
+    "vi": "Quyết định thiết kế tốt giải thích vì sao không chọn phương án khác.",
+    "definition": "ADR 001 dùng kernel hwmon ABI hoặc adapter chuẩn thay custom driver khi phần cứng đã hỗ trợ; giảm maintenance nhưng phải kiểm quyền và units. ADR 002 drop newest bounded để bảo toàn accepted FIFO, chấp nhận gaps có counter; nếu yêu cầu chỉ newest, đổi policy và oracle. Chỉ service cần thiết có quyền truy cập device, config được validate, output read-only với người tiêu thụ.",
+    "plain": "Quyết định thiết kế tốt giải thích vì sao không chọn phương án khác.",
+    "example": "Ràng buộc input size/range, file directory ownership và quyền tối thiểu; không nhận chuỗi command từ network. Ghi threat model defensive: nguồn dữ liệu lỗi, cấu hình sai, storage đầy, stale health.",
+    "related": "Acceptance & integration plan",
+    "lesson": "t41"
+  },
+  {
+    "term": "Acceptance & integration plan",
+    "vi": "Một đồ án cần test ở từng tầng và tiêu chí demo trước code.",
+    "definition": "Thứ tự phụ thuộc: xác định requirements → interface → model → adapter guest → image → board → soak. Host tests nhanh bắt contract; integration guest bắt ABI và startup; hardware test cần đúng board; release gate đọc manifest, logs và known limitations. Định nghĩa tolerance và test duration có lý do, không dùng số giả.",
+    "plain": "Một đồ án cần test ở từng tầng và tiêu chí demo trước code.",
+    "example": "Chọn test R4: inject seq0..3, queue full, stall storage, recover, drain đúng seq và drops=1. Test R1 riêng thu timestamp và deadline misses ở điều kiện load đã ghi; không trộn oracle hai bài.",
+    "related": "Requirement traceability",
+    "lesson": "t41"
+  },
+  {
+    "term": "Buildroot & output domains",
+    "vi": "Buildroot tạo hệ thống Linux hoàn chỉnh từ cấu hình và package metadata.",
+    "definition": "Toolchain target/host khác nhau; output/host chứa công cụ host và cross toolchain, staging symlink tới target sysroot (headers/libs), target là tree gần rootfs chưa thích hợp deploy trực tiếp, images chứa artifact deploy theo config. O= tách build products khỏi source; clean build khi đổi ABI/toolchain hoặc để chứng minh tái lập.",
+    "plain": "Buildroot tạo hệ thống Linux hoàn chỉnh từ cấu hình và package metadata.",
+    "example": "Kernel Image, rootfs.ext4, dtb hoặc bootloader chỉ sinh nếu config yêu cầu; không giả định mọi build có cùng tên file. Đọc config và ls images, phân biệt staging/target.",
+    "related": "br2-external & package",
+    "lesson": "t42"
+  },
+  {
+    "term": "br2-external & package",
+    "vi": "Giữ customization của gateway bên ngoài source Buildroot.",
+    "definition": "br2-external có external.desc, Config.in, external.mk; configs chứa defconfig, package/gateway chứa Config.in và gateway.mk; source có version/site/hash hoặc phương án local development rõ. generic-package khai báo bước build/install cho project không dùng infra chuyên biệt; dùng TARGET_CC, TARGET_CFLAGS và TARGET_DIR phù hợp, không dùng cc host cho executable target.",
+    "plain": "Giữ customization của gateway bên ngoài source Buildroot.",
+    "example": "Gateway install binary /usr/bin/elm-gateway, config /etc/elm/gateway.conf; init SysV hoặc systemd tùy image. Đưa config và service identity vào integration test. Không copy bí mật vào overlay.",
+    "related": "Yocto layers & recipes",
+    "lesson": "t42"
+  },
+  {
+    "term": "Yocto layers & recipes",
+    "vi": "Yocto/OpenEmbedded biểu diễn build graph bằng metadata, không chỉ script shell.",
+    "definition": "BitBake xử lý recipe .bb, append .bbappend, class, layer.conf và config MACHINE/DISTRO. Tasks như fetch/unpack/patch/configure/compile/install/package/image theo recipe và class; dependencies, task signatures và sstate hỗ trợ reuse. Layer priority và overrides ảnh hưởng metadata; dùng branch release tương thích.",
+    "plain": "Yocto/OpenEmbedded biểu diễn build graph bằng metadata, không chỉ script shell.",
+    "example": "meta-elm có recipe gateway, image recipe thêm package, machine config tách BSP; bitbake-layers show-layers và bitbake -e recipe giúp kiểm metadata thật. Không giả định output path/task giống Buildroot.",
+    "related": "Buildroot vs Yocto",
+    "lesson": "t42"
+  },
+  {
+    "term": "Buildroot vs Yocto",
+    "vi": "Chọn theo product, team và maintenance, không theo khẩu hiệu.",
+    "definition": "Buildroot hợp image appliance tương đối nhỏ, full-image update và ít biến thể; Yocto hỗ trợ metadata/layer ecosystem, package manifests, nhiều product và policy phức tạp, đổi lại graph/resources/learning cost. Cả hai có khả năng tạo image; khả năng update và packaging tùy thiết kế, không tự có OTA an toàn.",
+    "plain": "Chọn theo product, team và maintenance, không theo khẩu hiệu.",
+    "example": "Cho P5 guest, chọn Buildroot để giảm friction. Nếu công ty có BSP Yocto vendor, lấy quy trình layer/recipe của công ty, không port khi chưa có lý do.",
+    "related": "Reproducibility & manifest",
+    "lesson": "t42"
+  },
+  {
+    "term": "Reproducibility & manifest",
+    "vi": "Build identity phải nối source/config/toolchain/artifact với kết quả test.",
+    "definition": "Pin source versions/commits, hashes, dependencies, host environment/container, config, locale và reproducible build flags nếu support; SOURCE_DATE_EPOCH hỗ trợ nhưng không tự bảo đảm deterministic. SHA-256 so bytes của từng artifact; manifest giống nhau sau hai independent builds là bằng chứng trong điều kiện đã ghi; hash không xác minh tính đúng/chữ ký hay license.",
+    "plain": "Build identity phải nối source/config/toolchain/artifact với kết quả test.",
+    "example": "Hai file tên Image có thể khác content. Manifest sorted canonical JSON và hash mỗi file, reject missing; lưu revision/build ID và config hash bên cạnh. Không hash tên đường dẫn thay content.",
+    "related": "Init & readiness",
+    "lesson": "t42"
+  },
+  {
+    "term": "Init & readiness",
+    "vi": "Boot tới shell là chưa đủ nếu gateway chưa sẵn sàng.",
+    "definition": "Init system khởi động service theo dependencies; process lifecycle, config validation, permission, sensor/storage availability và service health quyết định readiness. Marker phải đến từ real check của service/harness, chứa build ID; không coi chuỗi in tùy ý là nguồn tin production hoặc authentication.",
+    "plain": "Boot tới shell là chưa đủ nếu gateway chưa sẵn sàng.",
+    "example": "Fixture cần ELM_BUILD=fixture-v1 trước ELM_READY=1; ELM_CONFIG_MISSING làm fail. Trong real smoke script gắn marker sau config smoke và bounded self-test, logs từ đúng guest và run ID.",
+    "related": "CI tiers & release gate",
+    "lesson": "t42"
+  },
+  {
+    "term": "CI tiers & release gate",
+    "vi": "CI giảm regression bằng evidence, không tự chứng minh đủ mọi target.",
+    "definition": "Unit job host compile warnings/test negative, image job pin toolchain/build metadata, guest job boot bounded QEMU matching architecture và artifacts, hardware job riêng nếu có board và quyền. Pipeline publish artifacts + logs + manifest; fail khi tiêu chí không đạt, ghi SKIPPED explicitly. Cache chỉ tăng tốc, clean rebuild test tái lập.",
+    "plain": "CI giảm regression bằng evidence, không tự chứng minh đủ mọi target.",
+    "example": "Model check trên mỗi PR; image/nightly nếu chi phí lớn; guest boot dùng known command tương ứng board/machine; timeout 120s minh họa phải điều chỉnh theo measured baseline. Không deploy release khi mandatory tier pending.",
+    "related": "Licenses & supply-chain evidence",
+    "lesson": "t42"
+  },
+  {
+    "term": "Licenses & supply-chain evidence",
+    "vi": "Release không chỉ là file image; cần provenance và thông tin license.",
+    "definition": "Buildroot make legal-info thu license/source/manifest theo package metadata và giới hạn documented, không tự là ý kiến pháp lý; Yocto có SPDX generation tùy release/config, SBOM là danh sách components/provenance hỗ trợ review. Pin source, lưu checksum và review package update; không đặt secrets vào image hoặc build logs.",
+    "plain": "Release không chỉ là file image; cần provenance và thông tin license.",
+    "example": "Một package custom cần license expression và license files/hashes phù hợp; giữ file legal-info và source obligations theo policy công ty. Build success không tự validate license text.",
+    "related": "Buildroot & output domains",
+    "lesson": "t42"
   }
 ]

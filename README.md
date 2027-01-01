@@ -10,7 +10,7 @@ Không gian tự học Embedded Linux bằng tiếng Việt cho kỹ sư mới �
 4. Terminal web chỉ mô phỏng 18 lệnh, file văn bản, pipe, quyền đơn giản và chuyển hướng. Học theo năm thử thách hoặc tra mục **Lệnh Linux**. GCC, GDB, strace và phần cứng cần Linux thật.
 5. Nhấn Ctrl+K hoặc biểu tượng kính lúp để tra cứu. Lưu ghi chú Markdown, log điều tra và dấu trang. Mỗi bài có quiz ngẫu nhiên, làm lại câu sai, flashcard và checklist. Mở **Thống kê** để xem cách tính điểm.
 
-Đã phát hành **32/48 tuần (T01–T32)**, gồm 95 lab hướng dẫn, 32 thử thách độc lập, 675 câu hỏi, 677 thẻ và 258 câu phỏng vấn. 16 tuần còn lại có phạm vi kiến thức chi tiết, kế hoạch và đầu ra trong lộ trình, mang nhãn **Coming Soon**.
+Đã phát hành **42/48 tuần (T01–T42)**, gồm 125 lab hướng dẫn, 42 thử thách độc lập, 885 câu hỏi, 887 thẻ và 338 câu phỏng vấn. 6 tuần còn lại có phạm vi kiến thức chi tiết, kế hoạch và đầu ra trong lộ trình, mang nhãn **Coming Soon**.
 
 | Bài | Kết quả cần chứng minh | Mã thí nghiệm |
 |---|---|---|
@@ -46,6 +46,16 @@ Không gian tự học Embedded Linux bằng tiếng Việt cho kỹ sư mới �
 | [T30 · PWM consumer](src/content/lessons/t30/lesson.md) | pwm-leds, freshness, fault latch, evidence | [model.c, pwm-leds.dts](labs/t30/) |
 | [T31 · Boot ROM tới U-Boot](src/content/lessons/t31/lesson.md) | Reset, SRAM/DDR, xPL, firmware, FIT, stage evidence | [model.c, Makefile](labs/t31/) |
 | [T32 · Kernel handoff và rootfs](src/content/lessons/t32/lesson.md) | Boot protocol, memory range, console, initramfs/root mount, PID 1 | [model.c, diagnose.py](labs/t32/) |
+| [T33 · Lệnh trong U-Boot sandbox](src/content/lessons/t33/lesson.md) | Command registration, parser và validation | [model.c, labinfo.c](labs/t33/) |
+| [T34 · Mô hình thanh ghi và recovery](src/content/lessons/t34/lesson.md) | Register semantics, bit aliases và recovery | [model.c, Makefile](labs/t34/) |
+| [T35 · Cảm biến I²C và hwmon](src/content/lessons/t35/lesson.md) | TMP102, I²C và hwmon | [model.c, Makefile](labs/t35/) |
+| [T36 · P4 • thiết bị giám sát](src/content/lessons/t36/lesson.md) | Sensor/actuator, hysteresis, freshness và cold boot | [model.c, Makefile](labs/t36/) |
+| [T37 · Đọc Oops và symbol](src/content/lessons/t37/lesson.md) | Oops, build identity và symbols | [model.c, symbols.c](labs/t37/) |
+| [T38 · IRQ và deferred work](src/content/lessons/t38/lesson.md) | Hard IRQ, thread, workqueue và teardown | [model.c, Makefile](labs/t38/) |
+| [T39 · Race, lockdep và sanitizer](src/content/lessons/t39/lesson.md) | Race, locking, lockdep và sanitizer | [model.c, safe_threads.c](labs/t39/) |
+| [T40 · Timing và RCA hệ thống](src/content/lessons/t40/lesson.md) | Latency, percentiles, tracing và root cause | [model.c, Makefile](labs/t40/) |
+| [T41 · P5 • yêu cầu và thiết kế](src/content/lessons/t41/lesson.md) | Gateway requirements, queue và durability | [model.c, Makefile](labs/t41/) |
+| [T42 · P5 • image và CI](src/content/lessons/t42/lesson.md) | Buildroot, Yocto, manifest và smoke gate | [model.c, manifest.py](labs/t42/) |
 
 
 T12–T14 bổ sung 78 mục, hơn 18.600 từ (tính cả code), 9 lab hướng dẫn, 3 thử thách, 63 quiz, 63 flashcards và 24 interview. Mỗi thư mục có Makefile check/client/module. Host kiểm record model, native UAPI static assertions, pthread FIFO 100 unique IDs (capacity 8 và 1); CI build-only T10–T14 với distro headers. Client runtime module, compat 32-bit và kiểm phần cứng là các mức kiểm chứng riêng: chỉ load trong VM snapshot, không load trên host/CI. P2 sẽ chọn finite snapshot T12/T13, T14 là nhánh stream để học synchronization.
@@ -62,7 +72,9 @@ T27–T30 mỗi chương 26 mục, 3 lab hướng dẫn, 1 challenge, 21 quiz, 2
 
 T31–T32 mỗi chương 26 mục, 3 lab, 1 challenge, 21 quiz, 21 flashcards, 8 câu phỏng vấn. Chạy make check trong labs/t31 và labs/t32 để kiểm marker/run identity, half-open interval, overflow và synthetic root/init diagnostics. U-Boot v2025.01 và Linux v6.12 làm mốc source; QEMU cần artifact tương thích, đọc-only virtual disk, không flash hoặc attach board. Kết quả host không chứng minh ROM, DDR, boot guest hay hardware.
 
-T11 mở trước theo yêu cầu để đánh giá chiều sâu. T07–T32 đã phát hành theo chuẩn đó; T33 là tuần tiếp theo. T07–T10 có 97 mục, hơn 24.000 từ phân cách bằng khoảng trắng, 12 lab + 4 thử thách, trong đó P1 có test host 100/10.000 frame, PTY và missing interpreter. T09/T10 có bài guest riêng, probe và model host; kết quả host không thay cho boot ARM, build .ko đúng guest hay runtime. CI build-only T10–T15 và T19 trên distro headers, không load. T11 có sơ đồ luồng mở/thu gọn trong phần lý thuyết, code trùng gói lab. Chạy `make -C labs/t11 check client` để test policy và compile client không cần kernel headers. Với module, xem [hướng dẫn guest](labs/t11/README.md); CI có bước build-only với distro headers. Load/run/unload chỉ trong VM snapshot riêng, không chạy trên CI hay host.
+T33–T42 bổ sung 260 mục, 30 lab hướng dẫn, 10 challenge, 210 quiz, 210 thẻ, 80 interview; mỗi lab có Makefile check và code trùng chương. T37 có symbols-check, T39 có threads-check, T42 có manifest.py. Model host kiểm contract, không phải bằng chứng runtime U-Boot, kernel, image boot, hardware hoặc production persistence. Ghi NOT RUN nếu thiếu guest/board.
+
+T11 mở trước theo yêu cầu để đánh giá chiều sâu. T07–T42 đã phát hành theo chuẩn đó; T43 là tuần tiếp theo. T07–T10 có 97 mục, hơn 24.000 từ phân cách bằng khoảng trắng, 12 lab + 4 thử thách, trong đó P1 có test host 100/10.000 frame, PTY và missing interpreter. T09/T10 có bài guest riêng, probe và model host; kết quả host không thay cho boot ARM, build .ko đúng guest hay runtime. CI build-only T10–T15 và T19 trên distro headers, không load. T11 có sơ đồ luồng mở/thu gọn trong phần lý thuyết, code trùng gói lab. Chạy `make -C labs/t11 check client` để test policy và compile client không cần kernel headers. Với module, xem [hướng dẫn guest](labs/t11/README.md); CI có bước build-only với distro headers. Load/run/unload chỉ trong VM snapshot riêng, không chạy trên CI hay host.
 
 Markdown là chương lý thuyết chính. Đọc [nghiên cứu giáo trình](CURRICULUM_RESEARCH.md) để hiểu cách phân bổ theo sách và tài liệu kỹ thuật. T01–T06 đã được mở rộng theo chuẩn T11 mà người học duyệt: hơn 40.000 từ phân cách bằng khoảng trắng, tổng 162 mục H2, 28 sơ đồ luồng nội tuyến, sáu chương trình C mới chạy được và sáu lab tương ứng. Nội dung đi từ mô hình trực quan tới cơ chế nội bộ và contract, code hoàn chỉnh, giải thích từng bước, ca biên, debug và kế hoạch sáu buổi. ID, checklist và mọi câu hỏi/thẻ/lab cũ được giữ nguyên; nội dung mới bổ sung ID mới. Vì chương dài hơn, vị trí cuộn theo pixel cũ có thể không trùng đoạn cũ. Web ghép thêm module.json, video, sơ đồ, bài tập và công cụ ôn luyện. Xem [lộ trình](ROADMAP.md) và [ma trận thực hành](PRACTICE_MAP.md). [Linux Embedded Level 2 – Tech HD](https://www.youtube.com/playlist?list=PLj8OZpgBcVFubDGtEh46kL4BiGh6kXcN8) là nguồn video tùy chọn. Bài viết, mã và quiz là học liệu chính.
 

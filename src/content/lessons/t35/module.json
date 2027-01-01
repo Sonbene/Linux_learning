@@ -1,0 +1,631 @@
+{
+  "id": "t35",
+  "summary": "I²C, TMP102, hwmon và adapter lấy mẫu hợp đồng rõ ràng.",
+  "objectives": [
+    "I2C open-drain, pull-up, address, ACK/NACK and timing",
+    "I2C adapter/client, DT binding and bus transactions",
+    "Register protocol, endian, scaling and datasheet limits",
+    "hwmon subsystem, sysfs units and existing driver"
+  ],
+  "diagram": [
+    [
+      "I²C open-drain",
+      "SDA/SCL thường cần pull-up; output kéo thấp hoặc nhả line."
+    ],
+    [
+      "I²C address và ACK",
+      "Address 7-bit và bit R/W là khái niệm riêng."
+    ],
+    [
+      "I²C adapter và client",
+      "Controller là adapter, thiết bị có address là client."
+    ],
+    [
+      "Register protocol",
+      "Thanh ghi cảm biến là data format, không phải trực tiếp Celsius."
+    ],
+    [
+      "hwmon ABI",
+      "Kernel driver chuẩn cung cấp text nhiệt độ theo millidegree Celsius."
+    ],
+    [
+      "Sample validity",
+      "Tách last valid value, timestamp và trạng thái valid."
+    ]
+  ],
+  "interviews": [
+    "Giải thích I²C open-drain; cơ chế, giới hạn và ví dụ?",
+    "Giải thích I²C address và ACK; cơ chế, giới hạn và ví dụ?",
+    "Giải thích I²C adapter và client; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Register protocol; cơ chế, giới hạn và ví dụ?",
+    "Giải thích hwmon ABI; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Sample validity; cơ chế, giới hạn và ví dụ?",
+    "Giải thích SPI và UART; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Bus error và physical evidence; cơ chế, giới hạn và ví dụ?"
+  ],
+  "check": [
+    "I²C open-drain — giải thích cơ chế và kiểm",
+    "I²C address và ACK — giải thích cơ chế và kiểm",
+    "I²C adapter và client — giải thích cơ chế và kiểm",
+    "Register protocol — giải thích cơ chế và kiểm",
+    "hwmon ABI — giải thích cơ chế và kiểm",
+    "Sample validity — giải thích cơ chế và kiểm"
+  ],
+  "ai": "Nhận định AI cần review: I²C dùng push-pull giống UART. Kiểm bằng source đúng tag, model âm và independent oracle. Đọc schematic, datasheet, đo chỉ trên board được phép; không đoán pull-up từ hình ảnh.",
+  "resources": [
+    [
+      "I2C protocol",
+      "https://docs.kernel.org/6.12/i2c/i2c-protocol.html"
+    ],
+    [
+      "I2C sysfs",
+      "https://docs.kernel.org/6.12/i2c/i2c-sysfs.html"
+    ],
+    [
+      "Hwmon ABI",
+      "https://docs.kernel.org/6.12/hwmon/sysfs-interface.html"
+    ],
+    [
+      "TMP102 driver",
+      "https://github.com/torvalds/linux/blob/v6.12/drivers/hwmon/tmp102.c"
+    ],
+    [
+      "TMP102 datasheet",
+      "https://www.ti.com/lit/ds/symlink/tmp102.pdf"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t35-l1",
+      "title": "Kiểm model: Cảm biến I²C và hwmon",
+      "goal": "Tích hợp cảm biến nhiệt dùng driver có sẵn. Chuẩn bị phần vào của P4.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+      "tools": "GCC, Make, notebook",
+      "minutes": 60,
+      "commands": "cd labs/t35\nmake check",
+      "steps": [
+        "Dự đoán các assertion/output, ghi state trước/sau.",
+        "Chạy make check ghi actual.",
+        "Thử mutation trong bản sao, sửa và kiểm lại."
+      ],
+      "expected": "PASS: signed raw conversion, identity, strict text/range and freshness",
+      "why": "decode reset sample struct với timestamp và valid=false trước validation; identity cần exact tmp102@fixture0, text strtol và trailing newline, errno/range. strtol cho phép leading whitespace và sign, nên đây là contract text đơn giản chứ không phải strict lexical grammar tuyệt đối. raw_steps shift upper12 và signed conversion bằng subtraction tránh phụ thuộc signed shift. fresh kiểm valid, now>=when trước subtraction. main có positive/negative vectors và boundary; không query bus thật. Trong adapter thật, bounded read loop, NUL termination, multiple devices, errno và monotonic time cần thêm tests.",
+      "pitfall": "0x1900 là 6400°C.",
+      "debug": "Test raw_steps và tính scale.",
+      "criteria": [
+        "Prediction khớp oracle",
+        "Có một negative và repaired PASS"
+      ],
+      "extra": "Viết thêm fixtures duplicate identity, read interrupted/error, whitespace và stale sample; định nghĩa monotonic timestamp và valid flag, không ghi thiết bị.",
+      "hints": [
+        "SDA/SCL thường cần pull-up; output kéo thấp hoặc nhả line.",
+        "Test raw_steps và tính scale."
+      ],
+      "solution": "PASS: signed raw conversion, identity, strict text/range and freshness Bỏ phép trừ 4096 trong copy, negative raw test phải fail; bỏ expiry >=500 hoặc identity check, test biên/wrong ID phải fail."
+    },
+    {
+      "id": "t35-l2",
+      "title": "Source walk và phản ví dụ: Register protocol",
+      "goal": "Lần theo contract thật và giới hạn.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+      "tools": "Source upstream, tài liệu chính thức, notebook",
+      "minutes": 60,
+      "commands": "# Đọc source đúng tag; xem link ở phần tài liệu\ncd labs/t35\nmake check",
+      "steps": [
+        "Tra hai reference và tìm caller/config.",
+        "So tình huống 3/4 với source, xác định nơi update state.",
+        "Viết table assumptions/evidence/limit."
+      ],
+      "expected": "Invalid sample",
+      "why": "Không biết dữ liệu đúng sensor hoặc read thất bại.",
+      "pitfall": "Dùng lại timestamp hiện tại như fresh.",
+      "debug": "Test wrong id, NULL.",
+      "criteria": [
+        "Có ít nhất hai nguồn",
+        "Nêu đúng assumption và phản ví dụ"
+      ],
+      "extra": "Viết adapter tìm hwmon theo name và parent, xử lý mất mẫu",
+      "hints": [
+        "Thanh ghi cảm biến là data format, không phải trực tiếp Celsius.",
+        "Test wrong id, NULL."
+      ],
+      "solution": "Không biết dữ liệu đúng sensor hoặc read thất bại. Test wrong id, NULL."
+    },
+    {
+      "id": "t35-l4",
+      "title": "Kiểm chứng tích hợp: Bus error và physical evidence",
+      "goal": "10 fixture gồm 3 lỗi, có timestamp và cờ valid. HW cần mẫu thật và sơ đồ kết nối",
+      "env": "Guest Linux/board riêng nếu có; không có thì offline/source review, ghi PENDING.",
+      "tools": "Notebook, tool theo tài liệu",
+      "minutes": 90,
+      "commands": "# Xem lệnh và điều kiện tại phần lab 2/3 của bài\ncd labs/t35\nmake check",
+      "steps": [
+        "Lập baseline với version/config, giữ hash.",
+        "Thực hiện thao tác được phép trong môi trường lab hoặc vẽ plan nếu thiếu.",
+        "So evidence và nêu recovery/limitation."
+      ],
+      "expected": "Discover theo stable identity",
+      "why": "Enumeration dynamic, parent/name cho topology phù hợp; handle ambiguity.",
+      "pitfall": "Hardcode hwmon0 vẫn luôn đúng.",
+      "debug": "Inventory read-only, kiểm unique match; fallback explicit invalid.",
+      "criteria": [
+        "Evidence table có version",
+        "Không bịa guest/board result"
+      ],
+      "extra": "Giải thích sự khác nhau NACK và file không tồn tại",
+      "hints": [
+        "Error ở user space là dấu vết, chưa xác định root cause bus.",
+        "Inventory read-only, kiểm unique match; fallback explicit invalid."
+      ],
+      "solution": "Enumeration dynamic, parent/name cho topology phù hợp; handle ambiguity. Đọc TMP102 datasheet và drivers/hwmon/tmp102.c; xem normal/extended mode, address ADD0. Đọc kernel hwmon sysfs-interface và i2c protocol. Inventory guest/board đã được phép bằng ls /sys/class/hwmon, đọc name và symlink parent, chỉ đọc temp1_input của đúng device; nếu không có board dùng fixture. Không dùng i2cdetect bừa, không gọi raw register access khi driver đã bound. Ghi stable identity, actual read/errno, driver version, timestamp và limitations. So SPI/UART datasheets bằng sơ đồ pin và protocol."
+    }
+  ],
+  "challenge": {
+    "id": "t35-l3",
+    "title": "Thử thách độc lập: Cảm biến I²C và hwmon",
+    "goal": "Viết thêm fixtures duplicate identity, read interrupted/error, whitespace và stale sample; định nghĩa monotonic timestamp và valid flag, không ghi thiết bị.",
+    "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+    "tools": "GCC, Make, notebook",
+    "minutes": 80,
+    "commands": "cd labs/t35\nmake check",
+    "steps": [
+      "Viết prediction và test thêm trước khi xem hint.",
+      "Tái hiện mutation trong copy, ghi failure.",
+      "Sửa, chạy lại; viết RCA và giới hạn."
+    ],
+    "expected": "PASS: signed raw conversion, identity, strict text/range and freshness; test bổ sung phải bắt lỗi.",
+    "why": "decode reset sample struct với timestamp và valid=false trước validation; identity cần exact tmp102@fixture0, text strtol và trailing newline, errno/range. strtol cho phép leading whitespace và sign, nên đây là contract text đơn giản chứ không phải strict lexical grammar tuyệt đối. raw_steps shift upper12 và signed conversion bằng subtraction tránh phụ thuộc signed shift. fresh kiểm valid, now>=when trước subtraction. main có positive/negative vectors và boundary; không query bus thật. Trong adapter thật, bounded read loop, NUL termination, multiple devices, errno và monotonic time cần thêm tests.",
+    "pitfall": "Hardcode hwmon0 vẫn luôn đúng.",
+    "debug": "Inventory read-only, kiểm unique match; fallback explicit invalid.",
+    "criteria": [
+      "Test thêm có independent oracle",
+      "Negative/repaired logs"
+    ],
+    "extra": "Giải thích sự khác nhau NACK và file không tồn tại",
+    "hints": [
+      "Error ở user space là dấu vết, chưa xác định root cause bus.",
+      "Bỏ phép trừ 4096 trong copy, negative raw test phải fail; bỏ expiry >=500 hoặc identity check, test biên/wrong ID phải fail."
+    ],
+    "solution": "Bỏ phép trừ 4096 trong copy, negative raw test phải fail; bỏ expiry >=500 hoặc identity check, test biên/wrong ID phải fail."
+  },
+  "quiz": [
+    {
+      "id": "t35-q1",
+      "type": "Chọn một",
+      "topic": "I²C open-drain",
+      "prompt": "Nhận định chính xác về I²C open-drain trong chương này?",
+      "options": [
+        "SDA/SCL thường cần pull-up; output kéo thấp hoặc nhả line.",
+        "I²C dùng push-pull giống UART.",
+        "Address 7-bit và bit R/W là khái niệm riêng."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Bus open-drain cho phép wired-AND, idle high nhờ pull-up. Rise time phụ thuộc điện trở/capacitance, mức áp và topology; quá mạnh gây sink current, quá yếu gây cạnh lên chậm. Controller và target cần tương thích level/timing. Khi một device kéo SDA thấp, đường không thể lên high dù các device khác release. Không nối 5 V vào pin chưa kiểm mức điện. Đọc schematic, datasheet, đo chỉ trên board được phép; không đoán pull-up từ hình ảnh."
+    },
+    {
+      "id": "t35-q2",
+      "type": "Chọn một",
+      "topic": "I²C address và ACK",
+      "prompt": "Nhận định chính xác về I²C address và ACK trong chương này?",
+      "options": [
+        "NACK luôn nghĩa chip hỏng.",
+        "Controller là adapter, thiết bị có address là client.",
+        "Address 7-bit và bit R/W là khái niệm riêng."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "START, address phase, ACK/NACK và data bytes được định nghĩa theo protocol. ACK là receiver kéo SDA thấp ở clock tương ứng; NACK có nhiều nguyên nhân như address sai/busy/end of read. Linux API sử dụng 7-bit address thông thường, không truyền byte đã shift nếu API yêu cầu address. TMP102 ADD0 chọn address theo wiring, tra datasheet. Địa chỉ 7-bit giả 0x48, write address byte0x90, read0x91 trên wire; không coi 0x90 là Linux client address. So wiring/address và transaction log; không quét bus không được review."
+    },
+    {
+      "id": "t35-q3",
+      "type": "Chọn một",
+      "topic": "I²C adapter và client",
+      "prompt": "Nhận định chính xác về I²C adapter và client trong chương này?",
+      "options": [
+        "Thanh ghi cảm biến là data format, không phải trực tiếp Celsius.",
+        "Controller là adapter, thiết bị có address là client.",
+        "hwmonN đồng nghĩa I²C address N."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "DT child node khai báo compatible/reg, adapter registration tạo bus; kernel matching driver tạo client binding. Linux bus numbering có thể đổi qua mux/reorder. Kernel driver dùng i2c_transfer hoặc SMBus helpers tùy device capability; caller kiểm return count/error. /sys/bus/i2c/devices có adapter/client entries; hwmon xuất hiện khi driver đăng ký phù hợp. Không hardcode adapter number từ ảnh demo. Đọc i2c sysfs và tmp102.c, so parent/driver/compatible."
+    },
+    {
+      "id": "t35-q4",
+      "type": "Chọn một",
+      "topic": "Register protocol",
+      "prompt": "Nhận định chính xác về Register protocol trong chương này?",
+      "options": [
+        "Thanh ghi cảm biến là data format, không phải trực tiếp Celsius.",
+        "Dùng unsigned raw rồi nhân Celsius là đúng cả âm.",
+        "Kernel driver chuẩn cung cấp text nhiệt độ theo millidegree Celsius."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "TMP102 normal mode dùng signed 12-bit two's complement ở upper bits của hai byte; mỗi LSB 0.0625°C. Extended mode khác; phải biết mode. Endian của wire word và host khác; ghép byte theo datasheet trước shift/sign extension. Raw 0x1900→0x190=400 steps→25°C. Raw 0xff00→0xff0=4080 unsigned, sign extend→-16 steps→-1°C. Tính tay hai vector, test raw_steps, kiểm mode/endianness."
+    },
+    {
+      "id": "t35-q5",
+      "type": "Chọn một",
+      "topic": "hwmon ABI",
+      "prompt": "Nhận định chính xác về hwmon ABI trong chương này?",
+      "options": [
+        "hwmon0 luôn là sensor đúng, file value là Celsius trực tiếp.",
+        "Tách last valid value, timestamp và trạng thái valid.",
+        "Kernel driver chuẩn cung cấp text nhiệt độ theo millidegree Celsius."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "temp1_input thường là số nguyên milli°C theo hwmon ABI. Sysfs attribute đọc một value, không stream sensor samples; driver có update interval/cache tùy implementation. Tìm device qua name và parent identity, xử lý lỗi đọc và unplug. File có dòng 25000 tương ứng 25°C, dòng -1000 tương ứng -1°C, không tự nhân 1000 thêm. Kiểm name/parent, driver, attr unit, error; không bypass driver."
+    },
+    {
+      "id": "t35-q6",
+      "type": "Chọn một",
+      "topic": "Sample validity",
+      "prompt": "Nhận định chính xác về Sample validity trong chương này?",
+      "options": [
+        "Ba bus có contract wiring/framing khác nhau.",
+        "Tách last valid value, timestamp và trạng thái valid.",
+        "Giữ giá trị cũ rồi reset timestamp mỗi lần read fail."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Adapter parse bounded text bằng strtol, end pointer, errno, miền product; model dùng range -40000..125000 m°C tự chọn. Age dùng monotonic timestamp, reject now lùi và age≥500ms. Khi read lỗi, không trả sample cũ như fresh. Model at100ms, now599→fresh, 600→stale; 99→invalid backward. Unknown identity hoặc malformed text reject. Test NULL, wrong identity, overflow, out-of-range và boundary."
+    },
+    {
+      "id": "t35-q7",
+      "type": "Chọn một",
+      "topic": "SPI và UART",
+      "prompt": "Nhận định chính xác về SPI và UART trong chương này?",
+      "options": [
+        "Ba bus có contract wiring/framing khác nhau.",
+        "SPI mode có thể đoán từ baud UART.",
+        "Error ở user space là dấu vết, chưa xác định root cause bus."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "SPI thường dùng clock, MOSI/MISO và chip select; CPOL/CPHA quyết định mode, không có address/ACK tiêu chuẩn như I²C, full duplex tùy thiết bị. UART asynchronous dùng baud, frame start/stop; không có shared clock. Chọn theo throughput, pin count, topology và peripheral. Một SPI sensor được chọn bằng CS, I²C address và pull-up, UART console dùng baud. Không chuyển driver giữa bus chỉ bằng đổi tên. Đọc datasheet timing và binding; đo trên fixture phù hợp, ghi clock/mode."
+    },
+    {
+      "id": "t35-q8",
+      "type": "Chọn một",
+      "topic": "Bus error và physical evidence",
+      "prompt": "Nhận định chính xác về Bus error và physical evidence trong chương này?",
+      "options": [
+        "ENOENT chắc chắn là sensor NACK.",
+        "SDA/SCL thường cần pull-up; output kéo thấp hoặc nhả line.",
+        "Error ở user space là dấu vết, chưa xác định root cause bus."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "NACK trong transaction có thể thành errno driver tùy controller; ENOENT khi open temp1_input nghĩa path không tồn tại, không nhất thiết bus NACK. EIO/timeout, missing driver, PM, power và stale cache cần phân tầng. Nếu hwmon number đổi sau reboot, tìm name/parent thay vì hardcode; nếu actual bus error, log driver/controller và instrument. So sysfs topology, return code, kernel logs và waveform nếu đo thật."
+    },
+    {
+      "id": "t35-q9",
+      "type": "Dự đoán",
+      "topic": "I²C open-drain",
+      "prompt": "Raw 0x1900 normal mode. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "400 steps, 25°C",
+        "0x1900 là 6400°C.",
+        "-16 steps, -1°C"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Shift 4 và sign extend 12-bit, mỗi step 0.0625°C. Test raw_steps và tính scale. Không được suy: 0x1900 là 6400°C."
+    },
+    {
+      "id": "t35-q10",
+      "type": "Debug",
+      "topic": "I²C address và ACK",
+      "prompt": "Raw 0xff00 normal mode. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Giá trị âm là 4080 steps dương.",
+        "25000 m°C, 25°C",
+        "-16 steps, -1°C"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "0xff0 sign bit1; trừ 4096. Test negative sign. Không được suy: Giá trị âm là 4080 steps dương."
+    },
+    {
+      "id": "t35-q11",
+      "type": "Tình huống",
+      "topic": "I²C adapter và client",
+      "prompt": "temp1_input 25000 newline. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Invalid sample",
+        "25000 m°C, 25°C",
+        "Đọc 25000°C."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "ABI text milliunits, product adapter không double scale. So hwmon docs và parse test. Không được suy: Đọc 25000°C."
+    },
+    {
+      "id": "t35-q12",
+      "type": "Đọc code",
+      "topic": "Register protocol",
+      "prompt": "Identity wrong hoặc file mất. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Invalid sample",
+        "Dùng lại timestamp hiện tại như fresh.",
+        "Fresh tại599, stale tại600"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Không biết dữ liệu đúng sensor hoặc read thất bại. Test wrong id, NULL. Không được suy: Dùng lại timestamp hiện tại như fresh."
+    },
+    {
+      "id": "t35-q13",
+      "type": "Dự đoán",
+      "topic": "hwmon ABI",
+      "prompt": "Timestamp100, now599/600. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Fresh đến inclusive500.",
+        "Reject",
+        "Fresh tại599, stale tại600"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Age499 <500, age500 tới biên. Assert cả hai biên. Không được suy: Fresh đến inclusive500."
+    },
+    {
+      "id": "t35-q14",
+      "type": "Debug",
+      "topic": "Sample validity",
+      "prompt": "Text 25C hoặc overflow. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Kiểm transaction và nguyên nhân",
+        "Reject",
+        "strtol đọc 25 nên thành công."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "End pointer/errno phát hiện sai; không accepted prefix. Test suffix và errno. Không được suy: strtol đọc 25 nên thành công."
+    },
+    {
+      "id": "t35-q15",
+      "type": "Tình huống",
+      "topic": "SPI và UART",
+      "prompt": "I²C NACK. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Kiểm transaction và nguyên nhân",
+        "Quét/gửi mọi address để tìm ngay.",
+        "Discover theo stable identity"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "NACK không đồng nghĩa ENOENT; bus address, timing, power, device state khác. Đọc logs, wiring, datasheet, không probe tùy ý. Không được suy: Quét/gửi mọi address để tìm ngay."
+    },
+    {
+      "id": "t35-q16",
+      "type": "Dự đoán",
+      "topic": "Bus error và physical evidence",
+      "prompt": "hwmon0 thay đổi sau restart. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Hardcode hwmon0 vẫn luôn đúng.",
+        "400 steps, 25°C",
+        "Discover theo stable identity"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Enumeration dynamic, parent/name cho topology phù hợp; handle ambiguity. Inventory read-only, kiểm unique match; fallback explicit invalid. Không được suy: Hardcode hwmon0 vẫn luôn đúng."
+    },
+    {
+      "id": "t35-q17",
+      "type": "Đúng / Sai",
+      "topic": "Evidence",
+      "prompt": "Có thể dùng kết quả model host để kết luận board thật có hành vi giống hệt.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t35-q18",
+      "type": "Chọn nhiều",
+      "topic": "Evidence",
+      "prompt": "Để kiểm kết luận trong tình huống đầu, chọn các bằng chứng phù hợp.",
+      "options": [
+        "Test raw_steps và tính scale.",
+        "Đọc schematic, datasheet, đo chỉ trên board được phép; không đoán pull-up từ hình ảnh.",
+        "0x1900 là 6400°C."
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Shift 4 và sign extend 12-bit, mỗi step 0.0625°C. Đọc schematic, datasheet, đo chỉ trên board được phép; không đoán pull-up từ hình ảnh."
+    },
+    {
+      "id": "t35-q19",
+      "type": "Tự luận",
+      "topic": "Engineering",
+      "prompt": "Giải thích cơ chế và thiết kế test âm: Viết thêm fixtures duplicate identity, read interrupted/error, whitespace và stale sample; định nghĩa monotonic timestamp và valid flag, không ghi thiết bị.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Bỏ phép trừ 4096 trong copy, negative raw test phải fail; bỏ expiry >=500 hoặc identity check, test biên/wrong ID phải fail."
+    },
+    {
+      "id": "t35-q20",
+      "type": "Đọc code",
+      "topic": "Model",
+      "prompt": "Khi chạy model, oracle chính là gì?",
+      "options": [
+        "PASS: signed raw conversion, identity, strict text/range and freshness",
+        "Mọi output đều chứng minh hardware.",
+        "Không cần kiểm return/state."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "decode reset sample struct với timestamp và valid=false trước validation; identity cần exact tmp102@fixture0, text strtol và trailing newline, errno/range. strtol cho phép leading whitespace và sign, nên đây là contract text đơn giản chứ không phải strict lexical grammar tuyệt đối. raw_steps shift upper12 và signed conversion bằng subtraction tránh phụ thuộc signed shift. fresh kiểm valid, now>=when trước subtraction. main có positive/negative vectors và boundary; không query bus thật. Trong adapter thật, bounded read loop, NUL termination, multiple devices, errno và monotonic time cần thêm tests. PASS: signed raw conversion, identity, strict text/range and freshness"
+    },
+    {
+      "id": "t35-q21",
+      "type": "Chọn nhiều",
+      "topic": "Engineering",
+      "prompt": "Chọn hai thao tác đúng khi sửa một lỗi trong model.",
+      "options": [
+        "Giữ baseline và predicted result",
+        "Thay một điều kiện, chạy negative và regression",
+        "Chỉnh assertion chỉ để báo PASS"
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Bỏ phép trừ 4096 trong copy, negative raw test phải fail; bỏ expiry >=500 hoặc identity check, test biên/wrong ID phải fail."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t35-c1",
+      "topic": "I²C open-drain",
+      "front": "I²C open-drain: giải thích cơ chế, ví dụ và biên?",
+      "back": "Bus open-drain cho phép wired-AND, idle high nhờ pull-up. Rise time phụ thuộc điện trở/capacitance, mức áp và topology; quá mạnh gây sink current, quá yếu gây cạnh lên chậm. Controller và target cần tương thích level/timing. Khi một device kéo SDA thấp, đường không thể lên high dù các device khác release. Không nối 5 V vào pin chưa kiểm mức điện. Đọc schematic, datasheet, đo chỉ trên board được phép; không đoán pull-up từ hình ảnh."
+    },
+    {
+      "id": "t35-c2",
+      "topic": "I²C address và ACK",
+      "front": "I²C address và ACK: giải thích cơ chế, ví dụ và biên?",
+      "back": "START, address phase, ACK/NACK và data bytes được định nghĩa theo protocol. ACK là receiver kéo SDA thấp ở clock tương ứng; NACK có nhiều nguyên nhân như address sai/busy/end of read. Linux API sử dụng 7-bit address thông thường, không truyền byte đã shift nếu API yêu cầu address. TMP102 ADD0 chọn address theo wiring, tra datasheet. Địa chỉ 7-bit giả 0x48, write address byte0x90, read0x91 trên wire; không coi 0x90 là Linux client address. So wiring/address và transaction log; không quét bus không được review."
+    },
+    {
+      "id": "t35-c3",
+      "topic": "I²C adapter và client",
+      "front": "I²C adapter và client: giải thích cơ chế, ví dụ và biên?",
+      "back": "DT child node khai báo compatible/reg, adapter registration tạo bus; kernel matching driver tạo client binding. Linux bus numbering có thể đổi qua mux/reorder. Kernel driver dùng i2c_transfer hoặc SMBus helpers tùy device capability; caller kiểm return count/error. /sys/bus/i2c/devices có adapter/client entries; hwmon xuất hiện khi driver đăng ký phù hợp. Không hardcode adapter number từ ảnh demo. Đọc i2c sysfs và tmp102.c, so parent/driver/compatible."
+    },
+    {
+      "id": "t35-c4",
+      "topic": "Register protocol",
+      "front": "Register protocol: giải thích cơ chế, ví dụ và biên?",
+      "back": "TMP102 normal mode dùng signed 12-bit two's complement ở upper bits của hai byte; mỗi LSB 0.0625°C. Extended mode khác; phải biết mode. Endian của wire word và host khác; ghép byte theo datasheet trước shift/sign extension. Raw 0x1900→0x190=400 steps→25°C. Raw 0xff00→0xff0=4080 unsigned, sign extend→-16 steps→-1°C. Tính tay hai vector, test raw_steps, kiểm mode/endianness."
+    },
+    {
+      "id": "t35-c5",
+      "topic": "hwmon ABI",
+      "front": "hwmon ABI: giải thích cơ chế, ví dụ và biên?",
+      "back": "temp1_input thường là số nguyên milli°C theo hwmon ABI. Sysfs attribute đọc một value, không stream sensor samples; driver có update interval/cache tùy implementation. Tìm device qua name và parent identity, xử lý lỗi đọc và unplug. File có dòng 25000 tương ứng 25°C, dòng -1000 tương ứng -1°C, không tự nhân 1000 thêm. Kiểm name/parent, driver, attr unit, error; không bypass driver."
+    },
+    {
+      "id": "t35-c6",
+      "topic": "Sample validity",
+      "front": "Sample validity: giải thích cơ chế, ví dụ và biên?",
+      "back": "Adapter parse bounded text bằng strtol, end pointer, errno, miền product; model dùng range -40000..125000 m°C tự chọn. Age dùng monotonic timestamp, reject now lùi và age≥500ms. Khi read lỗi, không trả sample cũ như fresh. Model at100ms, now599→fresh, 600→stale; 99→invalid backward. Unknown identity hoặc malformed text reject. Test NULL, wrong identity, overflow, out-of-range và boundary."
+    },
+    {
+      "id": "t35-c7",
+      "topic": "SPI và UART",
+      "front": "SPI và UART: giải thích cơ chế, ví dụ và biên?",
+      "back": "SPI thường dùng clock, MOSI/MISO và chip select; CPOL/CPHA quyết định mode, không có address/ACK tiêu chuẩn như I²C, full duplex tùy thiết bị. UART asynchronous dùng baud, frame start/stop; không có shared clock. Chọn theo throughput, pin count, topology và peripheral. Một SPI sensor được chọn bằng CS, I²C address và pull-up, UART console dùng baud. Không chuyển driver giữa bus chỉ bằng đổi tên. Đọc datasheet timing và binding; đo trên fixture phù hợp, ghi clock/mode."
+    },
+    {
+      "id": "t35-c8",
+      "topic": "Bus error và physical evidence",
+      "front": "Bus error và physical evidence: giải thích cơ chế, ví dụ và biên?",
+      "back": "NACK trong transaction có thể thành errno driver tùy controller; ENOENT khi open temp1_input nghĩa path không tồn tại, không nhất thiết bus NACK. EIO/timeout, missing driver, PM, power và stale cache cần phân tầng. Nếu hwmon number đổi sau reboot, tìm name/parent thay vì hardcode; nếu actual bus error, log driver/controller và instrument. So sysfs topology, return code, kernel logs và waveform nếu đo thật."
+    },
+    {
+      "id": "t35-c9",
+      "topic": "I²C open-drain",
+      "front": "Dự đoán / debug: Raw 0x1900 normal mode",
+      "back": "Shift 4 và sign extend 12-bit, mỗi step 0.0625°C. Test raw_steps và tính scale. Không được suy: 0x1900 là 6400°C."
+    },
+    {
+      "id": "t35-c10",
+      "topic": "I²C address và ACK",
+      "front": "Dự đoán / debug: Raw 0xff00 normal mode",
+      "back": "0xff0 sign bit1; trừ 4096. Test negative sign. Không được suy: Giá trị âm là 4080 steps dương."
+    },
+    {
+      "id": "t35-c11",
+      "topic": "I²C adapter và client",
+      "front": "Dự đoán / debug: temp1_input 25000 newline",
+      "back": "ABI text milliunits, product adapter không double scale. So hwmon docs và parse test. Không được suy: Đọc 25000°C."
+    },
+    {
+      "id": "t35-c12",
+      "topic": "Register protocol",
+      "front": "Dự đoán / debug: Identity wrong hoặc file mất",
+      "back": "Không biết dữ liệu đúng sensor hoặc read thất bại. Test wrong id, NULL. Không được suy: Dùng lại timestamp hiện tại như fresh."
+    },
+    {
+      "id": "t35-c13",
+      "topic": "hwmon ABI",
+      "front": "Dự đoán / debug: Timestamp100, now599/600",
+      "back": "Age499 <500, age500 tới biên. Assert cả hai biên. Không được suy: Fresh đến inclusive500."
+    },
+    {
+      "id": "t35-c14",
+      "topic": "Sample validity",
+      "front": "Dự đoán / debug: Text 25C hoặc overflow",
+      "back": "End pointer/errno phát hiện sai; không accepted prefix. Test suffix và errno. Không được suy: strtol đọc 25 nên thành công."
+    },
+    {
+      "id": "t35-c15",
+      "topic": "SPI và UART",
+      "front": "Dự đoán / debug: I²C NACK",
+      "back": "NACK không đồng nghĩa ENOENT; bus address, timing, power, device state khác. Đọc logs, wiring, datasheet, không probe tùy ý. Không được suy: Quét/gửi mọi address để tìm ngay."
+    },
+    {
+      "id": "t35-c16",
+      "topic": "Bus error và physical evidence",
+      "front": "Dự đoán / debug: hwmon0 thay đổi sau restart",
+      "back": "Enumeration dynamic, parent/name cho topology phù hợp; handle ambiguity. Inventory read-only, kiểm unique match; fallback explicit invalid. Không được suy: Hardcode hwmon0 vẫn luôn đúng."
+    },
+    {
+      "id": "t35-c17",
+      "topic": "Evidence",
+      "front": "Host model chứng minh tới đâu?",
+      "back": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t35-c18",
+      "topic": "Evidence",
+      "front": "Cần kiểm gì trước khi chấp nhận case 1?",
+      "back": "Shift 4 và sign extend 12-bit, mỗi step 0.0625°C. Đọc schematic, datasheet, đo chỉ trên board được phép; không đoán pull-up từ hình ảnh."
+    },
+    {
+      "id": "t35-c19",
+      "topic": "Engineering",
+      "front": "Quy trình independent challenge?",
+      "back": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Bỏ phép trừ 4096 trong copy, negative raw test phải fail; bỏ expiry >=500 hoặc identity check, test biên/wrong ID phải fail."
+    },
+    {
+      "id": "t35-c20",
+      "topic": "Model",
+      "front": "Bất biến trong mã model?",
+      "back": "decode reset sample struct với timestamp và valid=false trước validation; identity cần exact tmp102@fixture0, text strtol và trailing newline, errno/range. strtol cho phép leading whitespace và sign, nên đây là contract text đơn giản chứ không phải strict lexical grammar tuyệt đối. raw_steps shift upper12 và signed conversion bằng subtraction tránh phụ thuộc signed shift. fresh kiểm valid, now>=when trước subtraction. main có positive/negative vectors và boundary; không query bus thật. Trong adapter thật, bounded read loop, NUL termination, multiple devices, errno và monotonic time cần thêm tests. PASS: signed raw conversion, identity, strict text/range and freshness"
+    },
+    {
+      "id": "t35-c21",
+      "topic": "Engineering",
+      "front": "Vì sao negative và regression cần tách?",
+      "back": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Bỏ phép trừ 4096 trong copy, negative raw test phải fail; bỏ expiry >=500 hoặc identity check, test biên/wrong ID phải fail."
+    }
+  ]
+}

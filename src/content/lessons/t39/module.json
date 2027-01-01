@@ -1,0 +1,635 @@
+{
+  "id": "t39",
+  "summary": "Race, invariants, lock ordering, lockdep và sanitizers.",
+  "objectives": [
+    "C data race vs kernel race, interleaving and invariants",
+    "Mutex/spinlock/atomic/refcount/RCU selection",
+    "Lock ordering, deadlock and priority inversion",
+    "Lockdep, KASAN/KCSAN/UBSAN and capability limits"
+  ],
+  "diagram": [
+    [
+      "Data race và lost update",
+      "Hai accesses xung đột không đồng bộ có thể vi phạm C memory model."
+    ],
+    [
+      "Invariants và critical section",
+      "Lock bảo vệ hợp đồng nhiều field, không chỉ một dòng code."
+    ],
+    [
+      "Atomic và refcount",
+      "Atomic operation không tự bảo vệ toàn bộ object invariant/lifetime."
+    ],
+    [
+      "RCU",
+      "RCU tối ưu read-mostly bằng grace period, không miễn mọi synchronization."
+    ],
+    [
+      "Lock ordering",
+      "Vòng AB/BA tạo deadlock possibility."
+    ],
+    [
+      "Lockdep",
+      "Dynamic dependency checker phát hiện nhiều lỗi locking trong paths đã thấy."
+    ]
+  ],
+  "interviews": [
+    "Giải thích Data race và lost update; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Invariants và critical section; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Atomic và refcount; cơ chế, giới hạn và ví dụ?",
+    "Giải thích RCU; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Lock ordering; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Lockdep; cơ chế, giới hạn và ví dụ?",
+    "Giải thích KASAN, KCSAN, UBSAN; cơ chế, giới hạn và ví dụ?",
+    "Giải thích RCA và regression; cơ chế, giới hạn và ví dụ?"
+  ],
+  "check": [
+    "Data race và lost update — giải thích cơ chế và kiểm",
+    "Invariants và critical section — giải thích cơ chế và kiểm",
+    "Atomic và refcount — giải thích cơ chế và kiểm",
+    "RCU — giải thích cơ chế và kiểm",
+    "Lock ordering — giải thích cơ chế và kiểm",
+    "Lockdep — giải thích cơ chế và kiểm"
+  ],
+  "ai": "Nhận định AI cần review: Nếu chạy đủ nhiều và hiếm fail thì code đúng. Kiểm bằng source đúng tag, model âm và independent oracle. Dùng explicit schedule/barrier và invariant, không dựa probability.",
+  "resources": [
+    [
+      "Lockdep design",
+      "https://docs.kernel.org/6.12/locking/lockdep-design.html"
+    ],
+    [
+      "KASAN",
+      "https://docs.kernel.org/6.12/dev-tools/kasan.html"
+    ],
+    [
+      "KCSAN",
+      "https://docs.kernel.org/6.12/dev-tools/kcsan.html"
+    ],
+    [
+      "UBSAN",
+      "https://docs.kernel.org/6.12/dev-tools/ubsan.html"
+    ],
+    [
+      "RCU",
+      "https://docs.kernel.org/6.12/RCU/index.html"
+    ],
+    [
+      "Atomic types",
+      "https://docs.kernel.org/6.12/core-api/wrappers/atomic_t.html"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t39-l1",
+      "title": "Kiểm model: Race, lockdep và sanitizer",
+      "goal": "Tìm lỗi đồng thời bằng lịch chạy và kiểm thử có chủ đích.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+      "tools": "GCC, Make, notebook",
+      "minutes": 60,
+      "commands": "cd labs/t39\nmake check",
+      "steps": [
+        "Dự đoán các assertion/output, ghi state trước/sau.",
+        "Chạy make check ghi actual.",
+        "Thử mutation trong bản sao, sửa và kiểm lại."
+      ],
+      "expected": "PASS: 1000 schedules, lost update explained, AB/BA rejected; synchronized 2000 increments",
+      "why": "racy_schedule không dùng pthread, chỉ giải thích hai local snapshots rồi hai assignments; không có C data race thực. serialized dùng hai increment liền nhau. order_ok là rank comparison, không giữ lock thật; main lặp 1000 inputs. safe_threads.c chạy 2 threads, mỗi thread 1000 increments trong mutex, kiểm pthread return và join trước đọc total. Không compile với NDEBUG vì assert dùng cho test. Đây không là Linux spinlock/RCU implementation. Đọc source lockdep/KASAN/KCSAN docs và kiểm context.",
+      "pitfall": "Hai increments luôn atomically 12.",
+      "debug": "Tính state từng bước, model không UB.",
+      "criteria": [
+        "Prediction khớp oracle",
+        "Có một negative và repaired PASS"
+      ],
+      "extra": "Thêm schedule check-then-act và ref lifetime trên giấy, 1000 finite vectors, lock hierarchy và two negative tests; giải thích tool phù hợp và giới hạn.",
+      "hints": [
+        "Hai accesses xung đột không đồng bộ có thể vi phạm C memory model.",
+        "Tính state từng bước, model không UB."
+      ],
+      "solution": "PASS: 1000 schedules, lost update explained, AB/BA rejected; synchronized 2000 increments Đổi serialized thành two snapshots hoặc order_ok cho phép BA trong bản copy; assertion phải fail. Khôi phục và test pthread mutex."
+    },
+    {
+      "id": "t39-l2",
+      "title": "Source walk và phản ví dụ: RCU",
+      "goal": "Lần theo contract thật và giới hạn.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+      "tools": "Source upstream, tài liệu chính thức, notebook",
+      "minutes": 60,
+      "commands": "# Đọc source đúng tag; xem link ở phần tài liệu\ncd labs/t39\nmake check",
+      "steps": [
+        "Tra hai reference và tìm caller/config.",
+        "So tình huống 3/4 với source, xác định nơi update state.",
+        "Viết table assumptions/evidence/limit."
+      ],
+      "expected": "Defer free đến grace period",
+      "why": "Reader cũ có thể đang giữ pointer.",
+      "pitfall": "Free ngay sau unlink.",
+      "debug": "Trace read-side API và synchronize/callback.",
+      "criteria": [
+        "Có ít nhất hai nguồn",
+        "Nêu đúng assumption và phản ví dụ"
+      ],
+      "extra": "Tự sửa thứ tự khóa trong mô hình, chạy 1.000 vòng",
+      "hints": [
+        "RCU tối ưu read-mostly bằng grace period, không miễn mọi synchronization.",
+        "Trace read-side API và synchronize/callback."
+      ],
+      "solution": "Reader cũ có thể đang giữ pointer. Trace read-side API và synchronize/callback."
+    },
+    {
+      "id": "t39-l4",
+      "title": "Kiểm chứng tích hợp: RCA và regression",
+      "goal": "Hai báo cáo đã giải thích, sơ đồ thứ tự khóa và 1.000 vòng hữu hạn. Ghi tool nào thực sự chạy",
+      "env": "Guest Linux/board riêng nếu có; không có thì offline/source review, ghi PENDING.",
+      "tools": "Notebook, tool theo tài liệu",
+      "minutes": 90,
+      "commands": "# Xem lệnh và điều kiện tại phần lab 2/3 của bài\ncd labs/t39\nmake check",
+      "steps": [
+        "Lập baseline với version/config, giữ hash.",
+        "Thực hiện thao tác được phép trong môi trường lab hoặc vẽ plan nếu thiếu.",
+        "So evidence và nêu recovery/limitation."
+      ],
+      "expected": "Claim bounded tests, không kernel sanitizer",
+      "why": "Deterministic logic và real synchronized threads riêng.",
+      "pitfall": "Kernel race chắc chắn hết.",
+      "debug": "Chạy guest debug config nếu có, ghi limitations.",
+      "criteria": [
+        "Evidence table có version",
+        "Không bịa guest/board result"
+      ],
+      "extra": "Nhận diện giới hạn của một run không có cảnh báo",
+      "hints": [
+        "Tái hiện schedule, thay tối thiểu và kiểm bất biến.",
+        "Chạy guest debug config nếu có, ghi limitations."
+      ],
+      "solution": "Deterministic logic và real synchronized threads riêng. Trong copy labs/t39 chạy make check và make threads-check. Vẽ wait-for AB/BA, không chạy lock inversion thực. Đọc Linux 6.12 lockdep, KASAN, KCSAN, refcount và RCU; lấy báo cáo mẫu chính thức, phân loại stack/cause hypothesis. Nếu có VM snapshot và debug kernel build, kiểm config và review báo cáo có sẵn; không gây kernel crash trên host. Ghi tool nào thực sự chạy, không claim sanitizer nếu chỉ source review."
+    }
+  ],
+  "challenge": {
+    "id": "t39-l3",
+    "title": "Thử thách độc lập: Race, lockdep và sanitizer",
+    "goal": "Thêm schedule check-then-act và ref lifetime trên giấy, 1000 finite vectors, lock hierarchy và two negative tests; giải thích tool phù hợp và giới hạn.",
+    "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+    "tools": "GCC, Make, notebook",
+    "minutes": 80,
+    "commands": "cd labs/t39\nmake check",
+    "steps": [
+      "Viết prediction và test thêm trước khi xem hint.",
+      "Tái hiện mutation trong copy, ghi failure.",
+      "Sửa, chạy lại; viết RCA và giới hạn."
+    ],
+    "expected": "PASS: 1000 schedules, lost update explained, AB/BA rejected; synchronized 2000 increments; test bổ sung phải bắt lỗi.",
+    "why": "racy_schedule không dùng pthread, chỉ giải thích hai local snapshots rồi hai assignments; không có C data race thực. serialized dùng hai increment liền nhau. order_ok là rank comparison, không giữ lock thật; main lặp 1000 inputs. safe_threads.c chạy 2 threads, mỗi thread 1000 increments trong mutex, kiểm pthread return và join trước đọc total. Không compile với NDEBUG vì assert dùng cho test. Đây không là Linux spinlock/RCU implementation. Đọc source lockdep/KASAN/KCSAN docs và kiểm context.",
+    "pitfall": "Kernel race chắc chắn hết.",
+    "debug": "Chạy guest debug config nếu có, ghi limitations.",
+    "criteria": [
+      "Test thêm có independent oracle",
+      "Negative/repaired logs"
+    ],
+    "extra": "Nhận diện giới hạn của một run không có cảnh báo",
+    "hints": [
+      "Tái hiện schedule, thay tối thiểu và kiểm bất biến.",
+      "Đổi serialized thành two snapshots hoặc order_ok cho phép BA trong bản copy; assertion phải fail. Khôi phục và test pthread mutex."
+    ],
+    "solution": "Đổi serialized thành two snapshots hoặc order_ok cho phép BA trong bản copy; assertion phải fail. Khôi phục và test pthread mutex."
+  },
+  "quiz": [
+    {
+      "id": "t39-q1",
+      "type": "Chọn một",
+      "topic": "Data race và lost update",
+      "prompt": "Nhận định chính xác về Data race và lost update trong chương này?",
+      "options": [
+        "Hai accesses xung đột không đồng bộ có thể vi phạm C memory model.",
+        "Nếu chạy đủ nhiều và hiếm fail thì code đúng.",
+        "Lock bảo vệ hợp đồng nhiều field, không chỉ một dòng code."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Trong C user space, conflicting non-atomic accesses từ threads, ít nhất một write không happens-before, tạo data race UB. Kernel LKMM có primitives và rules riêng; race logic có thể xảy ra dù dùng atomics từng thao tác. Model sequential mô phỏng schedule không thực hiện UB. a=x,b=x cùng đọc 10; a ghi11,b ghi11; expected12 nhưng actual11. Dùng explicit schedule/barrier và invariant, không dựa probability."
+    },
+    {
+      "id": "t39-q2",
+      "type": "Chọn một",
+      "topic": "Invariants và critical section",
+      "prompt": "Nhận định chính xác về Invariants và critical section trong chương này?",
+      "options": [
+        "Thêm lock quanh assignment cuối là đủ.",
+        "Atomic operation không tự bảo vệ toàn bộ object invariant/lifetime.",
+        "Lock bảo vệ hợp đồng nhiều field, không chỉ một dòng code."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Nếu head/used/buffer hoặc count state phải nhất quán, lock scope bao cả read-modify-write và validation. Split read/check/write qua unlock có TOCTOU. T14 FIFO từng minh họa. Mutex dùng context ngủ được, spinlock cho context phù hợp và section ngắn. Lock từng read và write riêng vẫn lost update nếu invariant cần toàn operation. Vẽ interleaving và lock scope, test both paths."
+    },
+    {
+      "id": "t39-q3",
+      "type": "Chọn một",
+      "topic": "Atomic và refcount",
+      "prompt": "Nhận định chính xác về Atomic và refcount trong chương này?",
+      "options": [
+        "RCU tối ưu read-mostly bằng grace period, không miễn mọi synchronization.",
+        "Atomic operation không tự bảo vệ toàn bộ object invariant/lifetime.",
+        "atomic counter nghĩa mọi field protected."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "atomic increment xử lý counter operation; ordering phụ thuộc API; nhiều field cần lock hoặc protocol. refcount_t chuyên reference lifetime, khác counter statistics; acquire object trước use và release theo path; tránh resurrect/free races. Đọc pointer rồi increment ref sau khi object có thể free là lỗi lifetime. Đọc atomic/refcount docs và lifetime protocol; check owner and ref acquisition."
+    },
+    {
+      "id": "t39-q4",
+      "type": "Chọn một",
+      "topic": "RCU",
+      "prompt": "Nhận định chính xác về RCU trong chương này?",
+      "options": [
+        "RCU tối ưu read-mostly bằng grace period, không miễn mọi synchronization.",
+        "RCU là mutex nhanh hơn thay được mọi lock.",
+        "Vòng AB/BA tạo deadlock possibility."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Reader dùng read-side critical section và pointer access API phù hợp; writer publish replacement, defer free tới grace period; concurrent writer cần serialize theo data structure. Không mặc định reader có thể sleep trong mọi RCU flavor. Xóa node khỏi list không nghĩa free ngay nếu reader cũ còn thấy. Tra RCU docs và dereference/access context, source caller."
+    },
+    {
+      "id": "t39-q5",
+      "type": "Chọn một",
+      "topic": "Lock ordering",
+      "prompt": "Nhận định chính xác về Lock ordering trong chương này?",
+      "options": [
+        "Thêm timeout là giải pháp duy nhất cho deadlock.",
+        "Dynamic dependency checker phát hiện nhiều lỗi locking trong paths đã thấy.",
+        "Vòng AB/BA tạo deadlock possibility."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Nếu task1 giữ A rồi đợi B, task2 giữ B rồi đợi A, có cycle. Quy định rank A<B cho mọi path; không gọi callback ẩn lấy lock đảo order. Priority inversion khác deadlock: high-priority chờ resource held by lower-priority task. order_ok(0,1) true, (1,0) false trong fixture. Không acquire actual locks theo order sai. Vẽ wait-for graph và document lock hierarchy, test finite schedule."
+    },
+    {
+      "id": "t39-q6",
+      "type": "Chọn một",
+      "topic": "Lockdep",
+      "prompt": "Nhận định chính xác về Lockdep trong chương này?",
+      "options": [
+        "Tool tìm lớp lỗi khác nhau, coverage hữu hạn.",
+        "Dynamic dependency checker phát hiện nhiều lỗi locking trong paths đã thấy.",
+        "Không warning lockdep nghĩa tất cả locks đúng."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Lockdep xây dependency graph lock classes, context and order, có thể báo potential deadlock không cần actual hang. Phụ thuộc CONFIG_LOCKDEP/PROVE_LOCKING và path coverage; không chứng minh no deadlock toàn hệ. AB/BA báo cycle khi paths được quan sát; fix order rồi regression. Đọc lockdep design, config, lock class và trace cả hai order."
+    },
+    {
+      "id": "t39-q7",
+      "type": "Chọn một",
+      "topic": "KASAN, KCSAN, UBSAN",
+      "prompt": "Nhận định chính xác về KASAN, KCSAN, UBSAN trong chương này?",
+      "options": [
+        "Tool tìm lớp lỗi khác nhau, coverage hữu hạn.",
+        "Một sanitizer thay thế tất cả test, không warning là chứng minh an toàn.",
+        "Tái hiện schedule, thay tối thiểu và kiểm bất biến."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "KASAN kiểm nhiều lỗi memory safety như out-of-bounds/use-after-free tùy mode; báo allocation/free/use stack. KCSAN sampling data races theo kernel instrumentation và watchpoints; không phát hiện mọi race. UBSAN bắt một số undefined behavior. Debug builds ảnh hưởng timing, footprint. KASAN UAF: xác định allocated object, freeing path, access after free; không sửa bằng thêm arbitrary delay. Tra docs đúng config/architecture, preserve report và rerun negative."
+    },
+    {
+      "id": "t39-q8",
+      "type": "Chọn một",
+      "topic": "RCA và regression",
+      "prompt": "Nhận định chính xác về RCA và regression trong chương này?",
+      "options": [
+        "Chạy 1000 vòng là proof mọi concurrency bugs đã hết.",
+        "Hai accesses xung đột không đồng bộ có thể vi phạm C memory model.",
+        "Tái hiện schedule, thay tối thiểu và kiểm bất biến."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Deterministic model tách logic khỏi scheduler probability; pthread mutex test chạy thực nhưng không thể bao hết interleavings. Stress, sanitizer, source review và negative oracle bổ sung nhau. Không cố tạo real kernel deadlock hoặc crash trên host. 1000 sequential Vector x; racy_schedule returns x+1; serialized x+2; actual safe_threads total2000. Ghi test scopes, counterexample, ownership/lock order và remaining paths."
+    },
+    {
+      "id": "t39-q9",
+      "type": "Dự đoán",
+      "topic": "Data race và lost update",
+      "prompt": "Hai task đọc x=10 trước write. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Final11 thay vì12",
+        "Hai increments luôn atomically 12.",
+        "Final12"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Cả hai snapshot10, lost update. Tính state từng bước, model không UB. Không được suy: Hai increments luôn atomically 12."
+    },
+    {
+      "id": "t39-q10",
+      "type": "Debug",
+      "topic": "Invariants và critical section",
+      "prompt": "Serialized increments x=10. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Lock chỉ quanh write đủ.",
+        "Cần protocol lifetime",
+        "Final12"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Mỗi task đọc giá trị đã cập nhật của trước. So critical section. Không được suy: Lock chỉ quanh write đủ."
+    },
+    {
+      "id": "t39-q11",
+      "type": "Tình huống",
+      "topic": "Atomic và refcount",
+      "prompt": "Atomic counter nhưng pointer lifetime mất. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Defer free đến grace period",
+        "Cần protocol lifetime",
+        "atomic_inc sau đọc pointer luôn safe."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Atomic không bảo vệ object đã free. Review reference acquisition và unpublish/free. Không được suy: atomic_inc sau đọc pointer luôn safe."
+    },
+    {
+      "id": "t39-q12",
+      "type": "Đọc code",
+      "topic": "RCU",
+      "prompt": "RCU remove node. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Defer free đến grace period",
+        "Free ngay sau unlink.",
+        "Cho phép"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Reader cũ có thể đang giữ pointer. Trace read-side API và synchronize/callback. Không được suy: Free ngay sau unlink."
+    },
+    {
+      "id": "t39-q13",
+      "type": "Dự đoán",
+      "topic": "Lock ordering",
+      "prompt": "A rank0 rồi B rank1. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Lock đảo order tùy code path.",
+        "Chưa chứng minh no deadlock",
+        "Cho phép"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Thứ tự tăng tránh cycle trong policy. order_ok test cả AB/BA/AA. Không được suy: Lock đảo order tùy code path."
+    },
+    {
+      "id": "t39-q14",
+      "type": "Debug",
+      "topic": "Lockdep",
+      "prompt": "Lockdep không báo. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Tìm alloc/free/access và ownership",
+        "Chưa chứng minh no deadlock",
+        "Lockdep PASS tuyệt đối."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Chỉ quan sát paths/config; coverage hữu hạn. Kiểm config, path coverage và hierarchy. Không được suy: Lockdep PASS tuyệt đối."
+    },
+    {
+      "id": "t39-q15",
+      "type": "Tình huống",
+      "topic": "KASAN, KCSAN, UBSAN",
+      "prompt": "KASAN report UAF. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Tìm alloc/free/access và ownership",
+        "Đổi pointer thành NULL ở một caller đủ chắc.",
+        "Claim bounded tests, không kernel sanitizer"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Symptom ở access nhưng root cause lifetime trước đó. Source review và negative reproduction an toàn. Không được suy: Đổi pointer thành NULL ở một caller đủ chắc."
+    },
+    {
+      "id": "t39-q16",
+      "type": "Dự đoán",
+      "topic": "RCA và regression",
+      "prompt": "1000 model schedules + pthread mutex. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Kernel race chắc chắn hết.",
+        "Final11 thay vì12",
+        "Claim bounded tests, không kernel sanitizer"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Deterministic logic và real synchronized threads riêng. Chạy guest debug config nếu có, ghi limitations. Không được suy: Kernel race chắc chắn hết."
+    },
+    {
+      "id": "t39-q17",
+      "type": "Đúng / Sai",
+      "topic": "Evidence",
+      "prompt": "Có thể dùng kết quả model host để kết luận board thật có hành vi giống hệt.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t39-q18",
+      "type": "Chọn nhiều",
+      "topic": "Evidence",
+      "prompt": "Để kiểm kết luận trong tình huống đầu, chọn các bằng chứng phù hợp.",
+      "options": [
+        "Tính state từng bước, model không UB.",
+        "Dùng explicit schedule/barrier và invariant, không dựa probability.",
+        "Hai increments luôn atomically 12."
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Cả hai snapshot10, lost update. Dùng explicit schedule/barrier và invariant, không dựa probability."
+    },
+    {
+      "id": "t39-q19",
+      "type": "Tự luận",
+      "topic": "Engineering",
+      "prompt": "Giải thích cơ chế và thiết kế test âm: Thêm schedule check-then-act và ref lifetime trên giấy, 1000 finite vectors, lock hierarchy và two negative tests; giải thích tool phù hợp và giới hạn.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Đổi serialized thành two snapshots hoặc order_ok cho phép BA trong bản copy; assertion phải fail. Khôi phục và test pthread mutex."
+    },
+    {
+      "id": "t39-q20",
+      "type": "Đọc code",
+      "topic": "Model",
+      "prompt": "Khi chạy model, oracle chính là gì?",
+      "options": [
+        "PASS: 1000 schedules, lost update explained, AB/BA rejected; synchronized 2000 increments",
+        "Mọi output đều chứng minh hardware.",
+        "Không cần kiểm return/state."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "racy_schedule không dùng pthread, chỉ giải thích hai local snapshots rồi hai assignments; không có C data race thực. serialized dùng hai increment liền nhau. order_ok là rank comparison, không giữ lock thật; main lặp 1000 inputs. safe_threads.c chạy 2 threads, mỗi thread 1000 increments trong mutex, kiểm pthread return và join trước đọc total. Không compile với NDEBUG vì assert dùng cho test. Đây không là Linux spinlock/RCU implementation. Đọc source lockdep/KASAN/KCSAN docs và kiểm context. PASS: 1000 schedules, lost update explained, AB/BA rejected; synchronized 2000 increments"
+    },
+    {
+      "id": "t39-q21",
+      "type": "Chọn nhiều",
+      "topic": "Engineering",
+      "prompt": "Chọn hai thao tác đúng khi sửa một lỗi trong model.",
+      "options": [
+        "Giữ baseline và predicted result",
+        "Thay một điều kiện, chạy negative và regression",
+        "Chỉnh assertion chỉ để báo PASS"
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Đổi serialized thành two snapshots hoặc order_ok cho phép BA trong bản copy; assertion phải fail. Khôi phục và test pthread mutex."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t39-c1",
+      "topic": "Data race và lost update",
+      "front": "Data race và lost update: giải thích cơ chế, ví dụ và biên?",
+      "back": "Trong C user space, conflicting non-atomic accesses từ threads, ít nhất một write không happens-before, tạo data race UB. Kernel LKMM có primitives và rules riêng; race logic có thể xảy ra dù dùng atomics từng thao tác. Model sequential mô phỏng schedule không thực hiện UB. a=x,b=x cùng đọc 10; a ghi11,b ghi11; expected12 nhưng actual11. Dùng explicit schedule/barrier và invariant, không dựa probability."
+    },
+    {
+      "id": "t39-c2",
+      "topic": "Invariants và critical section",
+      "front": "Invariants và critical section: giải thích cơ chế, ví dụ và biên?",
+      "back": "Nếu head/used/buffer hoặc count state phải nhất quán, lock scope bao cả read-modify-write và validation. Split read/check/write qua unlock có TOCTOU. T14 FIFO từng minh họa. Mutex dùng context ngủ được, spinlock cho context phù hợp và section ngắn. Lock từng read và write riêng vẫn lost update nếu invariant cần toàn operation. Vẽ interleaving và lock scope, test both paths."
+    },
+    {
+      "id": "t39-c3",
+      "topic": "Atomic và refcount",
+      "front": "Atomic và refcount: giải thích cơ chế, ví dụ và biên?",
+      "back": "atomic increment xử lý counter operation; ordering phụ thuộc API; nhiều field cần lock hoặc protocol. refcount_t chuyên reference lifetime, khác counter statistics; acquire object trước use và release theo path; tránh resurrect/free races. Đọc pointer rồi increment ref sau khi object có thể free là lỗi lifetime. Đọc atomic/refcount docs và lifetime protocol; check owner and ref acquisition."
+    },
+    {
+      "id": "t39-c4",
+      "topic": "RCU",
+      "front": "RCU: giải thích cơ chế, ví dụ và biên?",
+      "back": "Reader dùng read-side critical section và pointer access API phù hợp; writer publish replacement, defer free tới grace period; concurrent writer cần serialize theo data structure. Không mặc định reader có thể sleep trong mọi RCU flavor. Xóa node khỏi list không nghĩa free ngay nếu reader cũ còn thấy. Tra RCU docs và dereference/access context, source caller."
+    },
+    {
+      "id": "t39-c5",
+      "topic": "Lock ordering",
+      "front": "Lock ordering: giải thích cơ chế, ví dụ và biên?",
+      "back": "Nếu task1 giữ A rồi đợi B, task2 giữ B rồi đợi A, có cycle. Quy định rank A<B cho mọi path; không gọi callback ẩn lấy lock đảo order. Priority inversion khác deadlock: high-priority chờ resource held by lower-priority task. order_ok(0,1) true, (1,0) false trong fixture. Không acquire actual locks theo order sai. Vẽ wait-for graph và document lock hierarchy, test finite schedule."
+    },
+    {
+      "id": "t39-c6",
+      "topic": "Lockdep",
+      "front": "Lockdep: giải thích cơ chế, ví dụ và biên?",
+      "back": "Lockdep xây dependency graph lock classes, context and order, có thể báo potential deadlock không cần actual hang. Phụ thuộc CONFIG_LOCKDEP/PROVE_LOCKING và path coverage; không chứng minh no deadlock toàn hệ. AB/BA báo cycle khi paths được quan sát; fix order rồi regression. Đọc lockdep design, config, lock class và trace cả hai order."
+    },
+    {
+      "id": "t39-c7",
+      "topic": "KASAN, KCSAN, UBSAN",
+      "front": "KASAN, KCSAN, UBSAN: giải thích cơ chế, ví dụ và biên?",
+      "back": "KASAN kiểm nhiều lỗi memory safety như out-of-bounds/use-after-free tùy mode; báo allocation/free/use stack. KCSAN sampling data races theo kernel instrumentation và watchpoints; không phát hiện mọi race. UBSAN bắt một số undefined behavior. Debug builds ảnh hưởng timing, footprint. KASAN UAF: xác định allocated object, freeing path, access after free; không sửa bằng thêm arbitrary delay. Tra docs đúng config/architecture, preserve report và rerun negative."
+    },
+    {
+      "id": "t39-c8",
+      "topic": "RCA và regression",
+      "front": "RCA và regression: giải thích cơ chế, ví dụ và biên?",
+      "back": "Deterministic model tách logic khỏi scheduler probability; pthread mutex test chạy thực nhưng không thể bao hết interleavings. Stress, sanitizer, source review và negative oracle bổ sung nhau. Không cố tạo real kernel deadlock hoặc crash trên host. 1000 sequential Vector x; racy_schedule returns x+1; serialized x+2; actual safe_threads total2000. Ghi test scopes, counterexample, ownership/lock order và remaining paths."
+    },
+    {
+      "id": "t39-c9",
+      "topic": "Data race và lost update",
+      "front": "Dự đoán / debug: Hai task đọc x=10 trước write",
+      "back": "Cả hai snapshot10, lost update. Tính state từng bước, model không UB. Không được suy: Hai increments luôn atomically 12."
+    },
+    {
+      "id": "t39-c10",
+      "topic": "Invariants và critical section",
+      "front": "Dự đoán / debug: Serialized increments x=10",
+      "back": "Mỗi task đọc giá trị đã cập nhật của trước. So critical section. Không được suy: Lock chỉ quanh write đủ."
+    },
+    {
+      "id": "t39-c11",
+      "topic": "Atomic và refcount",
+      "front": "Dự đoán / debug: Atomic counter nhưng pointer lifetime mất",
+      "back": "Atomic không bảo vệ object đã free. Review reference acquisition và unpublish/free. Không được suy: atomic_inc sau đọc pointer luôn safe."
+    },
+    {
+      "id": "t39-c12",
+      "topic": "RCU",
+      "front": "Dự đoán / debug: RCU remove node",
+      "back": "Reader cũ có thể đang giữ pointer. Trace read-side API và synchronize/callback. Không được suy: Free ngay sau unlink."
+    },
+    {
+      "id": "t39-c13",
+      "topic": "Lock ordering",
+      "front": "Dự đoán / debug: A rank0 rồi B rank1",
+      "back": "Thứ tự tăng tránh cycle trong policy. order_ok test cả AB/BA/AA. Không được suy: Lock đảo order tùy code path."
+    },
+    {
+      "id": "t39-c14",
+      "topic": "Lockdep",
+      "front": "Dự đoán / debug: Lockdep không báo",
+      "back": "Chỉ quan sát paths/config; coverage hữu hạn. Kiểm config, path coverage và hierarchy. Không được suy: Lockdep PASS tuyệt đối."
+    },
+    {
+      "id": "t39-c15",
+      "topic": "KASAN, KCSAN, UBSAN",
+      "front": "Dự đoán / debug: KASAN report UAF",
+      "back": "Symptom ở access nhưng root cause lifetime trước đó. Source review và negative reproduction an toàn. Không được suy: Đổi pointer thành NULL ở một caller đủ chắc."
+    },
+    {
+      "id": "t39-c16",
+      "topic": "RCA và regression",
+      "front": "Dự đoán / debug: 1000 model schedules + pthread mutex",
+      "back": "Deterministic logic và real synchronized threads riêng. Chạy guest debug config nếu có, ghi limitations. Không được suy: Kernel race chắc chắn hết."
+    },
+    {
+      "id": "t39-c17",
+      "topic": "Evidence",
+      "front": "Host model chứng minh tới đâu?",
+      "back": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t39-c18",
+      "topic": "Evidence",
+      "front": "Cần kiểm gì trước khi chấp nhận case 1?",
+      "back": "Cả hai snapshot10, lost update. Dùng explicit schedule/barrier và invariant, không dựa probability."
+    },
+    {
+      "id": "t39-c19",
+      "topic": "Engineering",
+      "front": "Quy trình independent challenge?",
+      "back": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Đổi serialized thành two snapshots hoặc order_ok cho phép BA trong bản copy; assertion phải fail. Khôi phục và test pthread mutex."
+    },
+    {
+      "id": "t39-c20",
+      "topic": "Model",
+      "front": "Bất biến trong mã model?",
+      "back": "racy_schedule không dùng pthread, chỉ giải thích hai local snapshots rồi hai assignments; không có C data race thực. serialized dùng hai increment liền nhau. order_ok là rank comparison, không giữ lock thật; main lặp 1000 inputs. safe_threads.c chạy 2 threads, mỗi thread 1000 increments trong mutex, kiểm pthread return và join trước đọc total. Không compile với NDEBUG vì assert dùng cho test. Đây không là Linux spinlock/RCU implementation. Đọc source lockdep/KASAN/KCSAN docs và kiểm context. PASS: 1000 schedules, lost update explained, AB/BA rejected; synchronized 2000 increments"
+    },
+    {
+      "id": "t39-c21",
+      "topic": "Engineering",
+      "front": "Vì sao negative và regression cần tách?",
+      "back": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Đổi serialized thành two snapshots hoặc order_ok cho phép BA trong bản copy; assertion phải fail. Khôi phục và test pthread mutex."
+    }
+  ]
+}

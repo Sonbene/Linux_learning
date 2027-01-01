@@ -1,0 +1,627 @@
+{
+  "id": "t38",
+  "summary": "IRQ routing, hard IRQ/threaded context, workqueue, coalescing và teardown.",
+  "objectives": [
+    "Interrupt controller, IRQ number, trigger type and routing",
+    "Hard IRQ context, acknowledge/mask and shared IRQ",
+    "Threaded IRQ, workqueue, softirq and context constraints",
+    "Top/bottom-half ownership, locking and memory ordering"
+  ],
+  "diagram": [
+    [
+      "IRQ routing",
+      "Tín hiệu thiết bị qua interrupt controller được ánh xạ đến Linux IRQ."
+    ],
+    [
+      "Trigger, mask, ACK",
+      "Edge và level yêu cầu xử lý nguồn khác nhau."
+    ],
+    [
+      "Hard IRQ context",
+      "Handler thường không được sleep, cần việc ngắn và bounded."
+    ],
+    [
+      "Shared interrupt",
+      "Trên shared line, handler kiểm đúng nguồn của nó."
+    ],
+    [
+      "Threaded IRQ và workqueue",
+      "Chuyển việc có thể sleep sang context phù hợp."
+    ],
+    [
+      "Event coalescing",
+      "Batch là policy, không phải số event vật lý."
+    ]
+  ],
+  "interviews": [
+    "Giải thích IRQ routing; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Trigger, mask, ACK; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Hard IRQ context; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Shared interrupt; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Threaded IRQ và workqueue; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Event coalescing; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Teardown synchronization; cơ chế, giới hạn và ví dụ?",
+    "Giải thích IRQ latency và storm; cơ chế, giới hạn và ví dụ?"
+  ],
+  "check": [
+    "IRQ routing — giải thích cơ chế và kiểm",
+    "Trigger, mask, ACK — giải thích cơ chế và kiểm",
+    "Hard IRQ context — giải thích cơ chế và kiểm",
+    "Shared interrupt — giải thích cơ chế và kiểm",
+    "Threaded IRQ và workqueue — giải thích cơ chế và kiểm",
+    "Event coalescing — giải thích cơ chế và kiểm"
+  ],
+  "ai": "Nhận định AI cần review: GPIO17 luôn là Linux IRQ17. Kiểm bằng source đúng tag, model âm và independent oracle. Tra binding/irqdomain, driver resource và /proc/interrupts trong guest.",
+  "resources": [
+    [
+      "Generic IRQ",
+      "https://docs.kernel.org/6.12/core-api/genericirq.html"
+    ],
+    [
+      "Workqueue",
+      "https://docs.kernel.org/6.12/core-api/workqueue.html"
+    ],
+    [
+      "GPIO keys",
+      "https://github.com/torvalds/linux/blob/v6.12/drivers/input/keyboard/gpio_keys.c"
+    ],
+    [
+      "IRQ implementation",
+      "https://github.com/torvalds/linux/blob/v6.12/kernel/irq/manage.c"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t38-l1",
+      "title": "Kiểm model: IRQ và deferred work",
+      "goal": "Tách phần xử lý sự kiện cần phản ứng nhanh với phần được ngủ.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+      "tools": "GCC, Make, notebook",
+      "minutes": 60,
+      "commands": "cd labs/t38\nmake check",
+      "steps": [
+        "Dự đoán các assertion/output, ghi state trước/sau.",
+        "Chạy make check ghi actual.",
+        "Thử mutation trong bản sao, sửa và kiểm lại."
+      ],
+      "expected": "PASS: 100 accepted = 20 batches + 80 merged; ten clean stops",
+      "why": "irq kiểm active trước, accepted++, nếu pending thì merged++ else pending=true. worker chỉ consume pending, clear trước handled++. stop active=false trước worker để drain cuối. main gửi 100 events, worker sau mỗi 5 trừ nhóm cuối, rồi stop xử lý nhóm cuối. accepted100, merged80, handled20, rejected1. Sequential code không có IRQ handler thật, no locks, no scheduling. Production phải chọn atomic/lock policy, shutdown ordering, chịu enqueue race. Không dịch bool pending thành queue_work semantics theo nghĩa exact API; đây là coalescing abstraction.",
+      "pitfall": "IRQ17 luôn đúng.",
+      "debug": "So DT/resource và irqdomain.",
+      "criteria": [
+        "Prediction khớp oracle",
+        "Có một negative và repaired PASS"
+      ],
+      "extra": "Thiết kế queue vs coalescing, thêm 100 event signature và two shutdown policies drain/discard; kiểm counters, pending và event sau stop, ghi trade-off.",
+      "hints": [
+        "Tín hiệu thiết bị qua interrupt controller được ánh xạ đến Linux IRQ.",
+        "So DT/resource và irqdomain."
+      ],
+      "solution": "PASS: 100 accepted = 20 batches + 80 merged; ten clean stops Bỏ active=false trong stop ở bản copy: event sau stop phải làm invariant fail; bỏ drain cuối khiến handled19/pending true."
+    },
+    {
+      "id": "t38-l2",
+      "title": "Source walk và phản ví dụ: Shared interrupt",
+      "goal": "Lần theo contract thật và giới hạn.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+      "tools": "Source upstream, tài liệu chính thức, notebook",
+      "minutes": 60,
+      "commands": "# Đọc source đúng tag; xem link ở phần tài liệu\ncd labs/t38\nmake check",
+      "steps": [
+        "Tra hai reference và tìm caller/config.",
+        "So tình huống 3/4 với source, xác định nơi update state.",
+        "Viết table assumptions/evidence/limit."
+      ],
+      "expected": "IRQ_NONE theo contract",
+      "why": "Không claim interrupt của device khác.",
+      "pitfall": "Luôn IRQ_HANDLED.",
+      "debug": "Kiểm source status, dev_id.",
+      "criteria": [
+        "Có ít nhất hai nguồn",
+        "Nêu đúng assumption và phản ví dụ"
+      ],
+      "extra": "Tự viết counter và chính sách gộp event, ghi số bị gộp",
+      "hints": [
+        "Trên shared line, handler kiểm đúng nguồn của nó.",
+        "Kiểm source status, dev_id."
+      ],
+      "solution": "Không claim interrupt của device khác. Kiểm source status, dev_id."
+    },
+    {
+      "id": "t38-l4",
+      "title": "Kiểm chứng tích hợp: IRQ latency và storm",
+      "goal": "Sơ đồ context, 100 event đối soát, 10 lần dừng sạch. Timer giả lập chưa chứng minh IRQ trên pin",
+      "env": "Guest Linux/board riêng nếu có; không có thì offline/source review, ghi PENDING.",
+      "tools": "Notebook, tool theo tài liệu",
+      "minutes": 90,
+      "commands": "# Xem lệnh và điều kiện tại phần lab 2/3 của bài\ncd labs/t38\nmake check",
+      "steps": [
+        "Lập baseline với version/config, giữ hash.",
+        "Thực hiện thao tác được phép trong môi trường lab hoặc vẽ plan nếu thiếu.",
+        "So evidence và nêu recovery/limitation."
+      ],
+      "expected": "Đo end-to-end và backlog",
+      "why": "Count không phản ánh worker latency hoặc loss.",
+      "pitfall": "Chỉ tăng IRQ priority sẽ sửa mọi lỗi.",
+      "debug": "Correlate sequence, timestamps, queue, scheduler.",
+      "criteria": [
+        "Evidence table có version",
+        "Không bịa guest/board result"
+      ],
+      "extra": "Tính latency qua 100 event, ghi tác động logging",
+      "hints": [
+        "Counter tăng không phản ánh thời gian xử lý hoặc edge count chính xác.",
+        "Correlate sequence, timestamps, queue, scheduler."
+      ],
+      "solution": "Count không phản ánh worker latency hoặc loss. Đọc Linux v6.12 genericirq, workqueue, drivers/input/keyboard/gpio_keys.c. Theo probe, request IRQ, debounce/work/timer, wakeup và remove/suspend paths; ghi context. Guest riêng nếu có có thể build timer/workqueue teaching module theo T10/T15, không gắn IRQ real hoặc load trên host; dừng timer producer trước cancel_work_sync, đối soát event count và 10 lần teardown. Nếu không có headers/guest, dùng model và source review; /proc/interrupts chỉ inventory read-only khi được phép."
+    }
+  ],
+  "challenge": {
+    "id": "t38-l3",
+    "title": "Thử thách độc lập: IRQ và deferred work",
+    "goal": "Thiết kế queue vs coalescing, thêm 100 event signature và two shutdown policies drain/discard; kiểm counters, pending và event sau stop, ghi trade-off.",
+    "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+    "tools": "GCC, Make, notebook",
+    "minutes": 80,
+    "commands": "cd labs/t38\nmake check",
+    "steps": [
+      "Viết prediction và test thêm trước khi xem hint.",
+      "Tái hiện mutation trong copy, ghi failure.",
+      "Sửa, chạy lại; viết RCA và giới hạn."
+    ],
+    "expected": "PASS: 100 accepted = 20 batches + 80 merged; ten clean stops; test bổ sung phải bắt lỗi.",
+    "why": "irq kiểm active trước, accepted++, nếu pending thì merged++ else pending=true. worker chỉ consume pending, clear trước handled++. stop active=false trước worker để drain cuối. main gửi 100 events, worker sau mỗi 5 trừ nhóm cuối, rồi stop xử lý nhóm cuối. accepted100, merged80, handled20, rejected1. Sequential code không có IRQ handler thật, no locks, no scheduling. Production phải chọn atomic/lock policy, shutdown ordering, chịu enqueue race. Không dịch bool pending thành queue_work semantics theo nghĩa exact API; đây là coalescing abstraction.",
+    "pitfall": "Chỉ tăng IRQ priority sẽ sửa mọi lỗi.",
+    "debug": "Correlate sequence, timestamps, queue, scheduler.",
+    "criteria": [
+      "Test thêm có independent oracle",
+      "Negative/repaired logs"
+    ],
+    "extra": "Tính latency qua 100 event, ghi tác động logging",
+    "hints": [
+      "Counter tăng không phản ánh thời gian xử lý hoặc edge count chính xác.",
+      "Bỏ active=false trong stop ở bản copy: event sau stop phải làm invariant fail; bỏ drain cuối khiến handled19/pending true."
+    ],
+    "solution": "Bỏ active=false trong stop ở bản copy: event sau stop phải làm invariant fail; bỏ drain cuối khiến handled19/pending true."
+  },
+  "quiz": [
+    {
+      "id": "t38-q1",
+      "type": "Chọn một",
+      "topic": "IRQ routing",
+      "prompt": "Nhận định chính xác về IRQ routing trong chương này?",
+      "options": [
+        "Tín hiệu thiết bị qua interrupt controller được ánh xạ đến Linux IRQ.",
+        "GPIO17 luôn là Linux IRQ17.",
+        "Edge và level yêu cầu xử lý nguồn khác nhau."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Hwirq và Linux virtual IRQ khác nhau; irqdomain ánh xạ theo controller, DT interrupt specifier, trigger type và topology. IRQ number không phải GPIO line number. Handler đăng ký Linux IRQ theo resource API và controller setup. GPIO edge đi qua gpio irqchip rồi parent controller tùy SoC. /proc/interrupts hiển thị counter Linux IRQ theo CPU. Tra binding/irqdomain, driver resource và /proc/interrupts trong guest."
+    },
+    {
+      "id": "t38-q2",
+      "type": "Chọn một",
+      "topic": "Trigger, mask, ACK",
+      "prompt": "Nhận định chính xác về Trigger, mask, ACK trong chương này?",
+      "options": [
+        "ACK controller luôn xóa event ở peripheral.",
+        "Handler thường không được sleep, cần việc ngắn và bounded.",
+        "Edge và level yêu cầu xử lý nguồn khác nhau."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Edge phát hiện chuyển mức; level giữ asserted khi nguyên nhân còn. Interrupt controller và thiết bị có acknowledge/mask semantics khác. Driver phải clear nguyên nhân theo datasheet/handler contract; không giả định ack controller clear peripheral. Level source vẫn asserted sau return có thể retrigger, tạo storm. Edge mất có thể do masking/latch. Kiểm source status, trigger, handler và counters; không raw-write device."
+    },
+    {
+      "id": "t38-q3",
+      "type": "Chọn một",
+      "topic": "Hard IRQ context",
+      "prompt": "Nhận định chính xác về Hard IRQ context trong chương này?",
+      "options": [
+        "Trên shared line, handler kiểm đúng nguồn của nó.",
+        "Handler thường không được sleep, cần việc ngắn và bounded.",
+        "API chạy được ở process context thì chạy trong hard IRQ."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Trong hard interrupt context, không gọi mutex_lock hoặc API might_sleep; dùng appropriate spinlock/atomic, không allocate GFP_KERNEL. Read status an toàn theo driver, xác nhận source rồi queue work hoặc wake thread. PREEMPT_RT thay một số semantics nhưng phải kiểm context cụ thể. I²C transfer thường ngủ, chuyển sang threaded handler/workqueue. Không dùng delay dài hoặc logging dày trong top-half. Đọc docs context và caller, tìm might_sleep, test guest riêng."
+    },
+    {
+      "id": "t38-q4",
+      "type": "Chọn một",
+      "topic": "Shared interrupt",
+      "prompt": "Nhận định chính xác về Shared interrupt trong chương này?",
+      "options": [
+        "Trên shared line, handler kiểm đúng nguồn của nó.",
+        "Shared handler luôn trả IRQ_HANDLED dù không có status.",
+        "Chuyển việc có thể sleep sang context phù hợp."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "IRQF_SHARED cần dev_id phù hợp duy nhất cho action; nếu device không phát IRQ, handler trả IRQ_NONE theo contract; IRQ_HANDLED khi đã xử lý, IRQ_WAKE_THREAD khi yêu cầu thread. Mask/disable shared line cần cân nhắc ảnh hưởng device khác. Hai peripheral cùng Linux IRQ: không claim IRQ của người khác. Đọc request_threaded_irq và thiết lập resource, kiểm status và return."
+    },
+    {
+      "id": "t38-q5",
+      "type": "Chọn một",
+      "topic": "Threaded IRQ và workqueue",
+      "prompt": "Nhận định chính xác về Threaded IRQ và workqueue trong chương này?",
+      "options": [
+        "Mọi bottom half đều sleep được.",
+        "Batch là policy, không phải số event vật lý.",
+        "Chuyển việc có thể sleep sang context phù hợp."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "request_threaded_irq có primary handler và thread_fn; IRQF_ONESHOT có semantics masking cho threaded IRQ theo controller. Workqueue chạy callback policy tùy loại; ordinary worker process context có thể ngủ, BH workqueue không. Softirq context không được coi process context. Hard IRQ ghi pending/ack rồi thread đọc I²C; worker sử dụng device state còn sống. Tra genericirq/workqueue docs, context, callback và teardown."
+    },
+    {
+      "id": "t38-q6",
+      "type": "Chọn một",
+      "topic": "Event coalescing",
+      "prompt": "Nhận định chính xác về Event coalescing trong chương này?",
+      "options": [
+        "Dừng producer, rồi sync/cancel/drain, cuối cùng free.",
+        "Batch là policy, không phải số event vật lý.",
+        "queue_work một lần mỗi edge đảm bảo 100 callbacks."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Một pending work có thể không queue thêm cùng item khi đã pending; cần định nghĩa preserve count/data, merge hoặc drop. Nếu mỗi edge quan trọng, dùng bounded queue/counter/timestamp và overflow policy thay vì bool pending duy nhất. Fixture 100 accepted, mỗi 5 events một batch, 4 merged mỗi batch: handled20, merged80. Không gọi 80 mất dữ liệu nếu policy cho phép merge. So counters accepted, merged, handled và invariant, kiểm loss semantics."
+    },
+    {
+      "id": "t38-q7",
+      "type": "Chọn một",
+      "topic": "Teardown synchronization",
+      "prompt": "Nhận định chính xác về Teardown synchronization trong chương này?",
+      "options": [
+        "Dừng producer, rồi sync/cancel/drain, cuối cùng free.",
+        "cancel work rồi vẫn để IRQ producer chạy là an toàn.",
+        "Counter tăng không phản ánh thời gian xử lý hoặc edge count chính xác."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "cancel_work_sync bảo đảm không pending/executing khi không có enqueue race; cần chặn nguồn mới. free_irq/synchronize_irq và shutdown ordering phụ thuộc context; không gọi sync khi giữ lock worker cần. Devres không thay thế quiesce state và work lifetime. stop thiết lập active=false trước drain final pending; event tiếp theo rejected. 10 lần stop kiểm không còn pending. Trace lifetime, producer disable, worker completion, post-stop reject."
+    },
+    {
+      "id": "t38-q8",
+      "type": "Chọn một",
+      "topic": "IRQ latency và storm",
+      "prompt": "Nhận định chính xác về IRQ latency và storm trong chương này?",
+      "options": [
+        "Counter cao luôn nghĩa driver xử lý thành công từng event.",
+        "Tín hiệu thiết bị qua interrupt controller được ánh xạ đến Linux IRQ.",
+        "Counter tăng không phản ánh thời gian xử lý hoặc edge count chính xác."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "/proc/interrupts counters theo CPU; coalescing, shared line và trigger ảnh hưởng. IRQ storm có thể do level never clear hoặc noise; debounce khác interrupt rate limit. Đo entry/exit/thread completion bằng trace và sequence ID, observer overhead. GPIO keys driver có debounce/wakeup policies, đọc source đúng version; synthetic events không chứng minh pin IRQ. So status, trigger, trace timestamps, counts/loss, external waveform nếu có."
+    },
+    {
+      "id": "t38-q9",
+      "type": "Dự đoán",
+      "topic": "IRQ routing",
+      "prompt": "GPIO line 17 có IRQ 64. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Dùng mapping Linux IRQ, không suy số pin",
+        "IRQ17 luôn đúng.",
+        "Có thể retrigger/storm"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "hwirq/virq/domain khác nhau theo controller. So DT/resource và irqdomain. Không được suy: IRQ17 luôn đúng."
+    },
+    {
+      "id": "t38-q10",
+      "type": "Debug",
+      "topic": "Trigger, mask, ACK",
+      "prompt": "Level source chưa clear. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "ACK đủ cho mọi device.",
+        "Chuyển sang threaded/process context",
+        "Có thể retrigger/storm"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Controller ack không nhất thiết clear nguyên nhân peripheral. Xem status/trigger và handler. Không được suy: ACK đủ cho mọi device."
+    },
+    {
+      "id": "t38-q11",
+      "type": "Tình huống",
+      "topic": "Hard IRQ context",
+      "prompt": "Hard IRQ cần I²C read. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "IRQ_NONE theo contract",
+        "Chuyển sang threaded/process context",
+        "Gọi mutex trong hard IRQ."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "I²C API có thể sleep; hard IRQ không cho phép. Read context docs/caller. Không được suy: Gọi mutex trong hard IRQ."
+    },
+    {
+      "id": "t38-q12",
+      "type": "Đọc code",
+      "topic": "Shared interrupt",
+      "prompt": "Shared IRQ không phải source mình. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "IRQ_NONE theo contract",
+        "Luôn IRQ_HANDLED.",
+        "20 batches, 80 merged"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Không claim interrupt của device khác. Kiểm source status, dev_id. Không được suy: Luôn IRQ_HANDLED."
+    },
+    {
+      "id": "t38-q13",
+      "type": "Dự đoán",
+      "topic": "Threaded IRQ và workqueue",
+      "prompt": "100 events, batch5. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "100 callbacks luôn.",
+        "Drain sau active=false",
+        "20 batches, 80 merged"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Bốn event thêm gộp khi pending; policy cố định. Count accepted=handled+merged. Không được suy: 100 callbacks luôn."
+    },
+    {
+      "id": "t38-q14",
+      "type": "Debug",
+      "topic": "Event coalescing",
+      "prompt": "Stop khi batch cuối pending. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Chứng minh sequential model invariant",
+        "Drain sau active=false",
+        "Free state trước drain."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Producer đóng trước xử lý cuối; event sau stop reject. Check pending false và rejected1. Không được suy: Free state trước drain."
+    },
+    {
+      "id": "t38-q15",
+      "type": "Tình huống",
+      "topic": "Teardown synchronization",
+      "prompt": "10 stop sequence. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Chứng minh sequential model invariant",
+        "Đủ chứng minh no race trên SMP.",
+        "Đo end-to-end và backlog"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Không kiểm concurrency thực hoặc hardware. Thêm guest workqueue teardown tests nếu có. Không được suy: Đủ chứng minh no race trên SMP."
+    },
+    {
+      "id": "t38-q16",
+      "type": "Dự đoán",
+      "topic": "IRQ latency và storm",
+      "prompt": "IRQ counter tăng, user app lag. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Chỉ tăng IRQ priority sẽ sửa mọi lỗi.",
+        "Dùng mapping Linux IRQ, không suy số pin",
+        "Đo end-to-end và backlog"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Count không phản ánh worker latency hoặc loss. Correlate sequence, timestamps, queue, scheduler. Không được suy: Chỉ tăng IRQ priority sẽ sửa mọi lỗi."
+    },
+    {
+      "id": "t38-q17",
+      "type": "Đúng / Sai",
+      "topic": "Evidence",
+      "prompt": "Có thể dùng kết quả model host để kết luận board thật có hành vi giống hệt.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t38-q18",
+      "type": "Chọn nhiều",
+      "topic": "Evidence",
+      "prompt": "Để kiểm kết luận trong tình huống đầu, chọn các bằng chứng phù hợp.",
+      "options": [
+        "So DT/resource và irqdomain.",
+        "Tra binding/irqdomain, driver resource và /proc/interrupts trong guest.",
+        "IRQ17 luôn đúng."
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "hwirq/virq/domain khác nhau theo controller. Tra binding/irqdomain, driver resource và /proc/interrupts trong guest."
+    },
+    {
+      "id": "t38-q19",
+      "type": "Tự luận",
+      "topic": "Engineering",
+      "prompt": "Giải thích cơ chế và thiết kế test âm: Thiết kế queue vs coalescing, thêm 100 event signature và two shutdown policies drain/discard; kiểm counters, pending và event sau stop, ghi trade-off.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Bỏ active=false trong stop ở bản copy: event sau stop phải làm invariant fail; bỏ drain cuối khiến handled19/pending true."
+    },
+    {
+      "id": "t38-q20",
+      "type": "Đọc code",
+      "topic": "Model",
+      "prompt": "Khi chạy model, oracle chính là gì?",
+      "options": [
+        "PASS: 100 accepted = 20 batches + 80 merged; ten clean stops",
+        "Mọi output đều chứng minh hardware.",
+        "Không cần kiểm return/state."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "irq kiểm active trước, accepted++, nếu pending thì merged++ else pending=true. worker chỉ consume pending, clear trước handled++. stop active=false trước worker để drain cuối. main gửi 100 events, worker sau mỗi 5 trừ nhóm cuối, rồi stop xử lý nhóm cuối. accepted100, merged80, handled20, rejected1. Sequential code không có IRQ handler thật, no locks, no scheduling. Production phải chọn atomic/lock policy, shutdown ordering, chịu enqueue race. Không dịch bool pending thành queue_work semantics theo nghĩa exact API; đây là coalescing abstraction. PASS: 100 accepted = 20 batches + 80 merged; ten clean stops"
+    },
+    {
+      "id": "t38-q21",
+      "type": "Chọn nhiều",
+      "topic": "Engineering",
+      "prompt": "Chọn hai thao tác đúng khi sửa một lỗi trong model.",
+      "options": [
+        "Giữ baseline và predicted result",
+        "Thay một điều kiện, chạy negative và regression",
+        "Chỉnh assertion chỉ để báo PASS"
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Bỏ active=false trong stop ở bản copy: event sau stop phải làm invariant fail; bỏ drain cuối khiến handled19/pending true."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t38-c1",
+      "topic": "IRQ routing",
+      "front": "IRQ routing: giải thích cơ chế, ví dụ và biên?",
+      "back": "Hwirq và Linux virtual IRQ khác nhau; irqdomain ánh xạ theo controller, DT interrupt specifier, trigger type và topology. IRQ number không phải GPIO line number. Handler đăng ký Linux IRQ theo resource API và controller setup. GPIO edge đi qua gpio irqchip rồi parent controller tùy SoC. /proc/interrupts hiển thị counter Linux IRQ theo CPU. Tra binding/irqdomain, driver resource và /proc/interrupts trong guest."
+    },
+    {
+      "id": "t38-c2",
+      "topic": "Trigger, mask, ACK",
+      "front": "Trigger, mask, ACK: giải thích cơ chế, ví dụ và biên?",
+      "back": "Edge phát hiện chuyển mức; level giữ asserted khi nguyên nhân còn. Interrupt controller và thiết bị có acknowledge/mask semantics khác. Driver phải clear nguyên nhân theo datasheet/handler contract; không giả định ack controller clear peripheral. Level source vẫn asserted sau return có thể retrigger, tạo storm. Edge mất có thể do masking/latch. Kiểm source status, trigger, handler và counters; không raw-write device."
+    },
+    {
+      "id": "t38-c3",
+      "topic": "Hard IRQ context",
+      "front": "Hard IRQ context: giải thích cơ chế, ví dụ và biên?",
+      "back": "Trong hard interrupt context, không gọi mutex_lock hoặc API might_sleep; dùng appropriate spinlock/atomic, không allocate GFP_KERNEL. Read status an toàn theo driver, xác nhận source rồi queue work hoặc wake thread. PREEMPT_RT thay một số semantics nhưng phải kiểm context cụ thể. I²C transfer thường ngủ, chuyển sang threaded handler/workqueue. Không dùng delay dài hoặc logging dày trong top-half. Đọc docs context và caller, tìm might_sleep, test guest riêng."
+    },
+    {
+      "id": "t38-c4",
+      "topic": "Shared interrupt",
+      "front": "Shared interrupt: giải thích cơ chế, ví dụ và biên?",
+      "back": "IRQF_SHARED cần dev_id phù hợp duy nhất cho action; nếu device không phát IRQ, handler trả IRQ_NONE theo contract; IRQ_HANDLED khi đã xử lý, IRQ_WAKE_THREAD khi yêu cầu thread. Mask/disable shared line cần cân nhắc ảnh hưởng device khác. Hai peripheral cùng Linux IRQ: không claim IRQ của người khác. Đọc request_threaded_irq và thiết lập resource, kiểm status và return."
+    },
+    {
+      "id": "t38-c5",
+      "topic": "Threaded IRQ và workqueue",
+      "front": "Threaded IRQ và workqueue: giải thích cơ chế, ví dụ và biên?",
+      "back": "request_threaded_irq có primary handler và thread_fn; IRQF_ONESHOT có semantics masking cho threaded IRQ theo controller. Workqueue chạy callback policy tùy loại; ordinary worker process context có thể ngủ, BH workqueue không. Softirq context không được coi process context. Hard IRQ ghi pending/ack rồi thread đọc I²C; worker sử dụng device state còn sống. Tra genericirq/workqueue docs, context, callback và teardown."
+    },
+    {
+      "id": "t38-c6",
+      "topic": "Event coalescing",
+      "front": "Event coalescing: giải thích cơ chế, ví dụ và biên?",
+      "back": "Một pending work có thể không queue thêm cùng item khi đã pending; cần định nghĩa preserve count/data, merge hoặc drop. Nếu mỗi edge quan trọng, dùng bounded queue/counter/timestamp và overflow policy thay vì bool pending duy nhất. Fixture 100 accepted, mỗi 5 events một batch, 4 merged mỗi batch: handled20, merged80. Không gọi 80 mất dữ liệu nếu policy cho phép merge. So counters accepted, merged, handled và invariant, kiểm loss semantics."
+    },
+    {
+      "id": "t38-c7",
+      "topic": "Teardown synchronization",
+      "front": "Teardown synchronization: giải thích cơ chế, ví dụ và biên?",
+      "back": "cancel_work_sync bảo đảm không pending/executing khi không có enqueue race; cần chặn nguồn mới. free_irq/synchronize_irq và shutdown ordering phụ thuộc context; không gọi sync khi giữ lock worker cần. Devres không thay thế quiesce state và work lifetime. stop thiết lập active=false trước drain final pending; event tiếp theo rejected. 10 lần stop kiểm không còn pending. Trace lifetime, producer disable, worker completion, post-stop reject."
+    },
+    {
+      "id": "t38-c8",
+      "topic": "IRQ latency và storm",
+      "front": "IRQ latency và storm: giải thích cơ chế, ví dụ và biên?",
+      "back": "/proc/interrupts counters theo CPU; coalescing, shared line và trigger ảnh hưởng. IRQ storm có thể do level never clear hoặc noise; debounce khác interrupt rate limit. Đo entry/exit/thread completion bằng trace và sequence ID, observer overhead. GPIO keys driver có debounce/wakeup policies, đọc source đúng version; synthetic events không chứng minh pin IRQ. So status, trigger, trace timestamps, counts/loss, external waveform nếu có."
+    },
+    {
+      "id": "t38-c9",
+      "topic": "IRQ routing",
+      "front": "Dự đoán / debug: GPIO line 17 có IRQ 64",
+      "back": "hwirq/virq/domain khác nhau theo controller. So DT/resource và irqdomain. Không được suy: IRQ17 luôn đúng."
+    },
+    {
+      "id": "t38-c10",
+      "topic": "Trigger, mask, ACK",
+      "front": "Dự đoán / debug: Level source chưa clear",
+      "back": "Controller ack không nhất thiết clear nguyên nhân peripheral. Xem status/trigger và handler. Không được suy: ACK đủ cho mọi device."
+    },
+    {
+      "id": "t38-c11",
+      "topic": "Hard IRQ context",
+      "front": "Dự đoán / debug: Hard IRQ cần I²C read",
+      "back": "I²C API có thể sleep; hard IRQ không cho phép. Read context docs/caller. Không được suy: Gọi mutex trong hard IRQ."
+    },
+    {
+      "id": "t38-c12",
+      "topic": "Shared interrupt",
+      "front": "Dự đoán / debug: Shared IRQ không phải source mình",
+      "back": "Không claim interrupt của device khác. Kiểm source status, dev_id. Không được suy: Luôn IRQ_HANDLED."
+    },
+    {
+      "id": "t38-c13",
+      "topic": "Threaded IRQ và workqueue",
+      "front": "Dự đoán / debug: 100 events, batch5",
+      "back": "Bốn event thêm gộp khi pending; policy cố định. Count accepted=handled+merged. Không được suy: 100 callbacks luôn."
+    },
+    {
+      "id": "t38-c14",
+      "topic": "Event coalescing",
+      "front": "Dự đoán / debug: Stop khi batch cuối pending",
+      "back": "Producer đóng trước xử lý cuối; event sau stop reject. Check pending false và rejected1. Không được suy: Free state trước drain."
+    },
+    {
+      "id": "t38-c15",
+      "topic": "Teardown synchronization",
+      "front": "Dự đoán / debug: 10 stop sequence",
+      "back": "Không kiểm concurrency thực hoặc hardware. Thêm guest workqueue teardown tests nếu có. Không được suy: Đủ chứng minh no race trên SMP."
+    },
+    {
+      "id": "t38-c16",
+      "topic": "IRQ latency và storm",
+      "front": "Dự đoán / debug: IRQ counter tăng, user app lag",
+      "back": "Count không phản ánh worker latency hoặc loss. Correlate sequence, timestamps, queue, scheduler. Không được suy: Chỉ tăng IRQ priority sẽ sửa mọi lỗi."
+    },
+    {
+      "id": "t38-c17",
+      "topic": "Evidence",
+      "front": "Host model chứng minh tới đâu?",
+      "back": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t38-c18",
+      "topic": "Evidence",
+      "front": "Cần kiểm gì trước khi chấp nhận case 1?",
+      "back": "hwirq/virq/domain khác nhau theo controller. Tra binding/irqdomain, driver resource và /proc/interrupts trong guest."
+    },
+    {
+      "id": "t38-c19",
+      "topic": "Engineering",
+      "front": "Quy trình independent challenge?",
+      "back": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Bỏ active=false trong stop ở bản copy: event sau stop phải làm invariant fail; bỏ drain cuối khiến handled19/pending true."
+    },
+    {
+      "id": "t38-c20",
+      "topic": "Model",
+      "front": "Bất biến trong mã model?",
+      "back": "irq kiểm active trước, accepted++, nếu pending thì merged++ else pending=true. worker chỉ consume pending, clear trước handled++. stop active=false trước worker để drain cuối. main gửi 100 events, worker sau mỗi 5 trừ nhóm cuối, rồi stop xử lý nhóm cuối. accepted100, merged80, handled20, rejected1. Sequential code không có IRQ handler thật, no locks, no scheduling. Production phải chọn atomic/lock policy, shutdown ordering, chịu enqueue race. Không dịch bool pending thành queue_work semantics theo nghĩa exact API; đây là coalescing abstraction. PASS: 100 accepted = 20 batches + 80 merged; ten clean stops"
+    },
+    {
+      "id": "t38-c21",
+      "topic": "Engineering",
+      "front": "Vì sao negative và regression cần tách?",
+      "back": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Bỏ active=false trong stop ở bản copy: event sau stop phải làm invariant fail; bỏ drain cuối khiến handled19/pending true."
+    }
+  ]
+}

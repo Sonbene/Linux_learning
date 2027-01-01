@@ -1,0 +1,627 @@
+{
+  "id": "t37",
+  "summary": "Oops, WARN/panic, symbol+offset, build identity và phân tích trace.",
+  "objectives": [
+    "Kernel Oops, panic, WARN and taint meanings",
+    "Call trace, registers, stack and architecture",
+    "Symbol + offset, vmlinux, modules and exact build",
+    "KASLR, addr2line/decode_stacktrace and symbol mismatch"
+  ],
+  "diagram": [
+    [
+      "Oops, WARN, panic",
+      "Mức độ và hậu quả khác nhau; không phải mọi trace đều panic."
+    ],
+    [
+      "PC, LR và register",
+      "PC là vị trí thực thi, register dump phản ánh machine state."
+    ],
+    [
+      "Call trace",
+      "Stack unwind cho biết các frame có thể lần theo, không phải complete history."
+    ],
+    [
+      "Symbol + offset",
+      "Offset trong symbol khác địa chỉ absolute và source line."
+    ],
+    [
+      "vmlinux và module",
+      "Debug cần exact unstripped artifact tương ứng."
+    ],
+    [
+      "KASLR và normalization",
+      "Runtime absolute address có thể được relocate."
+    ]
+  ],
+  "interviews": [
+    "Giải thích Oops, WARN, panic; cơ chế, giới hạn và ví dụ?",
+    "Giải thích PC, LR và register; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Call trace; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Symbol + offset; cơ chế, giới hạn và ví dụ?",
+    "Giải thích vmlinux và module; cơ chế, giới hạn và ví dụ?",
+    "Giải thích KASLR và normalization; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Taint và log provenance; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Crash capture và RCA; cơ chế, giới hạn và ví dụ?"
+  ],
+  "check": [
+    "Oops, WARN, panic — giải thích cơ chế và kiểm",
+    "PC, LR và register — giải thích cơ chế và kiểm",
+    "Call trace — giải thích cơ chế và kiểm",
+    "Symbol + offset — giải thích cơ chế và kiểm",
+    "vmlinux và module — giải thích cơ chế và kiểm",
+    "KASLR và normalization — giải thích cơ chế và kiểm"
+  ],
+  "ai": "Nhận định AI cần review: Oops luôn có thể bỏ qua nếu hệ vẫn chạy. Kiểm bằng source đúng tag, model âm và independent oracle. Đọc bug-hunting và kernel params, ghi first fault và config.",
+  "resources": [
+    [
+      "Kernel bug hunting",
+      "https://docs.kernel.org/6.12/admin-guide/bug-hunting.html"
+    ],
+    [
+      "Tainted kernels",
+      "https://docs.kernel.org/6.12/admin-guide/tainted-kernels.html"
+    ],
+    [
+      "decode_stacktrace",
+      "https://github.com/torvalds/linux/blob/v6.12/scripts/decode_stacktrace.sh"
+    ],
+    [
+      "Kernel sysrq/pstore context",
+      "https://docs.kernel.org/6.12/admin-guide/pstore-blk.html"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t37-l1",
+      "title": "Kiểm model: Đọc Oops và symbol",
+      "goal": "Nối cảnh báo kernel về đúng hàm, caller và commit mà không cần gây crash.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+      "tools": "GCC, Make, notebook",
+      "minutes": 60,
+      "commands": "cd labs/t37\nmake check",
+      "steps": [
+        "Dự đoán các assertion/output, ghi state trước/sau.",
+        "Chạy make check ghi actual.",
+        "Thử mutation trong bản sao, sửa và kiểm lại."
+      ],
+      "expected": "PASS: 2 frames mapped to synthetic identities; wrong build rejected",
+      "why": "match so build, symbol name, reported size và offset range. main có hai positive frames, three negatives. symbols.c là program host nhỏ có worker(), build -O0 -g; nm liệt kê symbol với địa chỉ liên kết, không phải kernel runtime. Dùng readelf -n symbols và addr2line -e symbols trên address nm cung cấp trong bản đúng. Không suy line từ fixture offset vì không có DWARF. Nếu binary PIE, địa chỉ nm là link-time symbol value; raw runtime need relocation. Không dereference address hoặc gây crash.",
+      "pitfall": "Không panic nghĩa không có lỗi.",
+      "debug": "Xem first warning, config và tiếp theo có corruption không.",
+      "criteria": [
+        "Prediction khớp oracle",
+        "Có một negative và repaired PASS"
+      ],
+      "extra": "Chọn hai symbols thật của program host, ghi artifact hash, address/offset và source; dùng một build khác để chứng minh vì sao mismatch không được chấp nhận.",
+      "hints": [
+        "Mức độ và hậu quả khác nhau; không phải mọi trace đều panic.",
+        "Xem first warning, config và tiếp theo có corruption không."
+      ],
+      "solution": "PASS: 2 frames mapped to synthetic identities; wrong build rejected Bỏ build comparison trong copy: fixture-B phải làm assertion thất bại. Khôi phục và test offset end-exclusive."
+    },
+    {
+      "id": "t37-l2",
+      "title": "Source walk và phản ví dụ: Symbol + offset",
+      "goal": "Lần theo contract thật và giới hạn.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+      "tools": "Source upstream, tài liệu chính thức, notebook",
+      "minutes": 60,
+      "commands": "# Đọc source đúng tag; xem link ở phần tài liệu\ncd labs/t37\nmake check",
+      "steps": [
+        "Tra hai reference và tìm caller/config.",
+        "So tình huống 3/4 với source, xác định nơi update state.",
+        "Viết table assumptions/evidence/limit."
+      ],
+      "expected": "Reject",
+      "why": "End exclusive, offset bằng size không nằm trong symbol fixture.",
+      "pitfall": "Chạm end vẫn hợp lệ.",
+      "debug": "Assert boundary.",
+      "criteria": [
+        "Có ít nhất hai nguồn",
+        "Nêu đúng assumption và phản ví dụ"
+      ],
+      "extra": "Tạo trace stack có kiểm soát bằng dump_stack một lần trong guest",
+      "hints": [
+        "Offset trong symbol khác địa chỉ absolute và source line.",
+        "Assert boundary."
+      ],
+      "solution": "End exclusive, offset bằng size không nằm trong symbol fixture. Assert boundary."
+    },
+    {
+      "id": "t37-l4",
+      "title": "Kiểm chứng tích hợp: Crash capture và RCA",
+      "goal": "Hai frame quy về đúng source, loại một build sai và có RCA ngắn",
+      "env": "Guest Linux/board riêng nếu có; không có thì offline/source review, ghi PENDING.",
+      "tools": "Notebook, tool theo tài liệu",
+      "minutes": 90,
+      "commands": "# Xem lệnh và điều kiện tại phần lab 2/3 của bài\ncd labs/t37\nmake check",
+      "steps": [
+        "Lập baseline với version/config, giữ hash.",
+        "Thực hiện thao tác được phép trong môi trường lab hoặc vẽ plan nếu thiếu.",
+        "So evidence và nêu recovery/limitation."
+      ],
+      "expected": "Chỉ chứng minh matcher",
+      "why": "Không có Oops thật, no crash and no kernel symbols.",
+      "pitfall": "Có thể release fix kernel ngay.",
+      "debug": "Đọc existing guest trace và exact build nếu có; ghi pending.",
+      "criteria": [
+        "Evidence table có version",
+        "Không bịa guest/board result"
+      ],
+      "extra": "Tóm tắt bằng tiếng Anh trong 90 giây",
+      "hints": [
+        "Capture bị mất hoặc symbol mismatch tạo kết luận giả.",
+        "Đọc existing guest trace và exact build nếu có; ghi pending."
+      ],
+      "solution": "Không có Oops thật, no crash and no kernel symbols. Trong bản copy labs/t37 chạy make check rồi make symbols-check. Dùng readelf -n symbols, nm -n symbols, objdump -d symbols; lấy symbol worker từ nm, chạy addr2line -f -e symbols với link-time address đã quan sát. Đọc Linux v6.12 bug-hunting và scripts/decode_stacktrace.sh. Nếu có guest safe existing trace, giữ exact unstripped vmlinux/module, boot log, taint và build manifest, decode offline theo script help. Không cố tạo Oops/panic trên host; guest trace optional, không bịa."
+    }
+  ],
+  "challenge": {
+    "id": "t37-l3",
+    "title": "Thử thách độc lập: Đọc Oops và symbol",
+    "goal": "Chọn hai symbols thật của program host, ghi artifact hash, address/offset và source; dùng một build khác để chứng minh vì sao mismatch không được chấp nhận.",
+    "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+    "tools": "GCC, Make, notebook",
+    "minutes": 80,
+    "commands": "cd labs/t37\nmake check",
+    "steps": [
+      "Viết prediction và test thêm trước khi xem hint.",
+      "Tái hiện mutation trong copy, ghi failure.",
+      "Sửa, chạy lại; viết RCA và giới hạn."
+    ],
+    "expected": "PASS: 2 frames mapped to synthetic identities; wrong build rejected; test bổ sung phải bắt lỗi.",
+    "why": "match so build, symbol name, reported size và offset range. main có hai positive frames, three negatives. symbols.c là program host nhỏ có worker(), build -O0 -g; nm liệt kê symbol với địa chỉ liên kết, không phải kernel runtime. Dùng readelf -n symbols và addr2line -e symbols trên address nm cung cấp trong bản đúng. Không suy line từ fixture offset vì không có DWARF. Nếu binary PIE, địa chỉ nm là link-time symbol value; raw runtime need relocation. Không dereference address hoặc gây crash.",
+    "pitfall": "Có thể release fix kernel ngay.",
+    "debug": "Đọc existing guest trace và exact build nếu có; ghi pending.",
+    "criteria": [
+      "Test thêm có independent oracle",
+      "Negative/repaired logs"
+    ],
+    "extra": "Tóm tắt bằng tiếng Anh trong 90 giây",
+    "hints": [
+      "Capture bị mất hoặc symbol mismatch tạo kết luận giả.",
+      "Bỏ build comparison trong copy: fixture-B phải làm assertion thất bại. Khôi phục và test offset end-exclusive."
+    ],
+    "solution": "Bỏ build comparison trong copy: fixture-B phải làm assertion thất bại. Khôi phục và test offset end-exclusive."
+  },
+  "quiz": [
+    {
+      "id": "t37-q1",
+      "type": "Chọn một",
+      "topic": "Oops, WARN, panic",
+      "prompt": "Nhận định chính xác về Oops, WARN, panic trong chương này?",
+      "options": [
+        "Mức độ và hậu quả khác nhau; không phải mọi trace đều panic.",
+        "Oops luôn có thể bỏ qua nếu hệ vẫn chạy.",
+        "PC là vị trí thực thi, register dump phản ánh machine state."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Oops là báo lỗi nghiêm trọng khi kernel gặp exception hoặc bug; kernel có thể tiếp tục tùy context/policy nhưng state không còn đáng tin. WARN ghi cảnh báo và trace tùy implementation, panic dừng kernel theo policy. panic_on_oops/panic_on_warn có thể thay đổi behavior. Đọc first error/exception trước Call Trace, phân biệt cảnh báo invariant với fault. Không cố tái hiện bằng crash trên host. Đọc bug-hunting và kernel params, ghi first fault và config."
+    },
+    {
+      "id": "t37-q2",
+      "type": "Chọn một",
+      "topic": "PC, LR và register",
+      "prompt": "Nhận định chính xác về PC, LR và register trong chương này?",
+      "options": [
+        "Fault address luôn là địa chỉ hàm lỗi.",
+        "Stack unwind cho biết các frame có thể lần theo, không phải complete history.",
+        "PC là vị trí thực thi, register dump phản ánh machine state."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "ARM/AArch64 có PC, LR hoặc ELR và exception registers tùy log/context. x86 có IP và regs riêng. Fault address khác PC: instruction fault ở một location, access vào address khác. Stack pointer và task giúp xác định context. Ví dụ giả PC reader+0x20, fault address 0: có thể dereference null nhưng phải đọc instruction/register và caller, không kết luận chỉ từ 0. So architecture, instruction disassembly, exception type và exact build."
+    },
+    {
+      "id": "t37-q3",
+      "type": "Chọn một",
+      "topic": "Call trace",
+      "prompt": "Nhận định chính xác về Call trace trong chương này?",
+      "options": [
+        "Offset trong symbol khác địa chỉ absolute và source line.",
+        "Stack unwind cho biết các frame có thể lần theo, không phải complete history.",
+        "Frame cuối chắc chắn là root cause."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Compiler optimization/inlining, frame pointers, unwinder và stack corruption ảnh hưởng trace. Return address thường gần caller sau call; symbol offset giúp tìm source range. Interrupt context có thể xen vào. Một frame có dấu không chắc chắn cần giữ thông tin. Synthetic reader+0x20/0x80 và worker+0x40/0x120 là hai frames cần map theo symbol fixture A. Đọc source caller/callee, trace context, state ownership và unwind confidence."
+    },
+    {
+      "id": "t37-q4",
+      "type": "Chọn một",
+      "topic": "Symbol + offset",
+      "prompt": "Nhận định chính xác về Symbol + offset trong chương này?",
+      "options": [
+        "Offset trong symbol khác địa chỉ absolute và source line.",
+        "Cùng tên hàm đủ để map mọi binary.",
+        "Debug cần exact unstripped artifact tương ứng."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "symbol+offset/size thường biểu thị offset byte từ start symbol và kích thước symbol được báo. Cần offset<size và matching identity; source mapping qua DWARF có thể ra nhiều inline frames. Một offset hợp lệ chưa chứng minh build đúng. reader size0x80, offset0x20 hợp lệ, 0x80 ngoài range. worker0x40/0x120 hợp lệ. Check build ID, module/architecture, size, offset và symbol table."
+    },
+    {
+      "id": "t37-q5",
+      "type": "Chọn một",
+      "topic": "vmlinux và module",
+      "prompt": "Nhận định chính xác về vmlinux và module trong chương này?",
+      "options": [
+        "uname -r giống nhau bảo đảm exact image.",
+        "Runtime absolute address có thể được relocate.",
+        "Debug cần exact unstripped artifact tương ứng."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "vmlinux ELF chứa symbols/DWARF nếu config phù hợp; compressed boot Image không thay thế. Module .ko có relocation/load address khác kernel core. Build ID, commit/config/toolchain giúp identity. Stripped image thiếu debug info có thể chỉ map symbol, không file/line. Host symbols.c build -O0 -g, nm tìm worker; addr2line trên địa chỉ nm của binary đúng. Không dùng host symbol cho kernel. So sha256, readelf -n, build identity và object/module path."
+    },
+    {
+      "id": "t37-q6",
+      "type": "Chọn một",
+      "topic": "KASLR và normalization",
+      "prompt": "Nhận định chính xác về KASLR và normalization trong chương này?",
+      "options": [
+        "Taint flag là context chẩn đoán, không trực tiếp là nguyên nhân.",
+        "Runtime absolute address có thể được relocate.",
+        "addr2line trên raw runtime address luôn đúng."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "KASLR thay location giữa boots. Symbol+offset đã normalized có thể hữu ích; raw address phải được translate đúng với build, module load mapping và architecture. Không lấy offset KASLR đoán từ blog hoặc cố leak address. Source decode_stacktrace có yêu cầu artifact và logs. Chỉ xử lý trace đã có quyền với exact vmlinux/module; nếu thiếu mapping, ghi unknown thay vì symbol hóa bừa. Đọc scripts/decode_stacktrace.sh và verify known frame, tránh xuất địa chỉ runtime riêng."
+    },
+    {
+      "id": "t37-q7",
+      "type": "Chọn một",
+      "topic": "Taint và log provenance",
+      "prompt": "Nhận định chính xác về Taint và log provenance trong chương này?",
+      "options": [
+        "Taint flag là context chẩn đoán, không trực tiếp là nguyên nhân.",
+        "Taint=0 chứng minh không có bug.",
+        "Capture bị mất hoặc symbol mismatch tạo kết luận giả."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Kernel taint có thể báo proprietary module, forced load, prior WARN, out-of-tree, v.v.; xem table version. Một taint bit có thể giữ tới reboot dù module unload. Log timestamp, boot ID và config cần lưu raw trước lọc. /proc/sys/kernel/tainted nếu guest hỗ trợ; decode theo docs. Không kết luận module out-of-tree là root cause chỉ từ taint. So docs từng flag, first occurrence, kernel version và reproduction."
+    },
+    {
+      "id": "t37-q8",
+      "type": "Chọn một",
+      "topic": "Crash capture và RCA",
+      "prompt": "Nhận định chính xác về Crash capture và RCA trong chương này?",
+      "options": [
+        "Có dòng Call Trace nghĩa đã đủ dữ liệu và RCA chắc chắn.",
+        "Mức độ và hậu quả khác nhau; không phải mọi trace đều panic.",
+        "Capture bị mất hoặc symbol mismatch tạo kết luận giả."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "pstore có backend/config tùy nền tảng lưu một phần log qua reboot; kdump cần crashkernel/memory reservation và setup riêng. Không bảo đảm đầy đủ mọi stack. Chọn safe existing trace; giữ raw, redacted copy và build artifacts. T37 model chỉ reject build B với tên/offset hợp lệ; không tạo Oops. Guest dump_stack có thể ghi trace một lần trong controlled context nếu lab kernel riêng. Tìm first error, exact build, reproduce an toàn và regression test; ghi missing capture."
+    },
+    {
+      "id": "t37-q9",
+      "type": "Dự đoán",
+      "topic": "Oops, WARN, panic",
+      "prompt": "WARN trace nhưng guest tiếp tục. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Điều tra invariant, không coi hệ healthy",
+        "Không panic nghĩa không có lỗi.",
+        "Cần instruction/register evidence"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "WARN có thể báo bug; policy tùy config, taint có thể được set. Xem first warning, config và tiếp theo có corruption không. Không được suy: Không panic nghĩa không có lỗi."
+    },
+    {
+      "id": "t37-q10",
+      "type": "Debug",
+      "topic": "PC, LR và register",
+      "prompt": "Fault address 0, PC reader+0x20. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "PC=0 chắc chắn.",
+        "Range hợp lệ theo fixture",
+        "Cần instruction/register evidence"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "PC là instruction location, fault address là target access. Disassemble exact artifact, kiểm access type và caller. Không được suy: PC=0 chắc chắn."
+    },
+    {
+      "id": "t37-q11",
+      "type": "Tình huống",
+      "topic": "Call trace",
+      "prompt": "reader+0x20/0x80 build A. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Reject",
+        "Range hợp lệ theo fixture",
+        "Source line chính xác đã biết."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Offset32 nhỏ hơn size128, match identity. Match build, inspect DWARF nếu artifact thật. Không được suy: Source line chính xác đã biết."
+    },
+    {
+      "id": "t37-q12",
+      "type": "Đọc code",
+      "topic": "Symbol + offset",
+      "prompt": "reader+0x80/0x80. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Reject",
+        "Chạm end vẫn hợp lệ.",
+        "Reject mismatch"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "End exclusive, offset bằng size không nằm trong symbol fixture. Assert boundary. Không được suy: Chạm end vẫn hợp lệ."
+    },
+    {
+      "id": "t37-q13",
+      "type": "Dự đoán",
+      "topic": "vmlinux và module",
+      "prompt": "reader build B cùng tên và offset. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Tên và offset đủ.",
+        "Cần module identity/mapping",
+        "Reject mismatch"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Build identity khác; compiler/config có thể đổi code. Test wrong build, hash và build ID. Không được suy: Tên và offset đủ."
+    },
+    {
+      "id": "t37-q14",
+      "type": "Debug",
+      "topic": "KASLR và normalization",
+      "prompt": "Module frame raw address. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Đọc flag theo version và tìm first event",
+        "Cần module identity/mapping",
+        "Dùng vmlinux raw addr2line là đủ."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Core vmlinux không chứa tất cả loaded module locations. So module .ko, relocation và source decode. Không được suy: Dùng vmlinux raw addr2line là đủ."
+    },
+    {
+      "id": "t37-q15",
+      "type": "Tình huống",
+      "topic": "Taint và log provenance",
+      "prompt": "Log có taint flag. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Đọc flag theo version và tìm first event",
+        "Taint là RCA hoàn chỉnh.",
+        "Chỉ chứng minh matcher"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Taint phản ánh điều kiện, không tự chỉ nguyên nhân. Correlate timestamp, log trước đó, exact docs. Không được suy: Taint là RCA hoàn chỉnh."
+    },
+    {
+      "id": "t37-q16",
+      "type": "Dự đoán",
+      "topic": "Crash capture và RCA",
+      "prompt": "Host fixture map 2 frame pass. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Có thể release fix kernel ngay.",
+        "Điều tra invariant, không coi hệ healthy",
+        "Chỉ chứng minh matcher"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Không có Oops thật, no crash and no kernel symbols. Đọc existing guest trace và exact build nếu có; ghi pending. Không được suy: Có thể release fix kernel ngay."
+    },
+    {
+      "id": "t37-q17",
+      "type": "Đúng / Sai",
+      "topic": "Evidence",
+      "prompt": "Có thể dùng kết quả model host để kết luận board thật có hành vi giống hệt.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t37-q18",
+      "type": "Chọn nhiều",
+      "topic": "Evidence",
+      "prompt": "Để kiểm kết luận trong tình huống đầu, chọn các bằng chứng phù hợp.",
+      "options": [
+        "Xem first warning, config và tiếp theo có corruption không.",
+        "Đọc bug-hunting và kernel params, ghi first fault và config.",
+        "Không panic nghĩa không có lỗi."
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "WARN có thể báo bug; policy tùy config, taint có thể được set. Đọc bug-hunting và kernel params, ghi first fault và config."
+    },
+    {
+      "id": "t37-q19",
+      "type": "Tự luận",
+      "topic": "Engineering",
+      "prompt": "Giải thích cơ chế và thiết kế test âm: Chọn hai symbols thật của program host, ghi artifact hash, address/offset và source; dùng một build khác để chứng minh vì sao mismatch không được chấp nhận.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Bỏ build comparison trong copy: fixture-B phải làm assertion thất bại. Khôi phục và test offset end-exclusive."
+    },
+    {
+      "id": "t37-q20",
+      "type": "Đọc code",
+      "topic": "Model",
+      "prompt": "Khi chạy model, oracle chính là gì?",
+      "options": [
+        "PASS: 2 frames mapped to synthetic identities; wrong build rejected",
+        "Mọi output đều chứng minh hardware.",
+        "Không cần kiểm return/state."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "match so build, symbol name, reported size và offset range. main có hai positive frames, three negatives. symbols.c là program host nhỏ có worker(), build -O0 -g; nm liệt kê symbol với địa chỉ liên kết, không phải kernel runtime. Dùng readelf -n symbols và addr2line -e symbols trên address nm cung cấp trong bản đúng. Không suy line từ fixture offset vì không có DWARF. Nếu binary PIE, địa chỉ nm là link-time symbol value; raw runtime need relocation. Không dereference address hoặc gây crash. PASS: 2 frames mapped to synthetic identities; wrong build rejected"
+    },
+    {
+      "id": "t37-q21",
+      "type": "Chọn nhiều",
+      "topic": "Engineering",
+      "prompt": "Chọn hai thao tác đúng khi sửa một lỗi trong model.",
+      "options": [
+        "Giữ baseline và predicted result",
+        "Thay một điều kiện, chạy negative và regression",
+        "Chỉnh assertion chỉ để báo PASS"
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Bỏ build comparison trong copy: fixture-B phải làm assertion thất bại. Khôi phục và test offset end-exclusive."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t37-c1",
+      "topic": "Oops, WARN, panic",
+      "front": "Oops, WARN, panic: giải thích cơ chế, ví dụ và biên?",
+      "back": "Oops là báo lỗi nghiêm trọng khi kernel gặp exception hoặc bug; kernel có thể tiếp tục tùy context/policy nhưng state không còn đáng tin. WARN ghi cảnh báo và trace tùy implementation, panic dừng kernel theo policy. panic_on_oops/panic_on_warn có thể thay đổi behavior. Đọc first error/exception trước Call Trace, phân biệt cảnh báo invariant với fault. Không cố tái hiện bằng crash trên host. Đọc bug-hunting và kernel params, ghi first fault và config."
+    },
+    {
+      "id": "t37-c2",
+      "topic": "PC, LR và register",
+      "front": "PC, LR và register: giải thích cơ chế, ví dụ và biên?",
+      "back": "ARM/AArch64 có PC, LR hoặc ELR và exception registers tùy log/context. x86 có IP và regs riêng. Fault address khác PC: instruction fault ở một location, access vào address khác. Stack pointer và task giúp xác định context. Ví dụ giả PC reader+0x20, fault address 0: có thể dereference null nhưng phải đọc instruction/register và caller, không kết luận chỉ từ 0. So architecture, instruction disassembly, exception type và exact build."
+    },
+    {
+      "id": "t37-c3",
+      "topic": "Call trace",
+      "front": "Call trace: giải thích cơ chế, ví dụ và biên?",
+      "back": "Compiler optimization/inlining, frame pointers, unwinder và stack corruption ảnh hưởng trace. Return address thường gần caller sau call; symbol offset giúp tìm source range. Interrupt context có thể xen vào. Một frame có dấu không chắc chắn cần giữ thông tin. Synthetic reader+0x20/0x80 và worker+0x40/0x120 là hai frames cần map theo symbol fixture A. Đọc source caller/callee, trace context, state ownership và unwind confidence."
+    },
+    {
+      "id": "t37-c4",
+      "topic": "Symbol + offset",
+      "front": "Symbol + offset: giải thích cơ chế, ví dụ và biên?",
+      "back": "symbol+offset/size thường biểu thị offset byte từ start symbol và kích thước symbol được báo. Cần offset<size và matching identity; source mapping qua DWARF có thể ra nhiều inline frames. Một offset hợp lệ chưa chứng minh build đúng. reader size0x80, offset0x20 hợp lệ, 0x80 ngoài range. worker0x40/0x120 hợp lệ. Check build ID, module/architecture, size, offset và symbol table."
+    },
+    {
+      "id": "t37-c5",
+      "topic": "vmlinux và module",
+      "front": "vmlinux và module: giải thích cơ chế, ví dụ và biên?",
+      "back": "vmlinux ELF chứa symbols/DWARF nếu config phù hợp; compressed boot Image không thay thế. Module .ko có relocation/load address khác kernel core. Build ID, commit/config/toolchain giúp identity. Stripped image thiếu debug info có thể chỉ map symbol, không file/line. Host symbols.c build -O0 -g, nm tìm worker; addr2line trên địa chỉ nm của binary đúng. Không dùng host symbol cho kernel. So sha256, readelf -n, build identity và object/module path."
+    },
+    {
+      "id": "t37-c6",
+      "topic": "KASLR và normalization",
+      "front": "KASLR và normalization: giải thích cơ chế, ví dụ và biên?",
+      "back": "KASLR thay location giữa boots. Symbol+offset đã normalized có thể hữu ích; raw address phải được translate đúng với build, module load mapping và architecture. Không lấy offset KASLR đoán từ blog hoặc cố leak address. Source decode_stacktrace có yêu cầu artifact và logs. Chỉ xử lý trace đã có quyền với exact vmlinux/module; nếu thiếu mapping, ghi unknown thay vì symbol hóa bừa. Đọc scripts/decode_stacktrace.sh và verify known frame, tránh xuất địa chỉ runtime riêng."
+    },
+    {
+      "id": "t37-c7",
+      "topic": "Taint và log provenance",
+      "front": "Taint và log provenance: giải thích cơ chế, ví dụ và biên?",
+      "back": "Kernel taint có thể báo proprietary module, forced load, prior WARN, out-of-tree, v.v.; xem table version. Một taint bit có thể giữ tới reboot dù module unload. Log timestamp, boot ID và config cần lưu raw trước lọc. /proc/sys/kernel/tainted nếu guest hỗ trợ; decode theo docs. Không kết luận module out-of-tree là root cause chỉ từ taint. So docs từng flag, first occurrence, kernel version và reproduction."
+    },
+    {
+      "id": "t37-c8",
+      "topic": "Crash capture và RCA",
+      "front": "Crash capture và RCA: giải thích cơ chế, ví dụ và biên?",
+      "back": "pstore có backend/config tùy nền tảng lưu một phần log qua reboot; kdump cần crashkernel/memory reservation và setup riêng. Không bảo đảm đầy đủ mọi stack. Chọn safe existing trace; giữ raw, redacted copy và build artifacts. T37 model chỉ reject build B với tên/offset hợp lệ; không tạo Oops. Guest dump_stack có thể ghi trace một lần trong controlled context nếu lab kernel riêng. Tìm first error, exact build, reproduce an toàn và regression test; ghi missing capture."
+    },
+    {
+      "id": "t37-c9",
+      "topic": "Oops, WARN, panic",
+      "front": "Dự đoán / debug: WARN trace nhưng guest tiếp tục",
+      "back": "WARN có thể báo bug; policy tùy config, taint có thể được set. Xem first warning, config và tiếp theo có corruption không. Không được suy: Không panic nghĩa không có lỗi."
+    },
+    {
+      "id": "t37-c10",
+      "topic": "PC, LR và register",
+      "front": "Dự đoán / debug: Fault address 0, PC reader+0x20",
+      "back": "PC là instruction location, fault address là target access. Disassemble exact artifact, kiểm access type và caller. Không được suy: PC=0 chắc chắn."
+    },
+    {
+      "id": "t37-c11",
+      "topic": "Call trace",
+      "front": "Dự đoán / debug: reader+0x20/0x80 build A",
+      "back": "Offset32 nhỏ hơn size128, match identity. Match build, inspect DWARF nếu artifact thật. Không được suy: Source line chính xác đã biết."
+    },
+    {
+      "id": "t37-c12",
+      "topic": "Symbol + offset",
+      "front": "Dự đoán / debug: reader+0x80/0x80",
+      "back": "End exclusive, offset bằng size không nằm trong symbol fixture. Assert boundary. Không được suy: Chạm end vẫn hợp lệ."
+    },
+    {
+      "id": "t37-c13",
+      "topic": "vmlinux và module",
+      "front": "Dự đoán / debug: reader build B cùng tên và offset",
+      "back": "Build identity khác; compiler/config có thể đổi code. Test wrong build, hash và build ID. Không được suy: Tên và offset đủ."
+    },
+    {
+      "id": "t37-c14",
+      "topic": "KASLR và normalization",
+      "front": "Dự đoán / debug: Module frame raw address",
+      "back": "Core vmlinux không chứa tất cả loaded module locations. So module .ko, relocation và source decode. Không được suy: Dùng vmlinux raw addr2line là đủ."
+    },
+    {
+      "id": "t37-c15",
+      "topic": "Taint và log provenance",
+      "front": "Dự đoán / debug: Log có taint flag",
+      "back": "Taint phản ánh điều kiện, không tự chỉ nguyên nhân. Correlate timestamp, log trước đó, exact docs. Không được suy: Taint là RCA hoàn chỉnh."
+    },
+    {
+      "id": "t37-c16",
+      "topic": "Crash capture và RCA",
+      "front": "Dự đoán / debug: Host fixture map 2 frame pass",
+      "back": "Không có Oops thật, no crash and no kernel symbols. Đọc existing guest trace và exact build nếu có; ghi pending. Không được suy: Có thể release fix kernel ngay."
+    },
+    {
+      "id": "t37-c17",
+      "topic": "Evidence",
+      "front": "Host model chứng minh tới đâu?",
+      "back": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t37-c18",
+      "topic": "Evidence",
+      "front": "Cần kiểm gì trước khi chấp nhận case 1?",
+      "back": "WARN có thể báo bug; policy tùy config, taint có thể được set. Đọc bug-hunting và kernel params, ghi first fault và config."
+    },
+    {
+      "id": "t37-c19",
+      "topic": "Engineering",
+      "front": "Quy trình independent challenge?",
+      "back": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Bỏ build comparison trong copy: fixture-B phải làm assertion thất bại. Khôi phục và test offset end-exclusive."
+    },
+    {
+      "id": "t37-c20",
+      "topic": "Model",
+      "front": "Bất biến trong mã model?",
+      "back": "match so build, symbol name, reported size và offset range. main có hai positive frames, three negatives. symbols.c là program host nhỏ có worker(), build -O0 -g; nm liệt kê symbol với địa chỉ liên kết, không phải kernel runtime. Dùng readelf -n symbols và addr2line -e symbols trên address nm cung cấp trong bản đúng. Không suy line từ fixture offset vì không có DWARF. Nếu binary PIE, địa chỉ nm là link-time symbol value; raw runtime need relocation. Không dereference address hoặc gây crash. PASS: 2 frames mapped to synthetic identities; wrong build rejected"
+    },
+    {
+      "id": "t37-c21",
+      "topic": "Engineering",
+      "front": "Vì sao negative và regression cần tách?",
+      "back": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Bỏ build comparison trong copy: fixture-B phải làm assertion thất bại. Khôi phục và test offset end-exclusive."
+    }
+  ]
+}

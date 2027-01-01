@@ -1,0 +1,631 @@
+{
+  "id": "t41",
+  "summary": "P5: yêu cầu đo được, kiến trúc gateway, ownership, queue, lỗi và acceptance.",
+  "objectives": [
+    "Gateway requirements, use cases and explicit acceptance criteria",
+    "Architecture: input, queue, storage, control and observability",
+    "Hardware choice, power, memory, network and constraints",
+    "Interfaces, ownership, failure modes and threat model"
+  ],
+  "diagram": [
+    [
+      "Requirement traceability",
+      "Yêu cầu phải có điều kiện và kết quả kiểm được; không dùng từ ổn định chung chung."
+    ],
+    [
+      "Architecture & boundaries",
+      "Mỗi khối có nhiệm vụ, giao diện và failure policy rõ."
+    ],
+    [
+      "Data ownership & durability",
+      "ACCEPTED trong RAM khác COMMITTED tới storage bền."
+    ],
+    [
+      "Bounded queue & backpressure",
+      "Khi consumer chậm, buffer hữu hạn buộc phải quyết định."
+    ],
+    [
+      "Health & fault policy",
+      "Biết gateway khỏe không chỉ dựa vào process còn sống."
+    ],
+    [
+      "Hardware & resource budgets",
+      "Kiến trúc chạy được trên laptop chưa chứng minh vừa board."
+    ]
+  ],
+  "interviews": [
+    "Giải thích Requirement traceability; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Architecture & boundaries; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Data ownership & durability; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Bounded queue & backpressure; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Health & fault policy; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Hardware & resource budgets; cơ chế, giới hạn và ví dụ?",
+    "Giải thích ADR & trust boundary; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Acceptance & integration plan; cơ chế, giới hạn và ví dụ?"
+  ],
+  "check": [
+    "Requirement traceability — giải thích cơ chế và kiểm",
+    "Architecture & boundaries — giải thích cơ chế và kiểm",
+    "Data ownership & durability — giải thích cơ chế và kiểm",
+    "Bounded queue & backpressure — giải thích cơ chế và kiểm",
+    "Health & fault policy — giải thích cơ chế và kiểm",
+    "Hardware & resource budgets — giải thích cơ chế và kiểm"
+  ],
+  "ai": "Nhận định AI cần review: Có một demo in dữ liệu là đủ acceptance toàn bộ gateway. Kiểm bằng source đúng tag, model âm và independent oracle. Ma trận R→design→test→artifact; mỗi requirement ghi PASS, FAIL hoặc NOT RUN theo môi trường thực.",
+  "resources": [
+    [
+      "Linux hwmon sysfs ABI",
+      "https://docs.kernel.org/6.12/hwmon/sysfs-interface.html"
+    ],
+    [
+      "Linux IIO core",
+      "https://docs.kernel.org/6.12/driver-api/iio/core.html"
+    ],
+    [
+      "clock_gettime(2)",
+      "https://man7.org/linux/man-pages/man2/clock_gettime.2.html"
+    ],
+    [
+      "fsync(2)",
+      "https://man7.org/linux/man-pages/man2/fsync.2.html"
+    ],
+    [
+      "Buildroot manual",
+      "https://buildroot.org/downloads/manual/manual.html"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t41-l1",
+      "title": "Kiểm model: P5 • yêu cầu và thiết kế",
+      "goal": "Đóng phạm vi gateway để có thể nghiệm thu trong 8 tuần.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+      "tools": "GCC, Make, notebook",
+      "minutes": 60,
+      "commands": "cd labs/t41\nmake check",
+      "steps": [
+        "Dự đoán các assertion/output, ghi state trước/sau.",
+        "Chạy make check ghi actual.",
+        "Thử mutation trong bản sao, sửa và kiểm lại."
+      ],
+      "expected": "PASS: bounded queue, ordered drain, storage failure retains data, drop observable",
+      "why": "push kiểm valid và milli trước capacity; sample invalid trả false nhưng không tăng drops (production cần invalid counter riêng). g.q nhận struct copy, head không đổi khi enqueue. pop chỉ thành công khi storage_ok và used>0; không có actual I/O. main inject bốn record và một overflow, giữ queue khi fail, drain đúng thứ tự sau recovery, kiểm empty và invalid. Hãy bổ sung test wrap-around: enqueue 0..3, pop hai, push 5 và 6, drain 2,3,5,6. Sequence không phải chỉ số slot. Với concurrency thật cần lock/atomic protocol; nếu consumer chạy nhiều thread, storage commit ordering không tự theo FIFO.",
+      "pitfall": "Queue phải tự động grow để không mất sample.",
+      "debug": "So snapshot từng slot và counter trước/sau.",
+      "criteria": [
+        "Prediction khớp oracle",
+        "Có một negative và repaired PASS"
+      ],
+      "extra": "Thiết kế ma trận R1–R6, bổ sung mock durability ack và crash/replay scenario. Dùng sample ID làm oracle; ghi hai ADR, một risk table và kế hoạch test host/guest/hardware. Không cần thiết bị thật để hoàn thành thiết kế.",
+      "hints": [
+        "Yêu cầu phải có điều kiện và kết quả kiểm được; không dùng từ ổn định chung chung.",
+        "So snapshot từng slot và counter trước/sau."
+      ],
+      "solution": "PASS: bounded queue, ordered drain, storage failure retains data, drop observable Trong bản copy bỏ kiểm storage_ok hoặc sửa full thành overwrite; test state preservation và sequence FIFO phải bắt lỗi. Khôi phục, thêm boundary range, wrap-around và counter test."
+    },
+    {
+      "id": "t41-l2",
+      "title": "Source walk và phản ví dụ: Bounded queue & backpressure",
+      "goal": "Lần theo contract thật và giới hạn.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+      "tools": "Source upstream, tài liệu chính thức, notebook",
+      "minutes": 60,
+      "commands": "# Đọc source đúng tag; xem link ở phần tài liệu\ncd labs/t41\nmake check",
+      "steps": [
+        "Tra hai reference và tìm caller/config.",
+        "So tình huống 3/4 với source, xác định nơi update state.",
+        "Viết table assumptions/evidence/limit."
+      ],
+      "expected": "Drain seq0,1,2,3 đúng FIFO, không lặp",
+      "why": "head tăng modulo CAP, used giảm.",
+      "pitfall": "In log nhiều thread chứng minh FIFO.",
+      "debug": "Assert thứ tự tại điểm pop, không dựa vào printf sau unlock.",
+      "criteria": [
+        "Có ít nhất hai nguồn",
+        "Nêu đúng assumption và phản ví dụ"
+      ],
+      "extra": "Tự viết hợp đồng sample, health và giới hạn queue",
+      "hints": [
+        "Khi consumer chậm, buffer hữu hạn buộc phải quyết định.",
+        "Assert thứ tự tại điểm pop, không dựa vào printf sau unlock."
+      ],
+      "solution": "head tăng modulo CAP, used giảm. Assert thứ tự tại điểm pop, không dựa vào printf sau unlock."
+    },
+    {
+      "id": "t41-l4",
+      "title": "Kiểm chứng tích hợp: Acceptance & integration plan",
+      "goal": "6 yêu cầu định lượng, 2 ADR, sơ đồ, danh sách tính năng bỏ và đường phục hồi",
+      "env": "Guest Linux/board riêng nếu có; không có thì offline/source review, ghi PENDING.",
+      "tools": "Notebook, tool theo tài liệu",
+      "minutes": 90,
+      "commands": "# Xem lệnh và điều kiện tại phần lab 2/3 của bài\ncd labs/t41\nmake check",
+      "steps": [
+        "Lập baseline với version/config, giữ hash.",
+        "Thực hiện thao tác được phép trong môi trường lab hoặc vẽ plan nếu thiếu.",
+        "So evidence và nêu recovery/limitation."
+      ],
+      "expected": "Chỉ pass contract host; hardware NOT RUN",
+      "why": "Bằng chứng không vượt ranh giới đo; no actual storage/network in model.",
+      "pitfall": "Acceptance hoàn thành và sẵn sàng production.",
+      "debug": "Ma trận R1–R6 cùng test tier, log, missing evidence và owner.",
+      "criteria": [
+        "Evidence table có version",
+        "Không bịa guest/board result"
+      ],
+      "extra": "Thuyết trình trade-off, cắt mục ngoài phạm vi",
+      "hints": [
+        "Một đồ án cần test ở từng tầng và tiêu chí demo trước code.",
+        "Ma trận R1–R6 cùng test tier, log, missing evidence và owner."
+      ],
+      "solution": "Bằng chứng không vượt ranh giới đo; no actual storage/network in model. Lab 2: tự viết requirements.md và contracts.md, vẽ sơ đồ data/control plane, tạo test matrix R1–R6 và hai ADR như phần trên. Trên guest chỉ đọc inventory /sys/class/hwmon và xác định đúng device theo name/device; chưa có sensor thì fixture file trong thư mục temp. Viết adapter mock trả range/error/seq+monotonic, không tự tạo sysfs. Lab 3: trong VM đã chuẩn bị, chọn workload thu 1000 timestamp, simulate slow consumer với file fixture, xác định deadline misses và loss. Test partial-write và restart bằng mock, không fill disk thật. Bản thiết kế phải ghi busy retry bound, durability policy, identity và health output. Không có board thì để phần hardware test NOT RUN."
+    }
+  ],
+  "challenge": {
+    "id": "t41-l3",
+    "title": "Thử thách độc lập: P5 • yêu cầu và thiết kế",
+    "goal": "Thiết kế ma trận R1–R6, bổ sung mock durability ack và crash/replay scenario. Dùng sample ID làm oracle; ghi hai ADR, một risk table và kế hoạch test host/guest/hardware. Không cần thiết bị thật để hoàn thành thiết kế.",
+    "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+    "tools": "GCC, Make, notebook",
+    "minutes": 80,
+    "commands": "cd labs/t41\nmake check",
+    "steps": [
+      "Viết prediction và test thêm trước khi xem hint.",
+      "Tái hiện mutation trong copy, ghi failure.",
+      "Sửa, chạy lại; viết RCA và giới hạn."
+    ],
+    "expected": "PASS: bounded queue, ordered drain, storage failure retains data, drop observable; test bổ sung phải bắt lỗi.",
+    "why": "push kiểm valid và milli trước capacity; sample invalid trả false nhưng không tăng drops (production cần invalid counter riêng). g.q nhận struct copy, head không đổi khi enqueue. pop chỉ thành công khi storage_ok và used>0; không có actual I/O. main inject bốn record và một overflow, giữ queue khi fail, drain đúng thứ tự sau recovery, kiểm empty và invalid. Hãy bổ sung test wrap-around: enqueue 0..3, pop hai, push 5 và 6, drain 2,3,5,6. Sequence không phải chỉ số slot. Với concurrency thật cần lock/atomic protocol; nếu consumer chạy nhiều thread, storage commit ordering không tự theo FIFO.",
+    "pitfall": "Acceptance hoàn thành và sẵn sàng production.",
+    "debug": "Ma trận R1–R6 cùng test tier, log, missing evidence và owner.",
+    "criteria": [
+      "Test thêm có independent oracle",
+      "Negative/repaired logs"
+    ],
+    "extra": "Thuyết trình trade-off, cắt mục ngoài phạm vi",
+    "hints": [
+      "Một đồ án cần test ở từng tầng và tiêu chí demo trước code.",
+      "Trong bản copy bỏ kiểm storage_ok hoặc sửa full thành overwrite; test state preservation và sequence FIFO phải bắt lỗi. Khôi phục, thêm boundary range, wrap-around và counter test."
+    ],
+    "solution": "Trong bản copy bỏ kiểm storage_ok hoặc sửa full thành overwrite; test state preservation và sequence FIFO phải bắt lỗi. Khôi phục, thêm boundary range, wrap-around và counter test."
+  },
+  "quiz": [
+    {
+      "id": "t41-q1",
+      "type": "Chọn một",
+      "topic": "Requirement traceability",
+      "prompt": "Nhận định chính xác về Requirement traceability trong chương này?",
+      "options": [
+        "Yêu cầu phải có điều kiện và kết quả kiểm được; không dùng từ ổn định chung chung.",
+        "Có một demo in dữ liệu là đủ acceptance toàn bộ gateway.",
+        "Mỗi khối có nhiệm vụ, giao diện và failure policy rõ."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Đặt mã R1 lấy mẫu mục tiêu 10 Hz, R2 range hợp lệ, R3 queue bounded, R4 FIFO các record accepted, R5 lỗi storage không làm mất silently, R6 trạng thái freshness không quá 500 ms. Với mỗi requirement ghi tolerance, điều kiện load, môi trường và test ID. Fixture chỉ chứng minh R2–R5 ở mức model; R1 và R6 cần thời gian thật. Với khoảng lấy mẫu 100 ms, test guest ghi sequence và monotonic timestamp; không kết luận chính xác tần số từ số vòng while. Tách loss do nguồn, queue overflow, storage và publish. Ma trận R→design→test→artifact; mỗi requirement ghi PASS, FAIL hoặc NOT RUN theo môi trường thực."
+    },
+    {
+      "id": "t41-q2",
+      "type": "Chọn một",
+      "topic": "Architecture & boundaries",
+      "prompt": "Nhận định chính xác về Architecture & boundaries trong chương này?",
+      "options": [
+        "Bất kỳ module nào cũng có thể mở lại device và sửa config tùy ý.",
+        "ACCEPTED trong RAM khác COMMITTED tới storage bền.",
+        "Mỗi khối có nhiệm vụ, giao diện và failure policy rõ."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Data plane: hwmon hoặc IIO adapter → sample validation → bounded queue → storage writer → output. Control plane: cấu hình, start/stop, health. Observability đọc counter/snapshot, không được biến logging thành một đường blocking không giới hạn. Chọn API kernel hiện có trước khi viết driver; xác nhận ABI cho đúng sensor. Adapter trả error cùng source identity; sample mang sequence, monotonic ms, milli-degree và valid. Không đưa file descriptor sensor hay pointer stack vào queue; truyền value nhỏ hoặc định nghĩa rõ ownership khi dùng buffer. Contract từng boundary: range, ownership, error, timeout, lifetime; mock một boundary mỗi test."
+    },
+    {
+      "id": "t41-q3",
+      "type": "Chọn một",
+      "topic": "Data ownership & durability",
+      "prompt": "Nhận định chính xác về Data ownership & durability trong chương này?",
+      "options": [
+        "Khi consumer chậm, buffer hữu hạn buộc phải quyết định.",
+        "ACCEPTED trong RAM khác COMMITTED tới storage bền.",
+        "pop thành công chứng minh record đã ghi vào flash bền vững."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Producer gán sequence trước khi enqueue, queue sao chép struct value; consumer sở hữu snapshot khi pop. Model pop chỉ được chạy khi storage_ok true (giả thiết mock). Thực tế cần peek/reserve, write, check length, fsync theo durability contract rồi ack/dequeue; crash giữa commit và ack có thể phát lại, cần định danh/dedup. fsync file không tự bảo đảm metadata directory của rename. Record seq=10 đã nằm queue nhưng chưa flush, power loss có thể mất; đừng báo durable. Storage full phải làm rõ pause/drop, retry bounded và observable. Lập state accepted/in-flight/committed/failed; test crash/restart, partial write, ENOSPC trong guest file sandbox."
+    },
+    {
+      "id": "t41-q4",
+      "type": "Chọn một",
+      "topic": "Bounded queue & backpressure",
+      "prompt": "Nhận định chính xác về Bounded queue & backpressure trong chương này?",
+      "options": [
+        "Khi consumer chậm, buffer hữu hạn buộc phải quyết định.",
+        "Tăng queue đến khi hết RAM sẽ solve mọi storage outage.",
+        "Biết gateway khỏe không chỉ dựa vào process còn sống."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Circular FIFO giữ head, used và tail=(head+used)%CAP; full không overwrite accepted trong drop-newest policy. Drop counter tăng riêng với invalid sample; không block vô hạn acquisition. Tùy ứng dụng có thể chọn drop-oldest để ưu tiên freshness hoặc block với timeout; ADR phải ghi trade-off. CAP=4, bốn sample seq0..3; seq4 đến khi full bị từ chối, drops=1; sau recovery drain 0..3. Thêm writer/reader thực cần đồng bộ và kiểm invariant, model không thread-safe. Test empty, full, wrap-around, drain/recovery, sequence gaps; đo độ dài stall cần chịu và memory budget."
+    },
+    {
+      "id": "t41-q5",
+      "type": "Chọn một",
+      "topic": "Health & fault policy",
+      "prompt": "Nhận định chính xác về Health & fault policy trong chương này?",
+      "options": [
+        "Service active đồng nghĩa dữ liệu mới và storage OK.",
+        "Kiến trúc chạy được trên laptop chưa chứng minh vừa board.",
+        "Biết gateway khỏe không chỉ dựa vào process còn sống."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Tách source_ok, storage_ok, freshness, last_error, accepted/dropped/invalid, queue occupancy, last committed seq. Tuổi mẫu dùng monotonic cùng boot, không subtract timestamp giữa hai máy. Failure policy được chọn theo use case: degraded có thể lưu nhưng không report healthy; stale sample không được coi mới. Nếu sensor ngắt, process service vẫn running và last_value còn 25 °C, age=900 ms vượt ngưỡng 500 → stale. Khi recover xóa health lỗi theo điều kiện xác nhận, không reset counters tùy ý. Health snapshot gắn monotonic timestamp; input invalid, stall, recovery và reboot là test riêng."
+    },
+    {
+      "id": "t41-q6",
+      "type": "Chọn một",
+      "topic": "Hardware & resource budgets",
+      "prompt": "Nhận định chính xác về Hardware & resource budgets trong chương này?",
+      "options": [
+        "Quyết định thiết kế tốt giải thích vì sao không chọn phương án khác.",
+        "Kiến trúc chạy được trên laptop chưa chứng minh vừa board.",
+        "Dữ liệu 16 byte trên giấy chắc chắn struct target chính xác 16 byte."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Đọc sơ đồ board/datasheet, bus rate, nguồn/power sequencing, storage endurance, thermal, RAM và boot budget. I²C sample rate còn tùy conversion time, bus contention và scheduler; 10 Hz yêu cầu end-to-end deadline chứ không chỉ clock I²C. Ghi budget và measurement method trước. CAP=4 chỉ nắm 4 record, payload RAM = 4*sizeof(sample) chưa gồm overhead. Dùng sizeof khi build target để tính padding; không dựa trên ABI host. Không ghi flash thường xuyên không giới hạn. Artifact: board revision, config, memory measurement, sample duration, disk usage và tuổi lưu trữ; host fixture không đo chúng."
+    },
+    {
+      "id": "t41-q7",
+      "type": "Chọn một",
+      "topic": "ADR & trust boundary",
+      "prompt": "Nhận định chính xác về ADR & trust boundary trong chương này?",
+      "options": [
+        "Quyết định thiết kế tốt giải thích vì sao không chọn phương án khác.",
+        "Có root cho mọi service sẽ giảm bug và dễ bảo trì hơn.",
+        "Một đồ án cần test ở từng tầng và tiêu chí demo trước code."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "ADR 001 dùng kernel hwmon ABI hoặc adapter chuẩn thay custom driver khi phần cứng đã hỗ trợ; giảm maintenance nhưng phải kiểm quyền và units. ADR 002 drop newest bounded để bảo toàn accepted FIFO, chấp nhận gaps có counter; nếu yêu cầu chỉ newest, đổi policy và oracle. Chỉ service cần thiết có quyền truy cập device, config được validate, output read-only với người tiêu thụ. Ràng buộc input size/range, file directory ownership và quyền tối thiểu; không nhận chuỗi command từ network. Ghi threat model defensive: nguồn dữ liệu lỗi, cấu hình sai, storage đầy, stale health. Review ADR gồm context, decision, alternatives, consequences và conditions to revisit; test quyền least privilege và config malformed trong môi trường riêng."
+    },
+    {
+      "id": "t41-q8",
+      "type": "Chọn một",
+      "topic": "Acceptance & integration plan",
+      "prompt": "Nhận định chính xác về Acceptance & integration plan trong chương này?",
+      "options": [
+        "Tất cả assertion host qua tức là test hardware và acceptance hoàn tất.",
+        "Yêu cầu phải có điều kiện và kết quả kiểm được; không dùng từ ổn định chung chung.",
+        "Một đồ án cần test ở từng tầng và tiêu chí demo trước code."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Thứ tự phụ thuộc: xác định requirements → interface → model → adapter guest → image → board → soak. Host tests nhanh bắt contract; integration guest bắt ABI và startup; hardware test cần đúng board; release gate đọc manifest, logs và known limitations. Định nghĩa tolerance và test duration có lý do, không dùng số giả. Chọn test R4: inject seq0..3, queue full, stall storage, recover, drain đúng seq và drops=1. Test R1 riêng thu timestamp và deadline misses ở điều kiện load đã ghi; không trộn oracle hai bài. Checklist test IDs, repeatability, predicted/actual, negative case, artifacts và open issues. Nêu criteria fail thay vì chỉ lời khen."
+    },
+    {
+      "id": "t41-q9",
+      "type": "Dự đoán",
+      "topic": "Requirement traceability",
+      "prompt": "Queue vừa full với seq0..3, source gửi seq4. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Reject seq4, drops=1, used=4",
+        "Queue phải tự động grow để không mất sample.",
+        "Reject invalid ngay, không enqueue"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Drop-newest bảo toàn thứ tự record accepted; không overwrite head. So snapshot từng slot và counter trước/sau. Không được suy: Queue phải tự động grow để không mất sample."
+    },
+    {
+      "id": "t41-q10",
+      "type": "Debug",
+      "topic": "Architecture & boundaries",
+      "prompt": "Adapter phát nhiệt độ 999999 milli-degree. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "valid=true nghĩa bất kỳ số nào cũng hợp lệ.",
+        "Giữ nguyên queue và không pop",
+        "Reject invalid ngay, không enqueue"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "R2 range explicit, valid flag không đủ để tin data. Test hai biên −40000 và 125000, ngoài mỗi biên một đơn vị. Không được suy: valid=true nghĩa bất kỳ số nào cũng hợp lệ."
+    },
+    {
+      "id": "t41-q11",
+      "type": "Tình huống",
+      "topic": "Data ownership & durability",
+      "prompt": "Consumer gặp storage failure. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Drain seq0,1,2,3 đúng FIFO, không lặp",
+        "Giữ nguyên queue và không pop",
+        "Pop rồi retry vô hạn vẫn bảo toàn mọi record."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Model storage_ok là precondition, không phải durability acknowledgment thực. Feed storage_ok=false, so used/head/snapshot; thiết kế ack stage ngoài model. Không được suy: Pop rồi retry vô hạn vẫn bảo toàn mọi record."
+    },
+    {
+      "id": "t41-q12",
+      "type": "Đọc code",
+      "topic": "Bounded queue & backpressure",
+      "prompt": "Storage hồi phục. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Drain seq0,1,2,3 đúng FIFO, không lặp",
+        "In log nhiều thread chứng minh FIFO.",
+        "Stale, mặc dù service chạy"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "head tăng modulo CAP, used giảm. Assert thứ tự tại điểm pop, không dựa vào printf sau unlock. Không được suy: In log nhiều thread chứng minh FIFO."
+    },
+    {
+      "id": "t41-q13",
+      "type": "Dự đoán",
+      "topic": "Health & fault policy",
+      "prompt": "Last sample age 900ms. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Process running thì health luôn tốt.",
+        "Đo sizeof trên target, không áp host RAM",
+        "Stale, mặc dù service chạy"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Deadline freshness khác liveness; age cần cùng monotonic domain. Tạo clock giả và threshold 500ms; kiểm == biên theo policy. Không được suy: Process running thì health luôn tốt."
+    },
+    {
+      "id": "t41-q14",
+      "type": "Debug",
+      "topic": "Hardware & resource budgets",
+      "prompt": "Guest dùng CAP4 và target ABI khác. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Có khả năng duplicate khi retry; cần idempotency",
+        "Đo sizeof trên target, không áp host RAM",
+        "Payload size trên giấy bằng tổng RAM service."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Padding/ABI và runtime overhead phụ thuộc toolchain/config. Cross-build size, quan sát RSS board với cùng load. Không được suy: Payload size trên giấy bằng tổng RAM service."
+    },
+    {
+      "id": "t41-q15",
+      "type": "Tình huống",
+      "topic": "ADR & trust boundary",
+      "prompt": "Crash sau ghi trước ack. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Có khả năng duplicate khi retry; cần idempotency",
+        "fsync xong là không bao giờ duplicate.",
+        "Chỉ pass contract host; hardware NOT RUN"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Durability và ack là hai event khác nhau, transaction không tự có. Fault injection trong disposable directory; kiểm record ID sau recovery. Không được suy: fsync xong là không bao giờ duplicate."
+    },
+    {
+      "id": "t41-q16",
+      "type": "Dự đoán",
+      "topic": "Acceptance & integration plan",
+      "prompt": "Host model báo PASS nhưng board chưa có. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Acceptance hoàn thành và sẵn sàng production.",
+        "Reject seq4, drops=1, used=4",
+        "Chỉ pass contract host; hardware NOT RUN"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Bằng chứng không vượt ranh giới đo; no actual storage/network in model. Ma trận R1–R6 cùng test tier, log, missing evidence và owner. Không được suy: Acceptance hoàn thành và sẵn sàng production."
+    },
+    {
+      "id": "t41-q17",
+      "type": "Đúng / Sai",
+      "topic": "Evidence",
+      "prompt": "Có thể dùng kết quả model host để kết luận board thật có hành vi giống hệt.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t41-q18",
+      "type": "Chọn nhiều",
+      "topic": "Evidence",
+      "prompt": "Để kiểm kết luận trong tình huống đầu, chọn các bằng chứng phù hợp.",
+      "options": [
+        "So snapshot từng slot và counter trước/sau.",
+        "Ma trận R→design→test→artifact; mỗi requirement ghi PASS, FAIL hoặc NOT RUN theo môi trường thực.",
+        "Queue phải tự động grow để không mất sample."
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Drop-newest bảo toàn thứ tự record accepted; không overwrite head. Ma trận R→design→test→artifact; mỗi requirement ghi PASS, FAIL hoặc NOT RUN theo môi trường thực."
+    },
+    {
+      "id": "t41-q19",
+      "type": "Tự luận",
+      "topic": "Engineering",
+      "prompt": "Giải thích cơ chế và thiết kế test âm: Thiết kế ma trận R1–R6, bổ sung mock durability ack và crash/replay scenario. Dùng sample ID làm oracle; ghi hai ADR, một risk table và kế hoạch test host/guest/hardware. Không cần thiết bị thật để hoàn thành thiết kế.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Trong bản copy bỏ kiểm storage_ok hoặc sửa full thành overwrite; test state preservation và sequence FIFO phải bắt lỗi. Khôi phục, thêm boundary range, wrap-around và counter test."
+    },
+    {
+      "id": "t41-q20",
+      "type": "Đọc code",
+      "topic": "Model",
+      "prompt": "Khi chạy model, oracle chính là gì?",
+      "options": [
+        "PASS: bounded queue, ordered drain, storage failure retains data, drop observable",
+        "Mọi output đều chứng minh hardware.",
+        "Không cần kiểm return/state."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "push kiểm valid và milli trước capacity; sample invalid trả false nhưng không tăng drops (production cần invalid counter riêng). g.q nhận struct copy, head không đổi khi enqueue. pop chỉ thành công khi storage_ok và used>0; không có actual I/O. main inject bốn record và một overflow, giữ queue khi fail, drain đúng thứ tự sau recovery, kiểm empty và invalid. Hãy bổ sung test wrap-around: enqueue 0..3, pop hai, push 5 và 6, drain 2,3,5,6. Sequence không phải chỉ số slot. Với concurrency thật cần lock/atomic protocol; nếu consumer chạy nhiều thread, storage commit ordering không tự theo FIFO. PASS: bounded queue, ordered drain, storage failure retains data, drop observable"
+    },
+    {
+      "id": "t41-q21",
+      "type": "Chọn nhiều",
+      "topic": "Engineering",
+      "prompt": "Chọn hai thao tác đúng khi sửa một lỗi trong model.",
+      "options": [
+        "Giữ baseline và predicted result",
+        "Thay một điều kiện, chạy negative và regression",
+        "Chỉnh assertion chỉ để báo PASS"
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Trong bản copy bỏ kiểm storage_ok hoặc sửa full thành overwrite; test state preservation và sequence FIFO phải bắt lỗi. Khôi phục, thêm boundary range, wrap-around và counter test."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t41-c1",
+      "topic": "Requirement traceability",
+      "front": "Requirement traceability: giải thích cơ chế, ví dụ và biên?",
+      "back": "Đặt mã R1 lấy mẫu mục tiêu 10 Hz, R2 range hợp lệ, R3 queue bounded, R4 FIFO các record accepted, R5 lỗi storage không làm mất silently, R6 trạng thái freshness không quá 500 ms. Với mỗi requirement ghi tolerance, điều kiện load, môi trường và test ID. Fixture chỉ chứng minh R2–R5 ở mức model; R1 và R6 cần thời gian thật. Với khoảng lấy mẫu 100 ms, test guest ghi sequence và monotonic timestamp; không kết luận chính xác tần số từ số vòng while. Tách loss do nguồn, queue overflow, storage và publish. Ma trận R→design→test→artifact; mỗi requirement ghi PASS, FAIL hoặc NOT RUN theo môi trường thực."
+    },
+    {
+      "id": "t41-c2",
+      "topic": "Architecture & boundaries",
+      "front": "Architecture & boundaries: giải thích cơ chế, ví dụ và biên?",
+      "back": "Data plane: hwmon hoặc IIO adapter → sample validation → bounded queue → storage writer → output. Control plane: cấu hình, start/stop, health. Observability đọc counter/snapshot, không được biến logging thành một đường blocking không giới hạn. Chọn API kernel hiện có trước khi viết driver; xác nhận ABI cho đúng sensor. Adapter trả error cùng source identity; sample mang sequence, monotonic ms, milli-degree và valid. Không đưa file descriptor sensor hay pointer stack vào queue; truyền value nhỏ hoặc định nghĩa rõ ownership khi dùng buffer. Contract từng boundary: range, ownership, error, timeout, lifetime; mock một boundary mỗi test."
+    },
+    {
+      "id": "t41-c3",
+      "topic": "Data ownership & durability",
+      "front": "Data ownership & durability: giải thích cơ chế, ví dụ và biên?",
+      "back": "Producer gán sequence trước khi enqueue, queue sao chép struct value; consumer sở hữu snapshot khi pop. Model pop chỉ được chạy khi storage_ok true (giả thiết mock). Thực tế cần peek/reserve, write, check length, fsync theo durability contract rồi ack/dequeue; crash giữa commit và ack có thể phát lại, cần định danh/dedup. fsync file không tự bảo đảm metadata directory của rename. Record seq=10 đã nằm queue nhưng chưa flush, power loss có thể mất; đừng báo durable. Storage full phải làm rõ pause/drop, retry bounded và observable. Lập state accepted/in-flight/committed/failed; test crash/restart, partial write, ENOSPC trong guest file sandbox."
+    },
+    {
+      "id": "t41-c4",
+      "topic": "Bounded queue & backpressure",
+      "front": "Bounded queue & backpressure: giải thích cơ chế, ví dụ và biên?",
+      "back": "Circular FIFO giữ head, used và tail=(head+used)%CAP; full không overwrite accepted trong drop-newest policy. Drop counter tăng riêng với invalid sample; không block vô hạn acquisition. Tùy ứng dụng có thể chọn drop-oldest để ưu tiên freshness hoặc block với timeout; ADR phải ghi trade-off. CAP=4, bốn sample seq0..3; seq4 đến khi full bị từ chối, drops=1; sau recovery drain 0..3. Thêm writer/reader thực cần đồng bộ và kiểm invariant, model không thread-safe. Test empty, full, wrap-around, drain/recovery, sequence gaps; đo độ dài stall cần chịu và memory budget."
+    },
+    {
+      "id": "t41-c5",
+      "topic": "Health & fault policy",
+      "front": "Health & fault policy: giải thích cơ chế, ví dụ và biên?",
+      "back": "Tách source_ok, storage_ok, freshness, last_error, accepted/dropped/invalid, queue occupancy, last committed seq. Tuổi mẫu dùng monotonic cùng boot, không subtract timestamp giữa hai máy. Failure policy được chọn theo use case: degraded có thể lưu nhưng không report healthy; stale sample không được coi mới. Nếu sensor ngắt, process service vẫn running và last_value còn 25 °C, age=900 ms vượt ngưỡng 500 → stale. Khi recover xóa health lỗi theo điều kiện xác nhận, không reset counters tùy ý. Health snapshot gắn monotonic timestamp; input invalid, stall, recovery và reboot là test riêng."
+    },
+    {
+      "id": "t41-c6",
+      "topic": "Hardware & resource budgets",
+      "front": "Hardware & resource budgets: giải thích cơ chế, ví dụ và biên?",
+      "back": "Đọc sơ đồ board/datasheet, bus rate, nguồn/power sequencing, storage endurance, thermal, RAM và boot budget. I²C sample rate còn tùy conversion time, bus contention và scheduler; 10 Hz yêu cầu end-to-end deadline chứ không chỉ clock I²C. Ghi budget và measurement method trước. CAP=4 chỉ nắm 4 record, payload RAM = 4*sizeof(sample) chưa gồm overhead. Dùng sizeof khi build target để tính padding; không dựa trên ABI host. Không ghi flash thường xuyên không giới hạn. Artifact: board revision, config, memory measurement, sample duration, disk usage và tuổi lưu trữ; host fixture không đo chúng."
+    },
+    {
+      "id": "t41-c7",
+      "topic": "ADR & trust boundary",
+      "front": "ADR & trust boundary: giải thích cơ chế, ví dụ và biên?",
+      "back": "ADR 001 dùng kernel hwmon ABI hoặc adapter chuẩn thay custom driver khi phần cứng đã hỗ trợ; giảm maintenance nhưng phải kiểm quyền và units. ADR 002 drop newest bounded để bảo toàn accepted FIFO, chấp nhận gaps có counter; nếu yêu cầu chỉ newest, đổi policy và oracle. Chỉ service cần thiết có quyền truy cập device, config được validate, output read-only với người tiêu thụ. Ràng buộc input size/range, file directory ownership và quyền tối thiểu; không nhận chuỗi command từ network. Ghi threat model defensive: nguồn dữ liệu lỗi, cấu hình sai, storage đầy, stale health. Review ADR gồm context, decision, alternatives, consequences và conditions to revisit; test quyền least privilege và config malformed trong môi trường riêng."
+    },
+    {
+      "id": "t41-c8",
+      "topic": "Acceptance & integration plan",
+      "front": "Acceptance & integration plan: giải thích cơ chế, ví dụ và biên?",
+      "back": "Thứ tự phụ thuộc: xác định requirements → interface → model → adapter guest → image → board → soak. Host tests nhanh bắt contract; integration guest bắt ABI và startup; hardware test cần đúng board; release gate đọc manifest, logs và known limitations. Định nghĩa tolerance và test duration có lý do, không dùng số giả. Chọn test R4: inject seq0..3, queue full, stall storage, recover, drain đúng seq và drops=1. Test R1 riêng thu timestamp và deadline misses ở điều kiện load đã ghi; không trộn oracle hai bài. Checklist test IDs, repeatability, predicted/actual, negative case, artifacts và open issues. Nêu criteria fail thay vì chỉ lời khen."
+    },
+    {
+      "id": "t41-c9",
+      "topic": "Requirement traceability",
+      "front": "Dự đoán / debug: Queue vừa full với seq0..3, source gửi seq4",
+      "back": "Drop-newest bảo toàn thứ tự record accepted; không overwrite head. So snapshot từng slot và counter trước/sau. Không được suy: Queue phải tự động grow để không mất sample."
+    },
+    {
+      "id": "t41-c10",
+      "topic": "Architecture & boundaries",
+      "front": "Dự đoán / debug: Adapter phát nhiệt độ 999999 milli-degree",
+      "back": "R2 range explicit, valid flag không đủ để tin data. Test hai biên −40000 và 125000, ngoài mỗi biên một đơn vị. Không được suy: valid=true nghĩa bất kỳ số nào cũng hợp lệ."
+    },
+    {
+      "id": "t41-c11",
+      "topic": "Data ownership & durability",
+      "front": "Dự đoán / debug: Consumer gặp storage failure",
+      "back": "Model storage_ok là precondition, không phải durability acknowledgment thực. Feed storage_ok=false, so used/head/snapshot; thiết kế ack stage ngoài model. Không được suy: Pop rồi retry vô hạn vẫn bảo toàn mọi record."
+    },
+    {
+      "id": "t41-c12",
+      "topic": "Bounded queue & backpressure",
+      "front": "Dự đoán / debug: Storage hồi phục",
+      "back": "head tăng modulo CAP, used giảm. Assert thứ tự tại điểm pop, không dựa vào printf sau unlock. Không được suy: In log nhiều thread chứng minh FIFO."
+    },
+    {
+      "id": "t41-c13",
+      "topic": "Health & fault policy",
+      "front": "Dự đoán / debug: Last sample age 900ms",
+      "back": "Deadline freshness khác liveness; age cần cùng monotonic domain. Tạo clock giả và threshold 500ms; kiểm == biên theo policy. Không được suy: Process running thì health luôn tốt."
+    },
+    {
+      "id": "t41-c14",
+      "topic": "Hardware & resource budgets",
+      "front": "Dự đoán / debug: Guest dùng CAP4 và target ABI khác",
+      "back": "Padding/ABI và runtime overhead phụ thuộc toolchain/config. Cross-build size, quan sát RSS board với cùng load. Không được suy: Payload size trên giấy bằng tổng RAM service."
+    },
+    {
+      "id": "t41-c15",
+      "topic": "ADR & trust boundary",
+      "front": "Dự đoán / debug: Crash sau ghi trước ack",
+      "back": "Durability và ack là hai event khác nhau, transaction không tự có. Fault injection trong disposable directory; kiểm record ID sau recovery. Không được suy: fsync xong là không bao giờ duplicate."
+    },
+    {
+      "id": "t41-c16",
+      "topic": "Acceptance & integration plan",
+      "front": "Dự đoán / debug: Host model báo PASS nhưng board chưa có",
+      "back": "Bằng chứng không vượt ranh giới đo; no actual storage/network in model. Ma trận R1–R6 cùng test tier, log, missing evidence và owner. Không được suy: Acceptance hoàn thành và sẵn sàng production."
+    },
+    {
+      "id": "t41-c17",
+      "topic": "Evidence",
+      "front": "Host model chứng minh tới đâu?",
+      "back": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t41-c18",
+      "topic": "Evidence",
+      "front": "Cần kiểm gì trước khi chấp nhận case 1?",
+      "back": "Drop-newest bảo toàn thứ tự record accepted; không overwrite head. Ma trận R→design→test→artifact; mỗi requirement ghi PASS, FAIL hoặc NOT RUN theo môi trường thực."
+    },
+    {
+      "id": "t41-c19",
+      "topic": "Engineering",
+      "front": "Quy trình independent challenge?",
+      "back": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Trong bản copy bỏ kiểm storage_ok hoặc sửa full thành overwrite; test state preservation và sequence FIFO phải bắt lỗi. Khôi phục, thêm boundary range, wrap-around và counter test."
+    },
+    {
+      "id": "t41-c20",
+      "topic": "Model",
+      "front": "Bất biến trong mã model?",
+      "back": "push kiểm valid và milli trước capacity; sample invalid trả false nhưng không tăng drops (production cần invalid counter riêng). g.q nhận struct copy, head không đổi khi enqueue. pop chỉ thành công khi storage_ok và used>0; không có actual I/O. main inject bốn record và một overflow, giữ queue khi fail, drain đúng thứ tự sau recovery, kiểm empty và invalid. Hãy bổ sung test wrap-around: enqueue 0..3, pop hai, push 5 và 6, drain 2,3,5,6. Sequence không phải chỉ số slot. Với concurrency thật cần lock/atomic protocol; nếu consumer chạy nhiều thread, storage commit ordering không tự theo FIFO. PASS: bounded queue, ordered drain, storage failure retains data, drop observable"
+    },
+    {
+      "id": "t41-c21",
+      "topic": "Engineering",
+      "front": "Vì sao negative và regression cần tách?",
+      "back": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Trong bản copy bỏ kiểm storage_ok hoặc sửa full thành overwrite; test state preservation và sequence FIFO phải bắt lỗi. Khôi phục, thêm boundary range, wrap-around và counter test."
+    }
+  ]
+}

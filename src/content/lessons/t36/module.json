@@ -1,0 +1,627 @@
+{
+  "id": "t36",
+  "summary": "P4 tích hợp sensor, hysteresis, freshness, fault latch và kiểm chứng cold boot.",
+  "objectives": [
+    "P4 sensor input and PWM/GPIO output integration",
+    "Sample interval, conversion, units and threshold/hysteresis",
+    "Service configuration, startup/shutdown and watchdog policy",
+    "Fault handling, unavailable sensor and safe output"
+  ],
+  "diagram": [
+    [
+      "P4 architecture",
+      "Tách input, policy, output và observability thành contract riêng."
+    ],
+    [
+      "Hysteresis",
+      "Hai ngưỡng tránh chatter quanh một threshold."
+    ],
+    [
+      "Freshness và sample interval",
+      "Không có sample mới phải phát hiện bằng thời gian."
+    ],
+    [
+      "Fault latch",
+      "Lỗi cần trạng thái lưu giữ đến explicit recovery."
+    ],
+    [
+      "Output mapping",
+      "Mode logical ánh xạ sang yêu cầu duty có giới hạn."
+    ],
+    [
+      "Service lifecycle",
+      "PID1/init quản lý daemon, startup/shutdown có thứ tự."
+    ]
+  ],
+  "interviews": [
+    "Giải thích P4 architecture; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Hysteresis; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Freshness và sample interval; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Fault latch; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Output mapping; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Service lifecycle; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Soak và restart; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Release gate; cơ chế, giới hạn và ví dụ?"
+  ],
+  "check": [
+    "P4 architecture — giải thích cơ chế và kiểm",
+    "Hysteresis — giải thích cơ chế và kiểm",
+    "Freshness và sample interval — giải thích cơ chế và kiểm",
+    "Fault latch — giải thích cơ chế và kiểm",
+    "Output mapping — giải thích cơ chế và kiểm",
+    "Service lifecycle — giải thích cơ chế và kiểm"
+  ],
+  "ai": "Nhận định AI cần review: Ghép mọi thứ trong một loop không cần interface. Kiểm bằng source đúng tag, model âm và independent oracle. Vẽ flow, kiểm data ownership và tách host model từ guest adapter.",
+  "resources": [
+    [
+      "Hwmon ABI",
+      "https://docs.kernel.org/6.12/hwmon/sysfs-interface.html"
+    ],
+    [
+      "PWM API",
+      "https://docs.kernel.org/6.12/driver-api/pwm.html"
+    ],
+    [
+      "Linux timers",
+      "https://docs.kernel.org/6.12/timers/index.html"
+    ],
+    [
+      "Kernel watchdog API",
+      "https://docs.kernel.org/6.12/watchdog/watchdog-api.html"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t36-l1",
+      "title": "Kiểm model: P4 • thiết bị giám sát",
+      "goal": "Kết nối cảm biến với báo trạng thái, tái lập từ boot lạnh.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+      "tools": "GCC, Make, notebook",
+      "minutes": 60,
+      "commands": "cd labs/t36\nmake check",
+      "steps": [
+        "Dự đoán các assertion/output, ghi state trước/sau.",
+        "Chạy make check ghi actual.",
+        "Thử mutation trong bản sao, sửa và kiểm lại."
+      ],
+      "expected": "PASS: hysteresis, freshness, latch, explicit recovery, three restarts",
+      "why": "update chỉ thay have/when/hot khi valid event; invalid hoặc regression latch. reset chỉ có hiệu lực trong nhánh valid event. Sau đó precedence FAULT, STARTUP, stale, rồi hot/normal. duty dùng table indexed bởi enum do update tạo, không nhận giá trị ngoài miền từ user. main chạy ba state mới, kiểm thresholds và fault latch. Model chưa tích hợp T35 adapter hay T30 real backend; integration contract và smoke test là công việc guest cần thực hiện, không claim đã chạy. Có thể thêm adapter mock để inject EIO và xác nhận UNKNOWN theo T30.",
+      "pitfall": "Mặc định NORMAL.",
+      "debug": "Test zero state và no event.",
+      "criteria": [
+        "Prediction khớp oracle",
+        "Có một negative và repaired PASS"
+      ],
+      "extra": "Viết oracle độc lập 10 chuỗi, kiểm 499/500ms, regression clock, invalid events, reset và backend EIO; lập bảng release/rollback cho P4.",
+      "hints": [
+        "Tách input, policy, output và observability thành contract riêng.",
+        "Test zero state và no event."
+      ],
+      "solution": "PASS: hysteresis, freshness, latch, explicit recovery, three restarts Đổi leave threshold thành 60000 trong copy: HOT 57000 phải thất bại; đổi reset thành auto-clear, case t506 phải bắt lỗi."
+    },
+    {
+      "id": "t36-l2",
+      "title": "Source walk và phản ví dụ: Fault latch",
+      "goal": "Lần theo contract thật và giới hạn.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+      "tools": "Source upstream, tài liệu chính thức, notebook",
+      "minutes": 60,
+      "commands": "# Đọc source đúng tag; xem link ở phần tài liệu\ncd labs/t36\nmake check",
+      "steps": [
+        "Tra hai reference và tìm caller/config.",
+        "So tình huống 3/4 với source, xác định nơi update state.",
+        "Viết table assumptions/evidence/limit."
+      ],
+      "expected": "NORMAL",
+      "why": "Leave threshold inclusive55000.",
+      "pitfall": "Phải thấp hơn55000 mới thoát.",
+      "debug": "Boundary assertion.",
+      "criteria": [
+        "Có ít nhất hai nguồn",
+        "Nêu đúng assumption và phản ví dụ"
+      ],
+      "extra": "Đóng gói service, khởi động qua script init của image lab",
+      "hints": [
+        "Lỗi cần trạng thái lưu giữ đến explicit recovery.",
+        "Boundary assertion."
+      ],
+      "solution": "Leave threshold inclusive55000. Boundary assertion."
+    },
+    {
+      "id": "t36-l4",
+      "title": "Kiểm chứng tích hợp: Release gate",
+      "goal": "Ma trận 6 chuyển trạng thái, 3 lần restart, 30 phút soak và capture có nhãn SIM hoặc HW",
+      "env": "Guest Linux/board riêng nếu có; không có thì offline/source review, ghi PENDING.",
+      "tools": "Notebook, tool theo tài liệu",
+      "minutes": 90,
+      "commands": "# Xem lệnh và điều kiện tại phần lab 2/3 của bài\ncd labs/t36\nmake check",
+      "steps": [
+        "Lập baseline với version/config, giữ hash.",
+        "Thực hiện thao tác được phép trong môi trường lab hoặc vẽ plan nếu thiếu.",
+        "So evidence và nêu recovery/limitation."
+      ],
+      "expected": "Chỉ chứng minh FSM deterministic",
+      "why": "Không có guest service/cold boot/soak thực.",
+      "pitfall": "P4 board đã sẵn sàng production.",
+      "debug": "Tách model, guest restart, cold cycle và 30min soak.",
+      "criteria": [
+        "Evidence table có version",
+        "Không bịa guest/board result"
+      ],
+      "extra": "Thi tháng 9 và tag P4. Demo lần boot sạch",
+      "hints": [
+        "Kết quả acceptance phải nối yêu cầu với evidence và rollback.",
+        "Tách model, guest restart, cold cycle và 30min soak."
+      ],
+      "solution": "Không có guest service/cold boot/soak thực. Lập service config của guest P4, dùng input T35 và output T30 qua adapter abstraction. Review init system của rootfs đúng artifact; ghi startup readiness sau valid initialization, không chỉnh production service. Chạy guest riêng nếu có, lấy log 3 lần restart và 30 phút soak, ghi monotonic times, loss/error count. Thử simulated sensor unavailable rồi recovered, explicit reset theo contract. Không ngắt nguồn thật hoặc điều khiển actuator. Nếu chưa có guest, chạy deterministic host model ba lần và lập acceptance matrix với pending rõ."
+    }
+  ],
+  "challenge": {
+    "id": "t36-l3",
+    "title": "Thử thách độc lập: P4 • thiết bị giám sát",
+    "goal": "Viết oracle độc lập 10 chuỗi, kiểm 499/500ms, regression clock, invalid events, reset và backend EIO; lập bảng release/rollback cho P4.",
+    "env": "Linux/WSL2/VM, GCC, Make, Python3 nếu cần. Dùng bản copy; không root, không tác động board.",
+    "tools": "GCC, Make, notebook",
+    "minutes": 80,
+    "commands": "cd labs/t36\nmake check",
+    "steps": [
+      "Viết prediction và test thêm trước khi xem hint.",
+      "Tái hiện mutation trong copy, ghi failure.",
+      "Sửa, chạy lại; viết RCA và giới hạn."
+    ],
+    "expected": "PASS: hysteresis, freshness, latch, explicit recovery, three restarts; test bổ sung phải bắt lỗi.",
+    "why": "update chỉ thay have/when/hot khi valid event; invalid hoặc regression latch. reset chỉ có hiệu lực trong nhánh valid event. Sau đó precedence FAULT, STARTUP, stale, rồi hot/normal. duty dùng table indexed bởi enum do update tạo, không nhận giá trị ngoài miền từ user. main chạy ba state mới, kiểm thresholds và fault latch. Model chưa tích hợp T35 adapter hay T30 real backend; integration contract và smoke test là công việc guest cần thực hiện, không claim đã chạy. Có thể thêm adapter mock để inject EIO và xác nhận UNKNOWN theo T30.",
+    "pitfall": "P4 board đã sẵn sàng production.",
+    "debug": "Tách model, guest restart, cold cycle và 30min soak.",
+    "criteria": [
+      "Test thêm có independent oracle",
+      "Negative/repaired logs"
+    ],
+    "extra": "Thi tháng 9 và tag P4. Demo lần boot sạch",
+    "hints": [
+      "Kết quả acceptance phải nối yêu cầu với evidence và rollback.",
+      "Đổi leave threshold thành 60000 trong copy: HOT 57000 phải thất bại; đổi reset thành auto-clear, case t506 phải bắt lỗi."
+    ],
+    "solution": "Đổi leave threshold thành 60000 trong copy: HOT 57000 phải thất bại; đổi reset thành auto-clear, case t506 phải bắt lỗi."
+  },
+  "quiz": [
+    {
+      "id": "t36-q1",
+      "type": "Chọn một",
+      "topic": "P4 architecture",
+      "prompt": "Nhận định chính xác về P4 architecture trong chương này?",
+      "options": [
+        "Tách input, policy, output và observability thành contract riêng.",
+        "Ghép mọi thứ trong một loop không cần interface.",
+        "Hai ngưỡng tránh chatter quanh một threshold."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Adapter T35 lấy valid sample milli°C với monotonic timestamp; policy quyết định mode; output backend T30 nhận duty cap và apply; log chứa sequence/time/state/result. Không bind lỗi input vào logic sysfs cụ thể. Dependency injection cho phép test policy trước device. Fixture nhận event có valid/temp/now; nếu không có event, age tăng nhưng không update timestamp. Service thật có error path riêng. Vẽ flow, kiểm data ownership và tách host model từ guest adapter."
+    },
+    {
+      "id": "t36-q2",
+      "type": "Chọn một",
+      "topic": "Hysteresis",
+      "prompt": "Nhận định chính xác về Hysteresis trong chương này?",
+      "options": [
+        "57000 luôn NORMAL vì dưới60000.",
+        "Không có sample mới phải phát hiện bằng thời gian.",
+        "Hai ngưỡng tránh chatter quanh một threshold."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Khi chưa hot, temp≥60000 m°C chuyển HOT. Khi hot, temp≤55000 thoát; khoảng giữa giữ state cũ. Không dùng một if duy nhất khiến output nhảy mỗi nhiễu nhỏ. Hysteresis khác debounce time. 59000 NORMAL, 60000 HOT, 57000 vẫn HOT, 55000 NORMAL. Cùng 57000 có thể khác mode tùy history. Test chuỗi, exact boundaries và previous state."
+    },
+    {
+      "id": "t36-q3",
+      "type": "Chọn một",
+      "topic": "Freshness và sample interval",
+      "prompt": "Nhận định chính xác về Freshness và sample interval trong chương này?",
+      "options": [
+        "Lỗi cần trạng thái lưu giữ đến explicit recovery.",
+        "Không có sample mới phải phát hiện bằng thời gian.",
+        "Read loop chạy thì sensor luôn fresh."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Monotonic clock phù hợp elapsed time; age>=500 ms là STALE khi không latch. Sample interval giả định phải thấp hơn budget stale, scheduler delay và bus latency ảnh hưởng. Không update when khi poll không có mẫu mới. Last valid t4, now504 no event age500→STALE. Không lấy wall clock timezone làm căn cứ elapsed. Time boundary test và log time acceptance."
+    },
+    {
+      "id": "t36-q4",
+      "type": "Chọn một",
+      "topic": "Fault latch",
+      "prompt": "Nhận định chính xác về Fault latch trong chương này?",
+      "options": [
+        "Lỗi cần trạng thái lưu giữ đến explicit recovery.",
+        "Mẫu tốt tiếp theo luôn tự recover.",
+        "Mode logical ánh xạ sang yêu cầu duty có giới hạn."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Invalid event hoặc time regression latch FAULT. Fresh valid sample sau fault không tự clear; explicit reset cùng valid sample mới clear. Policy phải xác định fault precedence hơn stale/hot, và backend failure riêng. t505 invalid→FAULT, t506 valid reset false vẫn FAULT, t507 valid reset true→NORMAL. Test sequence và original error, không claim physical safe từ duty."
+    },
+    {
+      "id": "t36-q5",
+      "type": "Chọn một",
+      "topic": "Output mapping",
+      "prompt": "Nhận định chính xác về Output mapping trong chương này?",
+      "options": [
+        "0% duty đồng nghĩa actuator điện an toàn tuyệt đối.",
+        "PID1/init quản lý daemon, startup/shutdown có thứ tự.",
+        "Mode logical ánh xạ sang yêu cầu duty có giới hạn."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Mode enum cố định: STARTUP0 NORMAL20 HOT60 STALE5 FAULT0. T30 cap 60%, fixed period1ms, polarity tùy config; disable/zero duty không bảo đảm mức điện an toàn với mọi provider. Consumer không tự ghi register. HOT60% của 1ms =600000ns; FAULT0 là request. Backend apply lỗi phải ghi UNKNOWN khi fallback fail. Tách requested/apply/physical đo; review T30 fallback."
+    },
+    {
+      "id": "t36-q6",
+      "type": "Chọn một",
+      "topic": "Service lifecycle",
+      "prompt": "Nhận định chính xác về Service lifecycle trong chương này?",
+      "options": [
+        "Acceptance gồm thời gian và lỗi, không chỉ happy path.",
+        "PID1/init quản lý daemon, startup/shutdown có thứ tự.",
+        "Process started nghĩa P4 ready."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Daemon validate config, discover sensor/output, initialize state STARTUP, poll with bounded interval, log valid/invalid. Shutdown dừng producer, release backend và xác minh theo contract; system watchdog nếu có policy thiết kế độc lập. Không lạm dụng restart để che lỗi. Init script của image lab hoặc systemd unit phù hợp rootfs; log readiness sau setup hoàn tất, không chỉ process spawn. Service logs, readiness, restart count và resource closure."
+    },
+    {
+      "id": "t36-q7",
+      "type": "Chọn một",
+      "topic": "Soak và restart",
+      "prompt": "Nhận định chính xác về Soak và restart trong chương này?",
+      "options": [
+        "Acceptance gồm thời gian và lỗi, không chỉ happy path.",
+        "Loop model 3 lần chứng minh cold boot vật lý.",
+        "Kết quả acceptance phải nối yêu cầu với evidence và rollback."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Cần test thay đổi sample, stale, fault/recovery, 3 restart độc lập và soak 30 phút trên guest/HW nếu có. Synthetic model có thể chạy nhanh nhiều sequence nhưng không chứng minh 30 phút wall time. Measure loss, latency, CPU/memory nếu yêu cầu. main lặp ba state mới, kiểm mỗi transition. Đây là restart mô hình, không power cycle. Ghi SIM/HW, actual timestamps và known-good hash."
+    },
+    {
+      "id": "t36-q8",
+      "type": "Chọn một",
+      "topic": "Release gate",
+      "prompt": "Nhận định chính xác về Release gate trong chương này?",
+      "options": [
+        "Model PASS đủ để release thiết bị.",
+        "Tách input, policy, output và observability thành contract riêng.",
+        "Kết quả acceptance phải nối yêu cầu với evidence và rollback."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Config version, artifact identity, thresholds, sample age, output mapping và failure behavior cần manifest; rootfs service dependencies từ T32, hardware measurement riêng. Không release nếu chưa có required safety evidence. Tạo bảng six transitions, test reset, invalid, stale; ghi pending 30min soak và board. Review acceptance matrix, boot log và measurement nếu có."
+    },
+    {
+      "id": "t36-q9",
+      "type": "Dự đoán",
+      "topic": "P4 architecture",
+      "prompt": "Startup chưa có sample. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "STARTUP duty0",
+        "Mặc định NORMAL.",
+        "NORMAL rồi HOT"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "have=false; chưa đủ dữ liệu khỏe. Test zero state và no event. Không được suy: Mặc định NORMAL."
+    },
+    {
+      "id": "t36-q10",
+      "type": "Debug",
+      "topic": "Hysteresis",
+      "prompt": "Sample59000 rồi60000. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "60000 vẫn NORMAL.",
+        "Vẫn HOT",
+        "NORMAL rồi HOT"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Enter threshold inclusive60000. Trace update at consecutive times. Không được suy: 60000 vẫn NORMAL."
+    },
+    {
+      "id": "t36-q11",
+      "type": "Tình huống",
+      "topic": "Freshness và sample interval",
+      "prompt": "HOT, sample57000. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "NORMAL",
+        "Vẫn HOT",
+        "Downward crossing dưới60000 thoát ngay."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Hysteresis giữ state giữa ngưỡng. Test same temp sau hot/nonhot. Không được suy: Downward crossing dưới60000 thoát ngay."
+    },
+    {
+      "id": "t36-q12",
+      "type": "Đọc code",
+      "topic": "Fault latch",
+      "prompt": "HOT, sample55000. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "NORMAL",
+        "Phải thấp hơn55000 mới thoát.",
+        "STALE"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Leave threshold inclusive55000. Boundary assertion. Không được suy: Phải thấp hơn55000 mới thoát."
+    },
+    {
+      "id": "t36-q13",
+      "type": "Dự đoán",
+      "topic": "Output mapping",
+      "prompt": "Last valid t4, now504. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Dùng timestamp hiện tại để reset age.",
+        "FAULT đến explicit reset",
+        "STALE"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Age500, no event, latch false. Test t503/t504 và missing input. Không được suy: Dùng timestamp hiện tại để reset age."
+    },
+    {
+      "id": "t36-q14",
+      "type": "Debug",
+      "topic": "Service lifecycle",
+      "prompt": "Invalid event rồi fresh. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Request600000ns",
+        "FAULT đến explicit reset",
+        "Sample valid sau lỗi tự clear."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Fault latch được giữ. Test t505,506,507. Không được suy: Sample valid sau lỗi tự clear."
+    },
+    {
+      "id": "t36-q15",
+      "type": "Tình huống",
+      "topic": "Soak và restart",
+      "prompt": "HOT duty60%, period1ms. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Request600000ns",
+        "Đã đo waveform an toàn.",
+        "Chỉ chứng minh FSM deterministic"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Mapping logical, backend/physical riêng. So policy output, T30 apply result, instrument nếu có. Không được suy: Đã đo waveform an toàn."
+    },
+    {
+      "id": "t36-q16",
+      "type": "Dự đoán",
+      "topic": "Release gate",
+      "prompt": "Ba restart mô hình PASS. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "P4 board đã sẵn sàng production.",
+        "STARTUP duty0",
+        "Chỉ chứng minh FSM deterministic"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Không có guest service/cold boot/soak thực. Tách model, guest restart, cold cycle và 30min soak. Không được suy: P4 board đã sẵn sàng production."
+    },
+    {
+      "id": "t36-q17",
+      "type": "Đúng / Sai",
+      "topic": "Evidence",
+      "prompt": "Có thể dùng kết quả model host để kết luận board thật có hành vi giống hệt.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t36-q18",
+      "type": "Chọn nhiều",
+      "topic": "Evidence",
+      "prompt": "Để kiểm kết luận trong tình huống đầu, chọn các bằng chứng phù hợp.",
+      "options": [
+        "Test zero state và no event.",
+        "Vẽ flow, kiểm data ownership và tách host model từ guest adapter.",
+        "Mặc định NORMAL."
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "have=false; chưa đủ dữ liệu khỏe. Vẽ flow, kiểm data ownership và tách host model từ guest adapter."
+    },
+    {
+      "id": "t36-q19",
+      "type": "Tự luận",
+      "topic": "Engineering",
+      "prompt": "Giải thích cơ chế và thiết kế test âm: Viết oracle độc lập 10 chuỗi, kiểm 499/500ms, regression clock, invalid events, reset và backend EIO; lập bảng release/rollback cho P4.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Đổi leave threshold thành 60000 trong copy: HOT 57000 phải thất bại; đổi reset thành auto-clear, case t506 phải bắt lỗi."
+    },
+    {
+      "id": "t36-q20",
+      "type": "Đọc code",
+      "topic": "Model",
+      "prompt": "Khi chạy model, oracle chính là gì?",
+      "options": [
+        "PASS: hysteresis, freshness, latch, explicit recovery, three restarts",
+        "Mọi output đều chứng minh hardware.",
+        "Không cần kiểm return/state."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "update chỉ thay have/when/hot khi valid event; invalid hoặc regression latch. reset chỉ có hiệu lực trong nhánh valid event. Sau đó precedence FAULT, STARTUP, stale, rồi hot/normal. duty dùng table indexed bởi enum do update tạo, không nhận giá trị ngoài miền từ user. main chạy ba state mới, kiểm thresholds và fault latch. Model chưa tích hợp T35 adapter hay T30 real backend; integration contract và smoke test là công việc guest cần thực hiện, không claim đã chạy. Có thể thêm adapter mock để inject EIO và xác nhận UNKNOWN theo T30. PASS: hysteresis, freshness, latch, explicit recovery, three restarts"
+    },
+    {
+      "id": "t36-q21",
+      "type": "Chọn nhiều",
+      "topic": "Engineering",
+      "prompt": "Chọn hai thao tác đúng khi sửa một lỗi trong model.",
+      "options": [
+        "Giữ baseline và predicted result",
+        "Thay một điều kiện, chạy negative và regression",
+        "Chỉnh assertion chỉ để báo PASS"
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Đổi leave threshold thành 60000 trong copy: HOT 57000 phải thất bại; đổi reset thành auto-clear, case t506 phải bắt lỗi."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t36-c1",
+      "topic": "P4 architecture",
+      "front": "P4 architecture: giải thích cơ chế, ví dụ và biên?",
+      "back": "Adapter T35 lấy valid sample milli°C với monotonic timestamp; policy quyết định mode; output backend T30 nhận duty cap và apply; log chứa sequence/time/state/result. Không bind lỗi input vào logic sysfs cụ thể. Dependency injection cho phép test policy trước device. Fixture nhận event có valid/temp/now; nếu không có event, age tăng nhưng không update timestamp. Service thật có error path riêng. Vẽ flow, kiểm data ownership và tách host model từ guest adapter."
+    },
+    {
+      "id": "t36-c2",
+      "topic": "Hysteresis",
+      "front": "Hysteresis: giải thích cơ chế, ví dụ và biên?",
+      "back": "Khi chưa hot, temp≥60000 m°C chuyển HOT. Khi hot, temp≤55000 thoát; khoảng giữa giữ state cũ. Không dùng một if duy nhất khiến output nhảy mỗi nhiễu nhỏ. Hysteresis khác debounce time. 59000 NORMAL, 60000 HOT, 57000 vẫn HOT, 55000 NORMAL. Cùng 57000 có thể khác mode tùy history. Test chuỗi, exact boundaries và previous state."
+    },
+    {
+      "id": "t36-c3",
+      "topic": "Freshness và sample interval",
+      "front": "Freshness và sample interval: giải thích cơ chế, ví dụ và biên?",
+      "back": "Monotonic clock phù hợp elapsed time; age>=500 ms là STALE khi không latch. Sample interval giả định phải thấp hơn budget stale, scheduler delay và bus latency ảnh hưởng. Không update when khi poll không có mẫu mới. Last valid t4, now504 no event age500→STALE. Không lấy wall clock timezone làm căn cứ elapsed. Time boundary test và log time acceptance."
+    },
+    {
+      "id": "t36-c4",
+      "topic": "Fault latch",
+      "front": "Fault latch: giải thích cơ chế, ví dụ và biên?",
+      "back": "Invalid event hoặc time regression latch FAULT. Fresh valid sample sau fault không tự clear; explicit reset cùng valid sample mới clear. Policy phải xác định fault precedence hơn stale/hot, và backend failure riêng. t505 invalid→FAULT, t506 valid reset false vẫn FAULT, t507 valid reset true→NORMAL. Test sequence và original error, không claim physical safe từ duty."
+    },
+    {
+      "id": "t36-c5",
+      "topic": "Output mapping",
+      "front": "Output mapping: giải thích cơ chế, ví dụ và biên?",
+      "back": "Mode enum cố định: STARTUP0 NORMAL20 HOT60 STALE5 FAULT0. T30 cap 60%, fixed period1ms, polarity tùy config; disable/zero duty không bảo đảm mức điện an toàn với mọi provider. Consumer không tự ghi register. HOT60% của 1ms =600000ns; FAULT0 là request. Backend apply lỗi phải ghi UNKNOWN khi fallback fail. Tách requested/apply/physical đo; review T30 fallback."
+    },
+    {
+      "id": "t36-c6",
+      "topic": "Service lifecycle",
+      "front": "Service lifecycle: giải thích cơ chế, ví dụ và biên?",
+      "back": "Daemon validate config, discover sensor/output, initialize state STARTUP, poll with bounded interval, log valid/invalid. Shutdown dừng producer, release backend và xác minh theo contract; system watchdog nếu có policy thiết kế độc lập. Không lạm dụng restart để che lỗi. Init script của image lab hoặc systemd unit phù hợp rootfs; log readiness sau setup hoàn tất, không chỉ process spawn. Service logs, readiness, restart count và resource closure."
+    },
+    {
+      "id": "t36-c7",
+      "topic": "Soak và restart",
+      "front": "Soak và restart: giải thích cơ chế, ví dụ và biên?",
+      "back": "Cần test thay đổi sample, stale, fault/recovery, 3 restart độc lập và soak 30 phút trên guest/HW nếu có. Synthetic model có thể chạy nhanh nhiều sequence nhưng không chứng minh 30 phút wall time. Measure loss, latency, CPU/memory nếu yêu cầu. main lặp ba state mới, kiểm mỗi transition. Đây là restart mô hình, không power cycle. Ghi SIM/HW, actual timestamps và known-good hash."
+    },
+    {
+      "id": "t36-c8",
+      "topic": "Release gate",
+      "front": "Release gate: giải thích cơ chế, ví dụ và biên?",
+      "back": "Config version, artifact identity, thresholds, sample age, output mapping và failure behavior cần manifest; rootfs service dependencies từ T32, hardware measurement riêng. Không release nếu chưa có required safety evidence. Tạo bảng six transitions, test reset, invalid, stale; ghi pending 30min soak và board. Review acceptance matrix, boot log và measurement nếu có."
+    },
+    {
+      "id": "t36-c9",
+      "topic": "P4 architecture",
+      "front": "Dự đoán / debug: Startup chưa có sample",
+      "back": "have=false; chưa đủ dữ liệu khỏe. Test zero state và no event. Không được suy: Mặc định NORMAL."
+    },
+    {
+      "id": "t36-c10",
+      "topic": "Hysteresis",
+      "front": "Dự đoán / debug: Sample59000 rồi60000",
+      "back": "Enter threshold inclusive60000. Trace update at consecutive times. Không được suy: 60000 vẫn NORMAL."
+    },
+    {
+      "id": "t36-c11",
+      "topic": "Freshness và sample interval",
+      "front": "Dự đoán / debug: HOT, sample57000",
+      "back": "Hysteresis giữ state giữa ngưỡng. Test same temp sau hot/nonhot. Không được suy: Downward crossing dưới60000 thoát ngay."
+    },
+    {
+      "id": "t36-c12",
+      "topic": "Fault latch",
+      "front": "Dự đoán / debug: HOT, sample55000",
+      "back": "Leave threshold inclusive55000. Boundary assertion. Không được suy: Phải thấp hơn55000 mới thoát."
+    },
+    {
+      "id": "t36-c13",
+      "topic": "Output mapping",
+      "front": "Dự đoán / debug: Last valid t4, now504",
+      "back": "Age500, no event, latch false. Test t503/t504 và missing input. Không được suy: Dùng timestamp hiện tại để reset age."
+    },
+    {
+      "id": "t36-c14",
+      "topic": "Service lifecycle",
+      "front": "Dự đoán / debug: Invalid event rồi fresh",
+      "back": "Fault latch được giữ. Test t505,506,507. Không được suy: Sample valid sau lỗi tự clear."
+    },
+    {
+      "id": "t36-c15",
+      "topic": "Soak và restart",
+      "front": "Dự đoán / debug: HOT duty60%, period1ms",
+      "back": "Mapping logical, backend/physical riêng. So policy output, T30 apply result, instrument nếu có. Không được suy: Đã đo waveform an toàn."
+    },
+    {
+      "id": "t36-c16",
+      "topic": "Release gate",
+      "front": "Dự đoán / debug: Ba restart mô hình PASS",
+      "back": "Không có guest service/cold boot/soak thực. Tách model, guest restart, cold cycle và 30min soak. Không được suy: P4 board đã sẵn sàng production."
+    },
+    {
+      "id": "t36-c17",
+      "topic": "Evidence",
+      "front": "Host model chứng minh tới đâu?",
+      "back": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t36-c18",
+      "topic": "Evidence",
+      "front": "Cần kiểm gì trước khi chấp nhận case 1?",
+      "back": "have=false; chưa đủ dữ liệu khỏe. Vẽ flow, kiểm data ownership và tách host model từ guest adapter."
+    },
+    {
+      "id": "t36-c19",
+      "topic": "Engineering",
+      "front": "Quy trình independent challenge?",
+      "back": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Đổi leave threshold thành 60000 trong copy: HOT 57000 phải thất bại; đổi reset thành auto-clear, case t506 phải bắt lỗi."
+    },
+    {
+      "id": "t36-c20",
+      "topic": "Model",
+      "front": "Bất biến trong mã model?",
+      "back": "update chỉ thay have/when/hot khi valid event; invalid hoặc regression latch. reset chỉ có hiệu lực trong nhánh valid event. Sau đó precedence FAULT, STARTUP, stale, rồi hot/normal. duty dùng table indexed bởi enum do update tạo, không nhận giá trị ngoài miền từ user. main chạy ba state mới, kiểm thresholds và fault latch. Model chưa tích hợp T35 adapter hay T30 real backend; integration contract và smoke test là công việc guest cần thực hiện, không claim đã chạy. Có thể thêm adapter mock để inject EIO và xác nhận UNKNOWN theo T30. PASS: hysteresis, freshness, latch, explicit recovery, three restarts"
+    },
+    {
+      "id": "t36-c21",
+      "topic": "Engineering",
+      "front": "Vì sao negative và regression cần tách?",
+      "back": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Đổi leave threshold thành 60000 trong copy: HOT 57000 phải thất bại; đổi reset thành auto-clear, case t506 phải bắt lỗi."
+    }
+  ]
+}
