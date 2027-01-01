@@ -199,17 +199,23 @@ export function CopyText({ text, label }: { text: string; label?: string }) {
   )
 }
 export function Code({ code, lang = 'bash' }: { code: string; lang?: string }) {
+  const {t}=useLocale()
+  const [wrap,setWrap]=useState(false),[lines,setLines]=useState(false)
   return (
-    <div className="code">
+    <div className={'code '+(wrap?'codeWrap ':'')+(lines?'codeLines':'')}>
       <div className="row">
         <small>{lang}</small>
-        <CopyText text={code} />
+        <div className="flex codeActions">
+          <button className="flat" aria-pressed={wrap} onClick={()=>setWrap(!wrap)}>{t('Xuống dòng')}</button>
+          <button className="flat" aria-pressed={lines} onClick={()=>setLines(!lines)}>{t('Số dòng')}</button>
+          <CopyText text={code} />
+        </div>
       </div>
       <Highlight code={code.trimEnd()} language={lang as Language} theme={themes.vsDark}>
         {({ tokens, getLineProps, getTokenProps }) => (
           <pre tabIndex={0} translate="no">
             {tokens.map((l, i) => (
-              <div key={i} {...getLineProps({ line: l })}>
+              <div key={i} data-line={i+1} {...getLineProps({ line: l })}>
                 {l.map((token, j) => (
                   <span key={j} {...getTokenProps({ token })} />
                 ))}
@@ -223,7 +229,7 @@ export function Code({ code, lang = 'bash' }: { code: string; lang?: string }) {
 }
 function FlowMap({ source, course }: { source: string; course: boolean }) {
   const { t } = useLocale()
-
+  const [stepwise,setStepwise]=useState(false),[step,setStep]=useState(0)
   const steps = source
     .trim()
     .split('\n')
@@ -234,9 +240,11 @@ function FlowMap({ source, course }: { source: string; course: boolean }) {
     })
   return (
     <figure className="flowMap" aria-label={t('Sơ đồ luồng thực thi')}>
+      <div className="flowHeader"><small>{t('Sơ đồ luồng thực thi')} · {steps.length} {t('bước')}</small><button className="flat" aria-pressed={stepwise} onClick={()=>{setStepwise(!stepwise);setStep(0)}}>{t(stepwise?'Xem toàn bộ':'Xem từng bước')}</button></div>
+      {stepwise&&<div className="flowStepRail" aria-label={t('Các bước')} >{steps.map(([label],i)=><button key={i} aria-pressed={i===step} title={label} onClick={()=>setStep(i)}>{i+1}</button>)}</div>}
       <ol>
         {steps.map(([label, explanation], i) => (
-          <li key={label + i}>
+          <li key={label + i} hidden={stepwise&&step!==i}>
             <details open>
               <summary>{course ? <CourseText text={label} /> : label}</summary>
               <p>{course ? <CourseText text={explanation} /> : explanation}</p>
@@ -244,6 +252,7 @@ function FlowMap({ source, course }: { source: string; course: boolean }) {
           </li>
         ))}
       </ol>
+      {stepwise&&<div className="row flowNav"><button disabled={step===0} onClick={()=>setStep(step-1)}>{t('Bước trước')}</button><small aria-live="polite">{step+1}/{steps.length}</small><button disabled={step===steps.length-1} onClick={()=>setStep(step+1)}>{t('Bước sau')}</button></div>}
     </figure>
   )
 }

@@ -11,6 +11,7 @@ import {
   ClipboardList,
   FlaskConical,
   FolderKanban,
+  Workflow,
   Layers3,
   LayoutDashboard,
   Map,
@@ -33,6 +34,7 @@ import { byId, modules, ready } from './content'
 import { Dashboard, Analytics } from './features/Dashboard'
 import { Roadmap } from './features/Roadmap'
 import { Projects } from './features/Projects'
+import { Mechanisms } from './features/Mechanisms'
 import { Lesson, Labs } from './features/Lesson'
 import { Cards, Quiz, Terminal } from './features/Practice'
 import { Journal, Notebook } from './features/Notebook'
@@ -47,6 +49,7 @@ const nav = [
       ['', 'Tổng quan', LayoutDashboard],
       ['lo-trinh', 'Lộ trình', Map],
       ['du-an', 'Dự án thực chiến', FolderKanban],
+      ['mo-phong', 'Xưởng mô phỏng', Workflow],
       ['lab', 'Phòng lab', FlaskConical],
       ['terminal', 'Terminal', SquareTerminal],
     ],
@@ -145,6 +148,8 @@ function App() {
         if (w && modules[id])
           return <Lesson w={w} m={modules[id]!} focus={focus} toggleFocus={() => focusOn(!focus)} />
         break
+      case 'mo-phong':
+        return <Mechanisms id={id || ''} />
       case 'du-an':
         return <Projects id={id || ''} />
       case 'lab':

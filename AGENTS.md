@@ -19,3 +19,7 @@
 
 ### Maintain integrated projects
 Read PROJECT_GUIDE.md before changing P1–P5. Keep existing project and milestone IDs, evidence tiers and original lesson progress. Do not migrate or discard evidence silently. Review the upstream docs for each mechanism, keep examples synchronized with labs/projects, update the ZIP and test on Linux. Label HOST versus GUEST/HW explicitly. Never silently mark project results as passed.
+
+### Maintain the progressive reader and workshop
+
+Read [UX_RESEARCH.md](UX_RESEARCH.md). Preserve H2 identities and existing section state when editing explanations. New simulators must be deterministic, explicitly label simplifications, have relevant lesson links and authoritative references, and include unit and interaction tests. Never conflate self-checks, simulated output or flashcard ratings with real lab evidence. Keep code copying independent of wrap and line numbers.

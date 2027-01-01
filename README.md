@@ -152,3 +152,7 @@ terminal history and learning records are not sent to the translation model.
 ### Dự án thực chiến P1–P5
 
 Mở **Dự án thực chiến** ở thanh điều hướng để áp dụng 48 bài vào 5 bài toán tích hợp, với 32 milestone, bằng chứng tự ghi, code kiểm thử và xuất portfolio Markdown. Dữ liệu được backup cùng tiến độ. Đọc [PROJECT_GUIDE.md](PROJECT_GUIDE.md) và [labs/projects/README.md](labs/projects/README.md).
+
+## Reading and interactive mechanism workshop
+
+See [UX_RESEARCH.md](UX_RESEARCH.md) for the educational decisions, limitations and sources. The reader supports full or chunked reading, section-level self-checks, Vietnamese accent-insensitive search, quick flashcard reviews, code wrapping/line numbers and step-by-step flow diagrams. The workshop includes seven local deterministic experiments; compare your predictions with their modeled results, then use the real labs.

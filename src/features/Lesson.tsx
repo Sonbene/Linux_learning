@@ -1,5 +1,5 @@
 import { CourseText, useLocale } from '../lib/locale'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Bookmark, BookOpen, Focus, List, NotebookPen, Minus, Plus, PanelLeft } from 'lucide-react'
 import { allLabs, modules, num, ready, weeks, type Module, type Week } from '../content'
@@ -20,6 +20,8 @@ import {
 } from '../components/common'
 import { Video } from './Roadmap'
 import { createNote } from './Notebook'
+import { chunks, sectionChunk, splitLesson } from '../lib/study'
+import { StudyOverview, ChunkNav, QuickRecall, SectionSearch, SectionStatus } from './StudyTools'
 const mindset = [
   'Cơ chế này giải quyết vấn đề gì? Nếu bỏ nó thì ca nào hỏng đầu tiên?',
   'Lần theo một thao tác từ ứng dụng tới vùng nhớ. Trạng thái nào được chia sẻ?',
@@ -90,6 +92,50 @@ export function Lesson({
   const initial = useRef(p.y)
   const [percent, read] = useState(p.percent)
   const [activeSection, setActiveSection] = useState(0)
+  const markdown = useMemo(() => splitLesson(m.markdown), [m.markdown])
+  const groups = useMemo(() => chunks(markdown), [markdown])
+  const [paged, setPaged] = useState(false)
+  const pagedRef = useRef(false)
+  const [chunk, setChunk] = useState(() => Math.max(0,groups.findIndex(g=>g.key===d.lessonStudy[w.id]?.chunk)))
+  const pending = useRef<number | null>(null)
+  const visible = (i:number) => !paged || (i>=groups[chunk].start && i<=groups[chunk].end)
+  const choose = (n:number) => {
+    if (n<0 || n>=groups.length) return
+    setChunk(n)
+    set((prev)=>({lessonStudy:{...prev.lessonStudy,[w.id]:{...(prev.lessonStudy[w.id]??{sections:{},chunk:'intro'}),chunk:groups[n].key}}}))
+  }
+  function jump(i:number) {
+    show('')
+    if(paged) {
+      const n=sectionChunk(groups,i)
+      if(n!==chunk){pending.current=i;choose(n);return}
+    }
+    requestAnimationFrame(()=>document.getElementById('section-'+i)?.scrollIntoView())
+  }
+  function chooseChunk(n:number){
+    if(n<0||n>=groups.length)return
+    if(n===chunk){jump(groups[n].start);return}
+    pending.current=groups[n].start;choose(n)
+  }
+  function toggleView(){
+    if(paged){
+      pagedRef.current=false
+      setPaged(false)
+      pending.current=activeSection
+    } else {
+      pagedRef.current=true
+      setPaged(true)
+      // A saved group is intentional; otherwise continue near the current heading.
+      const target=d.lessonStudy[w.id]?.chunk?chunk:sectionChunk(groups,activeSection)
+      choose(target)
+      pending.current=groups[target].start
+    }
+  }
+  useLayoutEffect(()=>{
+    if(pending.current===null)return
+    const i=pending.current;pending.current=null
+    requestAnimationFrame(()=>document.getElementById('section-'+i)?.scrollIntoView())
+  },[chunk,paged])
   const record = (v: Partial<typeof p>) =>
     set((prev) => ({
       progress: { ...prev.progress, [w.id]: { ...(prev.progress[w.id] ?? emptyReading), ...v } },
@@ -101,7 +147,7 @@ export function Lesson({
     }))
     let live = true
     const restore = () => {
-      if (!live) return
+      if (!live || pagedRef.current) return
       window.scrollTo(0, initial.current)
     }
     restore()
@@ -114,13 +160,14 @@ export function Lesson({
           100,
           Math.round((100 * y) / Math.max(1, document.documentElement.scrollHeight - innerHeight)),
         )
-      read(progress)
+      if (!pagedRef.current) read(progress)
       const headings = document.querySelectorAll<HTMLElement>('article.prose h2[id^="section-"]')
       let current = 0
-      headings.forEach((heading, i) => {
-        if (heading.getBoundingClientRect().top <= 120) current = i
+      headings.forEach((heading) => {
+        if (heading.getClientRects().length && heading.getBoundingClientRect().top <= 120) current = Number(heading.id.slice(8))
       })
       setActiveSection(current)
+      if (pagedRef.current) return
       clearTimeout(timer)
       save = () => {
         record({ y, percent: progress })
@@ -145,13 +192,6 @@ export function Lesson({
     // Only restore on entry. The route is keyed by stable lesson ID.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [w.id])
-  const markdown = m.markdown
-    .split(/^## /m)
-    .filter(Boolean)
-    .map((part) => {
-      const [title, ...body] = part.split('\n')
-      return { title, body: body.join('\n') }
-    })
   const sections = [
     'Mục tiêu và điều kiện',
     ...markdown.map((s) => s.title),
@@ -171,10 +211,7 @@ export function Lesson({
         <button
           key={s}
           aria-current={activeSection === i ? 'location' : undefined}
-          onClick={() => {
-            show('')
-            requestAnimationFrame(() => document.getElementById(block(i))?.scrollIntoView())
-          }}
+          onClick={() => jump(i)}
         >
           <CourseText text={s} />
         </button>
@@ -228,7 +265,7 @@ export function Lesson({
             <Focus />
           </IconButton>
         </div>
-        <Meter value={percent} />
+        <Meter value={paged ? Math.round((chunk+1)/groups.length*100) : percent} />
       </div>
       <div className="reader">
         <article className="prose" style={{ fontSize: d.font + 'px' }}>
@@ -259,6 +296,9 @@ export function Lesson({
               </div>
             </aside>
           )}
+          <StudyOverview id={w.id} sections={markdown} groups={groups} paged={paged} chunk={chunk} select={chooseChunk} onToggle={toggleView} onSearch={()=>show('Tìm trong bài')} onJump={jump}/>
+          {paged&&<ChunkNav chunk={chunk} total={groups.length} choose={chooseChunk}/>}
+          <div hidden={!visible(0)}>
           <h2 id={block(0)}>{t(sections[0])}</h2>
           <ul>
             {m.objectives.map((s) => (
@@ -291,14 +331,17 @@ export function Lesson({
               'Đọc từng phần theo mục lục. Tự giải thích cơ chế và dự đoán ví dụ trước khi thực hành. Video ở cuối bài là tài liệu bổ trợ.',
             )}
           </p>
-          {markdown.map(({ title, body }, i) => (
-            <section key={title}>
+          </div>
+          {markdown.map((entry, i) => (
+            <section className="lessonSection" key={entry.key} hidden={!visible(i+1)}>
               <h2 id={block(i + 1)}>
-                <CourseText text={title} />
+                <CourseText text={entry.title} />
               </h2>
-              <MD text={body} course />
+              <MD text={entry.body} course />
+              <SectionStatus id={w.id} section={entry}/>
             </section>
           ))}
+          <div hidden={!visible(base)}>
           <h2 id={block(base)}>{t('Sơ đồ cơ chế')}</h2>
           <p>{t('Chọn từng khối để lần theo dữ liệu.')}</p>
           <Diagram m={m} />
@@ -337,6 +380,7 @@ export function Lesson({
             ))}
           </ol>
           <h2 id={block(base + 4)}>{t('Quiz và flashcard')}</h2>
+          <QuickRecall m={m}/>
           <div className="flex">
             <Link className="button" to={'/quiz/' + w.id}>
               {m.quiz.length}
@@ -400,6 +444,8 @@ export function Lesson({
               </Link>
             )}
           </div>
+          </div>
+          {paged&&<ChunkNav chunk={chunk} total={groups.length} choose={chooseChunk}/>}
         </article>
         {!focus && (
           <aside className="tocSide">
@@ -412,6 +458,8 @@ export function Lesson({
         <Modal title={t(modal)} close={() => show('')}>
           {modal === 'Mục lục' ? (
             toc
+          ) : modal === 'Tìm trong bài' ? (
+            <SectionSearch sections={markdown} go={jump}/>
           ) : modal === 'Ghi chú' ? (
             <>
               <button

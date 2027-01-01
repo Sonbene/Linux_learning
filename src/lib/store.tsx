@@ -46,7 +46,7 @@ export function Provider({ children }: { children: ReactNode }) {
   }, [msg])
   useEffect(() => {
     active.current = Date.now()
-    if (!/^\/(bai|lab|quiz|the|terminal|so-tay|debug|lenh|tu-dien|du-an)(\/|$)/.test(pathname)) return
+    if (!/^\/(bai|lab|quiz|the|terminal|so-tay|debug|lenh|tu-dien|du-an|mo-phong)(\/|$)/.test(pathname)) return
     let last = Date.now()
     function tick() {
       const now = Date.now(),

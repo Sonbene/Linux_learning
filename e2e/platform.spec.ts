@@ -90,6 +90,10 @@ for (const width of [360, 390, 768, 1440]) {
       'tu-dien',
       'cai-dat',
       'lo-trinh/t48',
+      'du-an',
+      'du-an/p1',
+      'mo-phong',
+      'mo-phong/ring',
     ]) {
       await page.goto('/#/' + path)
       await expect(page.locator('main h1')).toBeVisible()
@@ -224,6 +228,10 @@ test('production cache survives offline reload', async ({ page, context }) => {
     await expect(page.locator('article pre').first()).toBeAttached()
     await checkLessonTables(page, lesson.id)
   }
+  await page.goto('/#/mo-phong/ring')
+  await expect(page.locator('.simPanel')).toBeVisible()
+  await page.getByRole('button',{name:'enqueue #3',exact:true}).click()
+  await expect(page.locator('.simOutput')).toContainText('slot 0')
   const archive = await page.evaluate(
     async () => (await (await fetch('labs.zip')).arrayBuffer()).byteLength,
   )
@@ -684,4 +692,69 @@ test('projects persist self-reported evidence, invalidate edits and export the p
   await page.goto('/#/du-an/p5')
   await expect(page.locator('.projectMilestone')).toHaveCount(8)
   await expect(page.locator('main h1')).toContainText('P5')
+})
+
+test('reader chunks, section marks, in-lesson search and code tools', async ({page})=>{
+  await page.setViewportSize({width:390,height:850})
+  await page.goto('/#/bai/t11')
+  await expect(page.locator('.lessonSection')).toHaveCount(26)
+  await expect(page.locator('.lessonSection:visible')).toHaveCount(26)
+  await page.getByRole('button',{name:'Học từng chặng',exact:true}).click()
+  await page.getByLabel('Chọn chặng').selectOption('0')
+  await expect(page.locator('.lessonSection:visible')).toHaveCount(0)
+  await page.getByLabel('Chọn chặng').selectOption('1')
+  await expect(page.locator('.lessonSection:visible')).toHaveCount(5)
+  const first=page.locator('.lessonSection:visible').first()
+  await first.getByRole('button',{name:'Cần ôn lại',exact:true}).click()
+  await expect(page.locator('.studyOverview')).toContainText('1 mục cần ôn')
+  await page.getByRole('button',{name:'Tìm trong bài',exact:true}).click()
+  await page.getByLabel('Tìm tiêu đề, thuật ngữ hoặc code').fill('copy_from_user')
+  await expect(page.locator('.studySearchResults button').first()).toBeVisible()
+  await page.locator('.studySearchResults button').first().click()
+  await expect(page.locator('.lessonSection:visible').first()).toBeAttached()
+  await page.getByRole('button',{name:'Đọc toàn bài',exact:true}).click()
+  await expect(page.locator('.lessonSection:visible')).toHaveCount(26)
+  const code=page.locator('article .code').first()
+  await code.getByRole('button',{name:'Xuống dòng',exact:true}).click()
+  await expect(code).toHaveClass(/codeWrap/)
+  await code.getByRole('button',{name:'Số dòng',exact:true}).click()
+  await expect(code).toHaveClass(/codeLines/)
+  const flow=page.locator('article .flowMap').first()
+  await flow.getByRole('button',{name:'Xem từng bước',exact:true}).click()
+  await expect(flow.locator('li:visible')).toHaveCount(1)
+  await flow.getByRole('button',{name:'Bước sau',exact:true}).click()
+  await expect(flow.locator('.flowNav')).toContainText('2/')
+  const recall=page.locator('.quickRecall')
+  const before=(await data(page)).reviews.length
+  await recall.getByRole('button',{name:'Xem đáp án',exact:true}).click()
+  await recall.getByRole('button',{name:'Good · Nhớ được',exact:true}).click()
+  expect((await data(page)).reviews.length).toBe(before+1)
+  await page.reload()
+  await expect(page.locator('.studyOverview')).toContainText('1 mục cần ôn')
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
+
+test('mechanism workshop exercises render and respond on mobile',async({page})=>{
+ await page.setViewportSize({width:360,height:850})
+ await page.goto('/#/mo-phong')
+ await expect(page.locator('.simCard')).toHaveCount(7)
+ for(const id of ['fd','vchar','ring','mask','mmu','debounce','pwm']){
+  await page.goto('/#/mo-phong/'+id)
+  await expect(page.locator('.simPanel')).toBeVisible()
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth),id).toBeLessThanOrEqual(360)
+ }
+ await page.goto('/#/mo-phong/ring')
+ await page.getByRole('button',{name:'enqueue #3',exact:true}).click()
+ await expect(page.locator('output')).toContainText('slot 0')
+ await page.getByRole('button',{name:'dequeue',exact:true}).click()
+ await expect(page.locator('.simFormula')).toContainText('(7 + 2) mod 8 = 1')
+ await page.goto('/#/mo-phong/vchar')
+ await page.getByRole('button',{name:'Thử write',exact:true}).click()
+ await expect(page.locator('.simStat').filter({hasText:'copied'}).locator('b')).toHaveText('2')
+ await page.goto('/#/mo-phong/debounce')
+ await page.getByRole('button',{name:'Chạy hết trace',exact:true}).click()
+ await expect(page.locator('output')).toContainText('47ms → 1')
+ await expect(page.locator('output')).toContainText('120ms → 0')
+ await page.getByLabel('Chế độ sáng').click()
+ await expect(page.locator('html')).toHaveAttribute('data-theme','light')
 })

@@ -38,3 +38,7 @@ Trình mô phỏng chỉ xử lý danh sách lệnh có sẵn, không eval hay g
 
 ### Integrated projects
 Project content is loaded/validated from src/content/projects/ by projects.ts; projectProgress.ts computes evidence-based progress independently of lessons. Projects.tsx renders the guide, milestones, local forms and Markdown reports. projectWork is an optional-on-import field of version 1, defaulting to an empty map. It is not uploaded or used to inflate quiz/lesson mastery. The host test runner is a downloadable, standalone Python utility; the UI never executes it.
+
+### Progressive reading and simulations
+
+`src/lib/study.ts` derives section identities and chunks; `StudyTools.tsx` renders the reader overview, search, section marks and flashcard recall. `Data.lessonStudy` is backward-compatible, local-only and included in backup. Self-assessment and group cursor do not mutate lesson completion or quiz scores. `src/lib/mechanisms.ts` contains pure deterministic domain models; `src/content/mechanisms.ts` is a typed catalog linking stable lesson IDs and references; `Mechanisms.tsx` renders the workshop. See [UX_RESEARCH.md](UX_RESEARCH.md).

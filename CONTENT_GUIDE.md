@@ -51,3 +51,5 @@ authored public course passages with `CourseText` / `MD course`; do not pass
 personal notes or logs. Test both languages when updating shared components.
 
 Integrated projects: follow PROJECT_GUIDE.md. Provide an architecture, explicit mechanisms and assumptions, progressive experiments with reproducible fixtures, measured-versus-expected distinction, troubleshooting and portfolio defense. Every milestone needs a tier, prediction, acceptance criteria, supporting lesson IDs, progressive hints and actual evidence fields.
+
+Use [UX_RESEARCH.md](UX_RESEARCH.md) to preserve progressive reading, active recall and technical model boundaries. Prefer meaningful H2 section headings, one conceptual mechanism per flow, short clearly labeled diagrams, and prediction prompts followed by evidence. New workshop models should be linked from relevant lessons and keep their simplifications explicit. Do not use simulations instead of real labs.
