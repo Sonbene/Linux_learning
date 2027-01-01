@@ -91,3 +91,11 @@
 - [x] C model big-endian, multi-cell, address translation và boundary/overflow; ZIP khớp source; lab suite chạy trên host (ASAN_OPTIONS=detect_leaks=0). dtc/fdtget chưa có ở host, shell syntax check PASS, CI cài device-tree-compiler để chạy kiểm DTB; không claim kết quả CI hay boot/HW.
 - [x] Lint, TypeScript, 19 Vitest, build PWA PASS. Giữ schema và các ID T01–T20; đồng bộ README/ROADMAP/nghiên cứu, T22–T48 Coming Soon.
 - [x] 50/50 Playwright E2E PASS trên Chromium 149 (360/390/768/1440 px, theme, bảng/công thức, quiz T21, lab/hints, offline, import và tiến độ cũ).
+
+## T22–T25 — Device Tree binding, platform driver, in-tree build, BSP
+
+- [x] Viết 104 mục chuyên sâu và mã nguồn đồng nhất gói lab; 12 lab hướng dẫn, 4 challenge, 84 quiz, 84 flashcards, 32 câu phỏng vấn.
+- [x] Bổ sung glossary, sơ đồ, công thức và tài liệu chính thức; giữ schema và ID cũ, T26–T48 Coming Soon.
+- [x] Cập nhật lab runner, package, tests và curriculum state.
+- [x] Lint, TypeScript, 20/20 Vitest, production PWA build và 58/58 Playwright E2E PASS; kiểm trực quan T25, bốn viewport 360/390/768/1440, bảng/công thức, quiz, lab, offline, persistence/import cũ.
+- [x] Gói lab đồng nhất; toàn bộ host C/Python test PASS. dtc/fdtget/fdtoverlay, dtschema, đúng kernel 6.12 build, QEMU và board không có trong môi trường kiểm hiện tại; không tuyên bố runtime/hardware PASS.

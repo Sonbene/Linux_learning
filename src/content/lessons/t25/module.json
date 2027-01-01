@@ -1,0 +1,653 @@
+{
+  "id": "t25",
+  "summary": "BSP và release identity, build provenance, staging module/firmware, manifest SHA256, A/B bounded trial, rollback và boot evidence; fixture an toàn.",
+  "objectives": [
+    "Giải thích BSP, board revision và bộ artifact tương thích.",
+    "Xây staging riêng, phân biệt kernelrelease/ABI, DTB/firmware/rootfs.",
+    "Kiểm manifest exact set và SHA256, phân biệt integrity/authenticity.",
+    "Thiết kế A/B trial/fallback và thu boot evidence."
+  ],
+  "diagram": [
+    [
+      "Board + source ",
+      " Revision, BSP, toolchain, config"
+    ],
+    [
+      "Build artifacts ",
+      " Kernel, DTB, module, firmware, rootfs"
+    ],
+    [
+      "Staging ",
+      " Manifest exact set + trusted identity"
+    ],
+    [
+      "Verified candidate ",
+      " Ghi inactive slot"
+    ],
+    [
+      "Trial + health ",
+      " Bounded attempts và acceptance"
+    ],
+    [
+      "Commit or rollback ",
+      " Giữ known-good và evidence"
+    ]
+  ],
+  "interviews": [
+    "BSP gồm những phần nào?",
+    "Cùng uname -r có bảo đảm ABI module không?",
+    "Board expected lấy từ đâu?",
+    "modules_install và depmod staging tác dụng gì?",
+    "Checksum khác signature?",
+    "A/B pending/active và attempts thế nào?",
+    "Power loss và shared data migration có rủi ro gì?",
+    "Làm sao xác định kernel B nhưng DTB A?"
+  ],
+  "check": [
+    "Lập release artifact/identity checklist.",
+    "Giải thích kernelrelease, modversions, signed manifest.",
+    "Chạy stage.py positive/negative và restore A.",
+    "Tính capacity A/B và mô phỏng budget.",
+    "Nêu model giới hạn persistence/authentication.",
+    "Thiết kế boot evidence và recovery plan."
+  ],
+  "ai": "Review lời khuyên AI copy riêng kernel, force module hoặc flash partition không rõ. Yêu cầu đề xuất safe release gate, trusted expected, signed manifest, bounded trial và test power loss. Chạy fixture, không sử dụng production secrets hay block devices.",
+  "resources": [
+    [
+      "Linux 6.12 · Kbuild",
+      "https://docs.kernel.org/6.12/kbuild/kbuild.html"
+    ],
+    [
+      "Linux 6.12 · Modules",
+      "https://docs.kernel.org/6.12/kbuild/modules.html"
+    ],
+    [
+      "Linux 6.12 · Firmware API",
+      "https://docs.kernel.org/6.12/driver-api/firmware/request_firmware.html"
+    ],
+    [
+      "Linux 6.12 · Initial RAM disk",
+      "https://docs.kernel.org/6.12/admin-guide/initrd.html"
+    ],
+    [
+      "Buildroot manual",
+      "https://buildroot.org/downloads/manual/manual.html"
+    ],
+    [
+      "Yocto documentation",
+      "https://docs.yoctoproject.org/"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t25-l1",
+      "title": "Manifest release staging",
+      "goal": "Kiểm exact set, identity, digest.",
+      "minutes": 45,
+      "env": "Linux / WSL2 / VM, labs/t25, Python3/cc. Chỉ thư mục tạm synthetic; không root, không flash.",
+      "tools": "Python3, stage.py, make",
+      "steps": [
+        "Dự đoán ca A/B good và swapped DTB.",
+        "Chạy --test, ghi actual.",
+        "Tạo hai fixture theo mục 15, so independent board/release."
+      ],
+      "commands": "cd labs/t25\npython3 stage.py --test",
+      "expected": "PASS A/B, swapped DTB, missing, wrong board/release, extra, restore.",
+      "why": "Hash integrity và exact set; không signature/boot proof.",
+      "pitfall": "Lấy expected từ manifest, sửa hash sau corruption.",
+      "debug": "Kiểm file set, manifest board/release, SHA256.",
+      "criteria": [
+        "Positive và 3 negative cases",
+        "Nêu giới hạn authenticity"
+      ],
+      "extra": "Thử symlink dummy file.",
+      "hints": [
+        "Expected độc lập.",
+        "Swapped DTB có digest khác."
+      ],
+      "solution": "A/B đều pass contract đúng; swapped DTB fail hash, missing fail set, wrong board fail identity."
+    },
+    {
+      "id": "t25-l2",
+      "title": "A/B policy model",
+      "goal": "Tính bounded trial, health và fallback.",
+      "minutes": 40,
+      "env": "Linux / WSL2 / VM, labs/t25, Python3/cc. Chỉ thư mục tạm synthetic; không root, không flash.",
+      "tools": "cc, make, model.c",
+      "steps": [
+        "Vẽ state active/pending/attempt before run.",
+        "Chạy make model và ./model.",
+        "Thử bỏ decrement trên bản sao, chạy regression."
+      ],
+      "commands": "cd labs/t25\nmake model\n./model\nmake clean",
+      "expected": "PASS bounded trial, rollback, health commit.",
+      "why": "Model RAM kiểm transitions, không persistence.",
+      "pitfall": "Commit khi boot kernel start, retry vô hạn.",
+      "debug": "Theo attempts trước/ sau choose và trial flag.",
+      "criteria": [
+        "Hai failed trials fallback A",
+        "Healthy commit B",
+        "Giới hạn persistence"
+      ],
+      "extra": "Thêm stale health boot-generation guard.",
+      "hints": [
+        "Stage sets2.",
+        "choose decrement; health false không commit."
+      ],
+      "solution": "B attempts=1 rồi 0; lần choose kế tiếp A. Healthy candidate commit B."
+    },
+    {
+      "id": "t25-l4",
+      "title": "Boot evidence và staging thật tùy chọn",
+      "goal": "Truy bộ kernel/DTB/modules tới runtime.",
+      "minutes": 65,
+      "env": "Linux / WSL2 / VM, labs/t25, Python3/cc. Chỉ thư mục tạm synthetic; không root, không flash. Guest đúng T24 tùy chọn; read-only inspection.",
+      "tools": "Matching guest, uname, modinfo, od, findmnt",
+      "steps": [
+        "Lập bảng evidence từ mục 5/18.",
+        "Nếu có actual guest, thu uname, root mount, live marker, modinfo và driver links.",
+        "So manifest/expected; nếu thiếu môi trường viết test plan, không giả output."
+      ],
+      "commands": "cd labs/t25\n# Chỉ trong guest: uname -r; findmnt /; ls /lib/modules\n# od -An -tx1 /sys/firmware/devicetree/base/elm-marker/edu,build-id",
+      "expected": "Evidence phân biệt runtime kernel, rootfs, DTB, modules; không dùng synthetic bytes để boot.",
+      "why": "uname đúng không đảm bảo toàn release.",
+      "pitfall": "Chạy modules_install không STAGE hoặc ghi /boot host.",
+      "debug": "Kiểm serial selection, release dir, property bytes, bind state.",
+      "criteria": [
+        "Có bảng evidence",
+        "Ghi actual hoặc chưa test",
+        "Không flash"
+      ],
+      "extra": "Thiết kế health criteria service.",
+      "hints": [
+        "Marker chỉ property.",
+        "modinfo không chứng minh load."
+      ],
+      "solution": "Collect serial, uname, mounted root, live marker, loaded/bound and service test."
+    }
+  ],
+  "challenge": {
+    "id": "t25-l3",
+    "title": "Candidate B fail và khôi phục A",
+    "goal": "Thiết kế fault injection và recovery.",
+    "minutes": 75,
+    "env": "Linux / WSL2 / VM, labs/t25, Python3/cc. Chỉ thư mục tạm synthetic; không root, không flash.",
+    "tools": "Python, C model, notebook",
+    "steps": [
+      "Tạo independent A/B good.",
+      "Inject swap DTB, missing firmware và wrong board vào fresh copies.",
+      "Verify failure, restore A sang folder mới.",
+      "Vẽ six phases power-loss tests và fallback policy."
+    ],
+    "commands": "cd labs/t25\nmake check\n# Tạo fixture riêng theo mục 15, sửa chỉ bản copy.",
+    "expected": "3 reject, A restored PASS; recovery state table, no block writes.",
+    "why": "Known-good giữ nguyên; gate không promote bad.",
+    "pitfall": "Rewrite expected hashes hoặc overwrite active.",
+    "debug": "Phân loại set, identity, digest và state.",
+    "criteria": [
+      "Ba negative chứng minh bằng actual",
+      "Restore A",
+      "Power loss plan không giả test HW"
+    ],
+    "extra": "Nêu shared data migration plan.",
+    "hints": [
+      "Giữ A untouched.",
+      "Không commit khi chưa health."
+    ],
+    "solution": "Verify B trước pending, 2 trial fail → A; restore A exact set; power loss cần durable metadata."
+  },
+  "quiz": [
+    {
+      "id": "t25-q1",
+      "type": "Chọn một",
+      "topic": "BSP",
+      "prompt": "BSP thường bao gồm gì?",
+      "options": [
+        "Chỉ module .ko",
+        "Board support code/config/boot/DT/firmware/tooling",
+        "Chỉ rootfs app",
+        "Chỉ datasheet"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "BSP phạm vi tùy platform nhưng bao phủ hỗ trợ board."
+    },
+    {
+      "id": "t25-q2",
+      "type": "Chọn nhiều",
+      "topic": "Identity",
+      "prompt": "Bằng chứng release cần những gì?",
+      "options": [
+        "Board revision độc lập",
+        "Source/config/toolchain",
+        "Artifact hashes",
+        "Chỉ model marketing"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Identity là nhiều thành phần."
+    },
+    {
+      "id": "t25-q3",
+      "type": "Đúng / Sai",
+      "topic": "ABI",
+      "prompt": "Cùng uname -r đảm bảo mọi .ko tương thích.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Config/source/CRC/arch/signature còn ảnh hưởng."
+    },
+    {
+      "id": "t25-q4",
+      "type": "Đọc code",
+      "topic": "Manifest",
+      "prompt": "required(release) exact set, file board.dtb từ A copy sang B. Expected?",
+      "options": [
+        "PASS vì tên đúng",
+        "FAIL digest",
+        "PASS nếu uname B",
+        "Không kiểm DTB"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Hash khác byte trong fixture."
+    },
+    {
+      "id": "t25-q5",
+      "type": "Dự đoán",
+      "topic": "Capacity",
+      "prompt": "2 slots 512 MiB, data256, recovery64, metadata8. Tổng?",
+      "options": [
+        "1032",
+        "1280",
+        "1352",
+        "1536"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "1024+256+64+8=1352 MiB."
+    },
+    {
+      "id": "t25-q6",
+      "type": "Debug",
+      "topic": "Runtime",
+      "prompt": "Kernel release B, live marker A. Kiểm gì?",
+      "options": [
+        "Bootloader selection và merged DTB",
+        "Thay driver errno",
+        "Force module",
+        "Tắt schema"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Artifact/runtime mismatch."
+    },
+    {
+      "id": "t25-q7",
+      "type": "Tình huống",
+      "topic": "Power loss",
+      "prompt": "Update mất điện khi đang ghi inactive B, A chưa thay. Expected ideal?",
+      "options": [
+        "A vẫn boot known-good",
+        "B commit luôn",
+        "Cả hai erased",
+        "Reset budget mãi"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Staging không đổi active trước verification/health."
+    },
+    {
+      "id": "t25-q8",
+      "type": "Tự luận",
+      "topic": "Engineering",
+      "prompt": "Thiết kế six phases power-loss test và health gate.",
+      "options": [],
+      "correct": [],
+      "explanation": "Download/stage/verify/pending/boot/commit, durable recovery; kiểm app và version, không chỉ boot."
+    },
+    {
+      "id": "t25-q9",
+      "type": "Chọn một",
+      "topic": "Trust",
+      "prompt": "SHA256 match chứng minh gì?",
+      "options": [
+        "Vendor authenticity tự động",
+        "Byte digest khớp kỳ vọng",
+        "Image boot",
+        "Driver bound"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Authenticity cần trusted signature/manifest."
+    },
+    {
+      "id": "t25-q10",
+      "type": "Chọn một",
+      "topic": "Staging",
+      "prompt": "INSTALL_MOD_PATH đặt vào thư mục riêng để làm gì?",
+      "options": [
+        "Cài modules vào staged rootfs",
+        "Thay kernel host",
+        "Flash disk",
+        "Set GPIO"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Không cài mặc định vào host."
+    },
+    {
+      "id": "t25-q11",
+      "type": "Chọn nhiều",
+      "topic": "ABI",
+      "prompt": "Yếu tố có thể gây module load mismatch?",
+      "options": [
+        "Architecture",
+        "Module.symvers CRC",
+        "Signature policy",
+        "Màu PCB"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Kiểm file/modinfo/kernel log."
+    },
+    {
+      "id": "t25-q12",
+      "type": "Dự đoán",
+      "topic": "A/B",
+      "prompt": "Stage B attempts2, choose hai lần fail; lần choose thứ ba?",
+      "options": [
+        "B",
+        "A",
+        "Không có slot",
+        "Commit B"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Budget exhausted → active A."
+    },
+    {
+      "id": "t25-q13",
+      "type": "Đúng / Sai",
+      "topic": "A/B",
+      "prompt": "Boot tới shell đủ để mark healthy mọi sản phẩm.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Health tied service requirements."
+    },
+    {
+      "id": "t25-q14",
+      "type": "Đọc code",
+      "topic": "A/B",
+      "prompt": "health(s,A,true) khi pending=B trial=true trả gì?",
+      "options": [
+        "true",
+        "false",
+        "commit A mới",
+        "attempts++"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Booted khác candidate."
+    },
+    {
+      "id": "t25-q15",
+      "type": "Debug",
+      "topic": "Manifest",
+      "prompt": "Manifest edited để hash bad DTB khớp. Gate hashes có thể pass; thiếu gì?",
+      "options": [
+        "Trusted authenticated manifest",
+        "Màu file",
+        "Extra extension",
+        "chmod"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Digest không bảo vệ attacker sửa cả manifest."
+    },
+    {
+      "id": "t25-q16",
+      "type": "Tình huống",
+      "topic": "Recovery",
+      "prompt": "Rollback kernel A nhưng rootfs B và data migrated. Rủi ro?",
+      "options": [
+        "Artifact/data compatibility lỗi",
+        "Chắc chắn ổn",
+        "DTB luôn update",
+        "Không cần test"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Rollback phải đồng bộ update unit và data policy."
+    },
+    {
+      "id": "t25-q17",
+      "type": "Chọn một",
+      "topic": "Boot",
+      "prompt": "Firmware driver y cần sớm trước rootfs, blob chỉ rootfs thật. Hướng?",
+      "options": [
+        "Initramfs/built-in firmware phù hợp hoặc sequencing đúng",
+        "Sleep tùy ý",
+        "Force signature",
+        "Copy vào host"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Satisfy firmware availability timing."
+    },
+    {
+      "id": "t25-q18",
+      "type": "Chọn nhiều",
+      "topic": "Evidence",
+      "prompt": "Bằng chứng runtime hữu ích?",
+      "options": [
+        "Serial boot selection",
+        "uname -r",
+        "Live DT bytes",
+        "modinfo một mình chứng minh bound"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "modinfo không chứng minh bind."
+    },
+    {
+      "id": "t25-q19",
+      "type": "Debug",
+      "topic": "Module",
+      "prompt": "modprobe not found sau update. Đầu tiên?",
+      "options": [
+        "uname release, module tree, depmod/rootfs",
+        "Tắt secure boot",
+        "Đổi PCB",
+        "Xóa manifest"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Packaging/search/selection issue."
+    },
+    {
+      "id": "t25-q20",
+      "type": "Chọn một",
+      "topic": "Model",
+      "prompt": "C A/B model lưu durable attempts qua reboot không?",
+      "options": [
+        "Có",
+        "Không, RAM struct",
+        "Chỉ B",
+        "Dùng EEPROM mặc định"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Teaching model không persistence."
+    },
+    {
+      "id": "t25-q21",
+      "type": "Tự luận",
+      "topic": "Security",
+      "prompt": "So A/B rollback và anti-rollback security.",
+      "options": [],
+      "correct": [],
+      "explanation": "Known-good fallback cần policy approved version, authentication, chống version không được phép; không bypass trust."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t25-c1",
+      "topic": "BSP",
+      "front": "BSP?",
+      "back": "Tập board-specific boot/config/driver/DT/firmware/build hỗ trợ target."
+    },
+    {
+      "id": "t25-c2",
+      "topic": "Identity",
+      "front": "Board revision?",
+      "back": "Hardware version có thể đổi wiring/parts/layout."
+    },
+    {
+      "id": "t25-c3",
+      "topic": "Identity",
+      "front": "Expected board lấy từ đâu?",
+      "back": "Inventory/hardware identity tin cậy độc lập."
+    },
+    {
+      "id": "t25-c4",
+      "topic": "ABI",
+      "front": "kernelrelease?",
+      "back": "Chuỗi release xác định module path, không đủ ABI."
+    },
+    {
+      "id": "t25-c5",
+      "topic": "ABI",
+      "front": "vermagic?",
+      "back": "Module metadata kiểm compatibility conditions."
+    },
+    {
+      "id": "t25-c6",
+      "topic": "ABI",
+      "front": "Module.symvers?",
+      "back": "Export symbols/CRC nếu modversions."
+    },
+    {
+      "id": "t25-c7",
+      "topic": "Staging",
+      "front": "INSTALL_MOD_PATH?",
+      "back": "Prefix staging module installation."
+    },
+    {
+      "id": "t25-c8",
+      "topic": "Staging",
+      "front": "depmod -b?",
+      "back": "Sinh dependency/alias database trong base directory."
+    },
+    {
+      "id": "t25-c9",
+      "topic": "Firmware",
+      "front": "Firmware blob vs module?",
+      "back": "Dữ liệu/microcode cho device, không phải kernel code .ko."
+    },
+    {
+      "id": "t25-c10",
+      "topic": "Boot",
+      "front": "Initramfs?",
+      "back": "Early userspace giúp driver/firmware/load trước rootfs."
+    },
+    {
+      "id": "t25-c11",
+      "topic": "Manifest",
+      "front": "SHA256?",
+      "back": "Digest byte content; không xác thực tác giả."
+    },
+    {
+      "id": "t25-c12",
+      "topic": "Manifest",
+      "front": "Exact set?",
+      "back": "Bắt thiếu hoặc thừa artifacts theo contract."
+    },
+    {
+      "id": "t25-c13",
+      "topic": "Trust",
+      "front": "Signature?",
+      "back": "Xác thực manifest/artifact theo trusted keys/policy."
+    },
+    {
+      "id": "t25-c14",
+      "topic": "A/B",
+      "front": "Active slot?",
+      "back": "Release known-good hiện được chọn."
+    },
+    {
+      "id": "t25-c15",
+      "topic": "A/B",
+      "front": "Pending trial?",
+      "back": "Candidate verified chưa commit."
+    },
+    {
+      "id": "t25-c16",
+      "topic": "A/B",
+      "front": "Attempts?",
+      "back": "Bounded retry; persist theo boot policy."
+    },
+    {
+      "id": "t25-c17",
+      "topic": "A/B",
+      "front": "Health gate?",
+      "back": "Xác minh runtime functionality và đúng candidate trước commit."
+    },
+    {
+      "id": "t25-c18",
+      "topic": "A/B",
+      "front": "Rollback?",
+      "back": "Fallback đồng bộ known-good khi trial fail."
+    },
+    {
+      "id": "t25-c19",
+      "topic": "Power loss",
+      "front": "Durable metadata?",
+      "back": "Active/pending/budget survive reboot/torn write theo design."
+    },
+    {
+      "id": "t25-c20",
+      "topic": "Debug",
+      "front": "uname đủ cho DTB?",
+      "back": "Không, cần live properties/boot selection."
+    },
+    {
+      "id": "t25-c21",
+      "topic": "Safety",
+      "front": "stage.py production updater?",
+      "back": "Không, synthetic read-only gate và model không signature/persistence."
+    }
+  ]
+}

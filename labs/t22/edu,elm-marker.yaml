@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/misc/edu,elm-marker.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+title: Synthetic ELM marker for learning
+maintainers:
+  - ELM example <elm@example.invalid>
+description: |
+  Educational marker, not an upstream hardware binding or a real device.
+properties:
+  compatible:
+    const: edu,elm-marker
+  edu,build-id:
+    description: Numeric teaching release marker.
+    $ref: /schemas/types.yaml#/definitions/uint32
+    minimum: 1
+    maximum: 999
+required:
+  - compatible
+  - edu,build-id
+additionalProperties: false

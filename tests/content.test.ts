@@ -218,3 +218,32 @@ it('publishes T21 with complete synthetic DT fixtures and a source-identical C m
   expect(m.interviews).toHaveLength(8)
   expect(glossary.filter((term) => term.lesson === 't21').length).toBeGreaterThanOrEqual(8)
 })
+
+it('publishes T22–T25 with exact lab sources, diagrams and independent assessments', () => {
+  expect(ready.slice(0, 25).map((w) => w.id)).toEqual(
+    Array.from({ length: 25 }, (_, i) => 't' + String(i + 1).padStart(2, '0')),
+  )
+  const fixtures = [
+    ['marker.c', 'test_marker.py', 'marker.dts', 'missing.dts', 'change.dtso', 'guest-marker.dtso', 'edu,elm-marker.yaml', 'dt-check.sh', 'Makefile'],
+    ['elm_platform.c', 'model.c', 'nodes.dtso', 'Makefile'],
+    ['Kconfig', 'Kbuild', 'model.c', 'audit.py', 'Makefile'],
+    ['stage.py', 'model.c', 'Makefile'],
+  ]
+  for (const [i, files] of fixtures.entries()) {
+    const id = 't' + String(i + 22)
+    const m = modules[id]!
+    expect(m.markdown.match(/^## /gm)).toHaveLength(26)
+    const blocks = [...m.markdown.matchAll(/^\x60{3}(?:c|makefile|python|bash|dts|yaml|kconfig)\n([\s\S]*?)^\x60{3}/gm)].map(
+      (match) => match[1].trim(),
+    )
+    for (const file of files)
+      expect(blocks, id + '/' + file).toContain(readFileSync('labs/' + id + '/' + file, 'utf8').trim())
+    expect(m.labs).toHaveLength(3)
+    expect(m.quiz).toHaveLength(21)
+    expect(m.cards).toHaveLength(21)
+    expect(m.interviews).toHaveLength(8)
+    expect(m.markdown.match(/^\x60{3}flow$/gm)!.length).toBeGreaterThanOrEqual(3)
+    expect(m.markdown.match(/^\x60{3}formula$/gm)!.length).toBeGreaterThanOrEqual(2)
+    expect(glossary.filter((term) => term.lesson === id).length).toBeGreaterThanOrEqual(6)
+  }
+})

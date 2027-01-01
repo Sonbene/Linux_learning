@@ -1,0 +1,644 @@
+{
+  "id": "t24",
+  "summary": "Kconfig tristate, dependency/reverse dependency, generated config, Kbuild artifacts, built-in/module timing, patch và đối chứng build y/m.",
+  "objectives": [
+    "Phân biệt Kconfig và Kbuild, tính tristate có giới hạn.",
+    "Giải thích depends/select/imply và IS_ENABLED/IS_REACHABLE.",
+    "Tích hợp driver T23 trong source riêng, so hai output trees.",
+    "Truy config, .ko, modules.builtin, modules.order tới boot evidence."
+  ],
+  "diagram": [
+    [
+      "Kconfig ",
+      " Effective symbol n/m/y"
+    ],
+    [
+      "Generated config ",
+      " auto.conf và autoconf.h"
+    ],
+    [
+      "Kbuild ",
+      " obj-y/m, recursion, composite"
+    ],
+    [
+      "Link / modpost ",
+      " vmlinux hoặc .ko"
+    ],
+    [
+      "Boot / module loader ",
+      " Initcall hoặc load"
+    ],
+    [
+      "Driver core ",
+      " Match/probe theo instance"
+    ]
+  ],
+  "interviews": [
+    "Kconfig khác Kbuild?",
+    "Tristate &&/OR tính thế nào?",
+    "select khác depends và nguy cơ?",
+    "IS_ENABLED và IS_REACHABLE khác ở đâu?",
+    "obj-y và obj-m tạo artifacts gì?",
+    "Builtin initcall khác module init?",
+    "Storage module nằm rootfs gây vòng phụ thuộc thế nào?",
+    "Bằng chứng y/m và runtime khác nhau ra sao?"
+  ],
+  "check": [
+    "Đọc symbol và parent dependencies.",
+    "Tính bảng tristate, nêu giới hạn model.",
+    "Trace Kbuild rule đến .o/.ko/image.",
+    "Chạy audit fixture y/m/n và stale case.",
+    "Nếu có kernel 6.12 build riêng hai output, ghi config/artifacts.",
+    "So guest before/after load; không force module."
+  ],
+  "ai": "Cho AI review patch driver T23 + fragment và lỗi link. Yêu cầu trace .config → Kbuild → artifact → runtime, phân biệt request/effective, select misuse, IS_REACHABLE. Kiểm docs/source và không make install host.",
+  "resources": [
+    [
+      "Linux 6.12 · Kconfig Language",
+      "https://docs.kernel.org/6.12/kbuild/kconfig-language.html"
+    ],
+    [
+      "Linux 6.12 · Kernel Makefiles",
+      "https://docs.kernel.org/6.12/kbuild/makefiles.html"
+    ],
+    [
+      "Linux 6.12 · Building external modules",
+      "https://docs.kernel.org/6.12/kbuild/modules.html"
+    ],
+    [
+      "Linux 6.12 · Kbuild",
+      "https://docs.kernel.org/6.12/kbuild/kbuild.html"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t24-l1",
+      "title": "Tristate và effective config",
+      "goal": "Tính bounds và test model.",
+      "minutes": 40,
+      "env": "Linux / WSL2 / VM, labs/t24; host model không root; full build cần Linux 6.12 clone riêng và toolchain đúng guest.",
+      "tools": "cc, make, model.c",
+      "steps": [
+        "Tính 9 combinations request/dep trước khi chạy.",
+        "Chạy make check, so output.",
+        "Đổi min thành max trong bản sao, chạy regression."
+      ],
+      "commands": "cd labs/t24\nmake check\nmake clean",
+      "expected": "9 rows; PASS model và audit fixtures.",
+      "why": "Model subset minh họa AND/min, không phải full Kconfig.",
+      "pitfall": "Coi select/default/hidden như min đơn giản.",
+      "debug": "Đọc enum/loop/assert, xác nhận assumptions.",
+      "criteria": [
+        "Tính đủ 9 rows",
+        "Giải thích model giới hạn"
+      ],
+      "extra": "Thêm negation !m=m.",
+      "hints": [
+        "n=0,m=1,y=2.",
+        "depends upper bound."
+      ],
+      "solution": "request=y dep=m => m; dep=n=>n trong subset."
+    },
+    {
+      "id": "t24-l2",
+      "title": "Audit artifact y/m/n",
+      "goal": "Bắt stale file và config mismatch.",
+      "minutes": 45,
+      "env": "Linux / WSL2 / VM, labs/t24; host model không root; full build cần Linux 6.12 clone riêng và toolchain đúng guest.",
+      "tools": "Python3, audit.py",
+      "steps": [
+        "Đọc required artifact checks.",
+        "Chạy --test, phân biệt synthetic ELF marker.",
+        "Tạo fixture riêng .config y nhưng .ko stale, dự đoán fail."
+      ],
+      "commands": "cd labs/t24\npython3 audit.py --test",
+      "expected": "PASS synthetic y/m/n và stale detection.",
+      "why": "Config đúng chưa chứng minh link output nhất quán.",
+      "pitfall": "Reuse output cũ, coi fixture là boot proof.",
+      "debug": "So modules.builtin/order/path và config value.",
+      "criteria": [
+        "Positive cả y/m/n",
+        "Ca stale phải fail"
+      ],
+      "extra": "Test missing modules.order.",
+      "hints": [
+        "Audit cần full build files.",
+        "y không có .ko riêng trong clean tree."
+      ],
+      "solution": "y builtin entry, no modular entry/ko; m module entry và ko; n không cả ba."
+    },
+    {
+      "id": "t24-l4",
+      "title": "In-tree build và guest smoke",
+      "goal": "So mode m/y với hai independent outputs.",
+      "minutes": 90,
+      "env": "Linux / WSL2 / VM, labs/t24; host model không root; full build cần Linux 6.12 clone riêng và toolchain đúng guest.",
+      "tools": "Linux 6.12, cross compiler, Kconfig/Kbuild fragments, guest",
+      "steps": [
+        "Copy source vào clone riêng, append fragments một lần; review diff mục 14.",
+        "Set DEFCONFIG/K/OUT/ARCH/toolchain theo guest, olddefconfig và kiểm symbols mục 15.",
+        "Build full target ở hai outputs và audit.",
+        "Boot guest riêng từng image, so lsmod/sysfs/log và ghi hạn chế."
+      ],
+      "commands": "cd labs/t24\n# Thực hiện mục 14–17 trong kernel clone riêng.\n# Sau full build: python3 audit.py \"$OUT_M\" m\n# python3 audit.py \"$OUT_Y\" y",
+      "expected": "Nếu đủ môi trường: m .ko/order, y builtin; cùng behavior sau bind.",
+      "why": "Mode thay linkage/timing, không thay contract driver.",
+      "pitfall": "Overwrite kernel Makefile, install host hoặc reuse O=.",
+      "debug": "Kiểm effective config, parent rule, modpost, guest version.",
+      "criteria": [
+        "Patch reviewed",
+        "Hai config chứng minh khác mode",
+        "Runtime ghi actual/chưa test"
+      ],
+      "extra": "Build n độc lập.",
+      "hints": [
+        "O= absolute, same inputs.",
+        "Built-in không xuất hiện lsmod."
+      ],
+      "solution": "Use T23 source, append fragments, olddefconfig, full build then audit; guest y probe without insmod."
+    }
+  ],
+  "challenge": {
+    "id": "t24-l3",
+    "title": "Thiết kế config n và dependency fault",
+    "goal": "Kiểm cả ba modes và stale artifact.",
+    "minutes": 70,
+    "env": "Linux / WSL2 / VM, labs/t24; host model không root; full build cần Linux 6.12 clone riêng và toolchain đúng guest.",
+    "tools": "C, Python, kernel source tùy chọn",
+    "steps": [
+      "Dự đoán n artifacts và device unbound.",
+      "Tạo n fixture và stale .ko riêng, chạy audit.",
+      "Vẽ consumer y gọi supplier m, nêu dependency/reachability."
+    ],
+    "commands": "cd labs/t24\nmake check\n# Tạo fixture mới; actual kernel n nếu có môi trường.",
+    "expected": "n không module/builtin; stale fail; dependency graph rõ.",
+    "why": "Kiểm n tránh undefined reference/config leak.",
+    "pitfall": "Force select hoặc coi output cũ là n.",
+    "debug": "Đọc effective config và clean output.",
+    "criteria": [
+      "Oracle n/stale",
+      "Giải thích reachability",
+      "Phân biệt fixture/build/guest"
+    ],
+    "extra": "Build min config khác trong clone riêng.",
+    "hints": [
+      "IS_ENABLED gồm m.",
+      "IS_REACHABLE phụ thuộc context."
+    ],
+    "solution": "Built-in caller không trực tiếp gọi module-only symbol; sửa dependency hoặc optional stubs đúng contract."
+  },
+  "quiz": [
+    {
+      "id": "t24-q1",
+      "type": "Chọn một",
+      "topic": "Kconfig",
+      "prompt": "Kconfig chịu trách nhiệm chính gì?",
+      "options": [
+        "Compile C",
+        "Mô tả config và dependencies",
+        "Load module",
+        "Mount filesystem"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Kconfig tạo effective config từ lựa chọn và constraints."
+    },
+    {
+      "id": "t24-q2",
+      "type": "Chọn nhiều",
+      "topic": "Kbuild",
+      "prompt": "Artifacts giúp phân biệt clean y/m?",
+      "options": [
+        "modules.builtin",
+        "modules.order",
+        ".ko path",
+        "Tên driver trong DTS"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Ba bằng chứng link/build, không boot."
+    },
+    {
+      "id": "t24-q3",
+      "type": "Đúng / Sai",
+      "topic": "Tristate",
+      "prompt": "CONFIG_MODULES=n vẫn cho chọn m như bình thường.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "m không sẵn khi module support off."
+    },
+    {
+      "id": "t24-q4",
+      "type": "Đọc code",
+      "topic": "Tristate",
+      "prompt": "effective(Y,min(Y,M)) trong model?",
+      "options": [
+        "N",
+        "M",
+        "Y",
+        "Compile error"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "min(Y,M)=M."
+    },
+    {
+      "id": "t24-q5",
+      "type": "Dự đoán",
+      "topic": "Tristate",
+      "prompt": "!m bằng gì theo tristate logic?",
+      "options": [
+        "n",
+        "m",
+        "y",
+        "undefined"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "2 - 1 = 1."
+    },
+    {
+      "id": "t24-q6",
+      "type": "Debug",
+      "topic": "Dependency",
+      "prompt": "Symbol y yêu cầu supplier m, menu chỉ m. Kiểm?",
+      "options": [
+        "Parent deps và tristate graph",
+        "Force load",
+        "Sửa DTB",
+        "Xóa .config"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Direct dependency giới hạn mode."
+    },
+    {
+      "id": "t24-q7",
+      "type": "Tình huống",
+      "topic": "Boot",
+      "prompt": "Storage driver m nằm trên rootfs mà chính nó cần mount. Giải pháp?",
+      "options": [
+        "Sleep",
+        "Built-in hoặc early initramfs module/deps",
+        "chmod disk",
+        "Select random symbol"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Phải có driver trước mount."
+    },
+    {
+      "id": "t24-q8",
+      "type": "Tự luận",
+      "topic": "Engineering",
+      "prompt": "Explain y/m choice cho driver tùy chọn, nêu evidence boot.",
+      "options": [],
+      "correct": [],
+      "explanation": "So footprint, init/dependency, availability; validate image/module artifacts và guest."
+    },
+    {
+      "id": "t24-q9",
+      "type": "Chọn một",
+      "topic": "Kconfig",
+      "prompt": "select B khi B depends C=n có rủi ro?",
+      "options": [
+        "Bypass direct deps tạo config mâu thuẫn",
+        "Tự bật mọi C chắc chắn",
+        "Tự boot B",
+        "Chỉ thay prompt"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Reverse dep có thể ép target vượt constraints."
+    },
+    {
+      "id": "t24-q10",
+      "type": "Chọn một",
+      "topic": "Kconfig",
+      "prompt": "imply khác select?",
+      "options": [
+        "Weak reverse dependency, user/direct deps còn ảnh hưởng",
+        "Luôn mạnh hơn",
+        "Chỉ string",
+        "Tắt module support"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "imply gợi ý yếu hơn."
+    },
+    {
+      "id": "t24-q11",
+      "type": "Đọc code",
+      "topic": "Preprocessor",
+      "prompt": "FOO=m; #ifdef CONFIG_FOO có luôn true?",
+      "options": [
+        "Có",
+        "Không, thường CONFIG_FOO_MODULE",
+        "Runtime only",
+        "Depends file name"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Dùng macros kconfig phù hợp."
+    },
+    {
+      "id": "t24-q12",
+      "type": "Chọn nhiều",
+      "topic": "Preprocessor",
+      "prompt": "Chọn đúng về IS_ENABLED/REACHABLE.",
+      "options": [
+        "ENABLED nhận y/m",
+        "REACHABLE phụ thuộc build context",
+        "Kiểm device bound",
+        "Builtin caller không trực tiếp gọi module-only symbol"
+      ],
+      "correct": [
+        0,
+        1,
+        3
+      ],
+      "explanation": "Compile-time reachability không runtime state."
+    },
+    {
+      "id": "t24-q13",
+      "type": "Dự đoán",
+      "topic": "Kbuild",
+      "prompt": "obj-$(CONFIG_FOO) với CONFIG_FOO=m mở rộng?",
+      "options": [
+        "obj-y",
+        "obj-m",
+        "obj-n",
+        "empty always"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Kbuild đưa object vào module path."
+    },
+    {
+      "id": "t24-q14",
+      "type": "Chọn một",
+      "topic": "Artifact",
+      "prompt": "vmlinux là gì?",
+      "options": [
+        "Kernel ELF link output",
+        "DTB",
+        "Rootfs",
+        "Module alias db"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Boot artifact riêng tùy arch."
+    },
+    {
+      "id": "t24-q15",
+      "type": "Đúng / Sai",
+      "topic": "Runtime",
+      "prompt": "Built-in driver có thể không xuất hiện lsmod nhưng probe OK.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "lsmod liệt kê loadable modules."
+    },
+    {
+      "id": "t24-q16",
+      "type": "Debug",
+      "topic": "Artifact",
+      "prompt": "Audit y nhưng .ko cũ tồn tại; xử lý?",
+      "options": [
+        "Chấp nhận",
+        "Build output sạch và verify artifacts",
+        "Xóa modules.builtin",
+        "Force insmod"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Stale file làm evidence mơ hồ."
+    },
+    {
+      "id": "t24-q17",
+      "type": "Tình huống",
+      "topic": "Debug",
+      "prompt": "modprobe not found nhưng file trên host tồn tại.",
+      "options": [
+        "Kiểm guest uname/module tree/depmod",
+        "Tắt signature",
+        "Sửa C",
+        "Patch hardware"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Host path không đảm bảo guest search path."
+    },
+    {
+      "id": "t24-q18",
+      "type": "Chọn một",
+      "topic": "Build",
+      "prompt": "O= có tác dụng?",
+      "options": [
+        "Tách output tree",
+        "Bật device",
+        "Ký module",
+        "Reset board"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Dùng consistent path cho build artifacts."
+    },
+    {
+      "id": "t24-q19",
+      "type": "Chọn nhiều",
+      "topic": "Review",
+      "prompt": "Patch in-tree cần kiểm gì?",
+      "options": [
+        "Kconfig dependencies",
+        "Parent Kbuild recursion",
+        "Error paths/version",
+        "Generated .ko commit"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Không commit artifacts generated thông thường."
+    },
+    {
+      "id": "t24-q20",
+      "type": "Debug",
+      "topic": "Link",
+      "prompt": "Built-in undefined symbol supplier m; xử lý?",
+      "options": [
+        "Force-vermagic",
+        "Review dependency / IS_REACHABLE",
+        "Tăng RAM",
+        "Copy module vào vmlinux bằng cat"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Link reachability, không loader issue."
+    },
+    {
+      "id": "t24-q21",
+      "type": "Tự luận",
+      "topic": "Verification",
+      "prompt": "Phân biệt fixture audit PASS, kernel build PASS và guest boot PASS.",
+      "options": [],
+      "correct": [],
+      "explanation": "Fixture kiểm logic; actual build kiểm artifact/ABI; guest kiểm runtime, hardware riêng."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t24-c1",
+      "topic": "Kconfig",
+      "front": "Kconfig?",
+      "back": "Mô tả symbols, prompts, dependencies, defaults."
+    },
+    {
+      "id": "t24-c2",
+      "topic": "Kbuild",
+      "front": "Kbuild?",
+      "back": "Quy tắc compile/link kernel objects theo config."
+    },
+    {
+      "id": "t24-c3",
+      "topic": "Tristate",
+      "front": "n/m/y mapping?",
+      "back": "0/1/2 mental model; n off,m module,y builtin context."
+    },
+    {
+      "id": "t24-c4",
+      "topic": "Tristate",
+      "front": "AND?",
+      "back": "min trong tristate expression."
+    },
+    {
+      "id": "t24-c5",
+      "topic": "Tristate",
+      "front": "OR và NOT?",
+      "back": "max; !x=2-x."
+    },
+    {
+      "id": "t24-c6",
+      "topic": "Dependency",
+      "front": "depends on?",
+      "back": "Upper bound/visibility."
+    },
+    {
+      "id": "t24-c7",
+      "topic": "Dependency",
+      "front": "select?",
+      "back": "Reverse dependency mạnh, có thể bypass direct dependencies."
+    },
+    {
+      "id": "t24-c8",
+      "topic": "Dependency",
+      "front": "imply?",
+      "back": "Reverse dependency yếu, user/direct deps còn tác động."
+    },
+    {
+      "id": "t24-c9",
+      "topic": "Config",
+      "front": "olddefconfig?",
+      "back": "Resolve effective config, fill defaults mới."
+    },
+    {
+      "id": "t24-c10",
+      "topic": "Config",
+      "front": "Generated auto.conf?",
+      "back": "Biến config cho Make."
+    },
+    {
+      "id": "t24-c11",
+      "topic": "Config",
+      "front": "generated autoconf.h?",
+      "back": "Macros config cho C."
+    },
+    {
+      "id": "t24-c12",
+      "topic": "Preprocessor",
+      "front": "IS_ENABLED?",
+      "back": "True cho y hoặc m."
+    },
+    {
+      "id": "t24-c13",
+      "topic": "Preprocessor",
+      "front": "IS_REACHABLE?",
+      "back": "Kiểm khả năng reach từ current build context."
+    },
+    {
+      "id": "t24-c14",
+      "topic": "Kbuild",
+      "front": "obj-y?",
+      "back": "Built-in object path."
+    },
+    {
+      "id": "t24-c15",
+      "topic": "Kbuild",
+      "front": "obj-m?",
+      "back": "Loadable module build path."
+    },
+    {
+      "id": "t24-c16",
+      "topic": "Kbuild",
+      "front": "Composite object?",
+      "back": "foo-y := a.o b.o, Kbuild link foo.o."
+    },
+    {
+      "id": "t24-c17",
+      "topic": "Artifact",
+      "front": "modules.builtin?",
+      "back": "Danh sách module-style drivers built-in."
+    },
+    {
+      "id": "t24-c18",
+      "topic": "Artifact",
+      "front": "modules.order?",
+      "back": "Danh sách modular outputs build order."
+    },
+    {
+      "id": "t24-c19",
+      "topic": "Artifact",
+      "front": "Module.symvers?",
+      "back": "Exported symbols và CRC nếu modversions."
+    },
+    {
+      "id": "t24-c20",
+      "topic": "Runtime",
+      "front": "Builtin vs module init?",
+      "back": "Initcall khi boot vs init khi module load."
+    },
+    {
+      "id": "t24-c21",
+      "topic": "Debug",
+      "front": "O= output tree?",
+      "back": "Tách generated artifacts giữa configs."
+    }
+  ]
+}

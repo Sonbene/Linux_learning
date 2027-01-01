@@ -1,0 +1,644 @@
+{
+  "id": "t23",
+  "summary": "Driver model, OF population, matching/probe/remove, per-device state, deferred probe, resources/devres và PM; driver RAM-only hai instance.",
+  "objectives": [
+    "Phân biệt bus/device/driver/class/module.",
+    "Truy DT node → platform device → matching → probe/bind.",
+    "Viết driver nhiều instance, xử lý errno và per-device state.",
+    "Giải thích MMIO, IRQ, clock, regulator, devres và teardown."
+  ],
+  "diagram": [
+    [
+      "DT node ",
+      " Available và đúng bus"
+    ],
+    [
+      "platform_device ",
+      " Resource / fwnode"
+    ],
+    [
+      "platform_driver ",
+      " Match tables"
+    ],
+    [
+      "Probe ",
+      " Validate và allocate instance"
+    ],
+    [
+      "Bound ",
+      " Sysfs lab_id"
+    ],
+    [
+      "Remove ",
+      " Quiesce và devres release"
+    ]
+  ],
+  "interviews": [
+    "Khi nào dùng platform driver thay I2C client?",
+    "DT node có mà platform device vắng vì sao?",
+    "of_match_table khác MODULE_DEVICE_TABLE?",
+    "Probe có thể fail dù match thế nào?",
+    "Deferred probe khác -EINVAL ra sao?",
+    "Giải thích per-device drvdata và race.",
+    "Devres không thay quiesce thế nào?",
+    "Làm sao kiểm platform driver đã bind trên guest?"
+  ],
+  "check": [
+    "Vẽ lifecycle và matching evidence.",
+    "Đọc driver, giải thích sentinel, alias, drvdata.",
+    "Tính resource size/offset guard.",
+    "Chạy model independent states và negative cases.",
+    "Nếu có guest, kiểm probe/remove hai id; ghi giới hạn.",
+    "Review resource acquisition/rollback/PM."
+  ],
+  "ai": "Review driver AI dùng global state, bỏ IS_ERR và assume devm dừng work. Yêu cầu từng error path, owner, Linux 6.12 callback signature, cách kiểm hai instance; kiểm source và model, không load host.",
+  "resources": [
+    [
+      "Linux 6.12 · Platform devices and drivers",
+      "https://docs.kernel.org/6.12/driver-api/driver-model/platform.html"
+    ],
+    [
+      "Linux 6.12 · Devres",
+      "https://docs.kernel.org/6.12/driver-api/driver-model/devres.html"
+    ],
+    [
+      "Linux 6.12 · Device I/O",
+      "https://docs.kernel.org/6.12/driver-api/device-io.html"
+    ],
+    [
+      "Linux 6.12 · Driver binding",
+      "https://docs.kernel.org/6.12/driver-api/driver-model/binding.html"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t23-l1",
+      "title": "Model per-device state",
+      "goal": "Kiểm independent state và failure.",
+      "minutes": 45,
+      "env": "Linux / WSL2 / VM, labs/t23; host model không root. Module chỉ load trong guest disposable Linux 6.12.",
+      "tools": "cc, make, model.c",
+      "steps": [
+        "Dự đoán id A/B và các error paths.",
+        "Chạy make check.",
+        "Thử global state trên bản sao, kiểm regression."
+      ],
+      "commands": "cd labs/t23\nmake check\nmake clean",
+      "expected": "PASS model; A=7 B=42 độc lập, ca invalid fail.",
+      "why": "Kiểm ownership policy, không giả lập kernel core.",
+      "pitfall": "Global static id hoặc coi model là driver.",
+      "debug": "Đọc assert và pointer lifetime.",
+      "criteria": [
+        "Hai state độc lập",
+        "Negative test fail đúng dự kiến"
+      ],
+      "extra": "Thêm boundary id 99 và 100.",
+      "hints": [
+        "State cấp phát theo device.",
+        "Failure không publish."
+      ],
+      "solution": "A vẫn 7 sau B; missing/range/mismatch/alloc fault không bind trong model."
+    },
+    {
+      "id": "t23-l2",
+      "title": "Build và kiểm module",
+      "goal": "Trace config target và module metadata.",
+      "minutes": 50,
+      "env": "Linux / WSL2 / VM, labs/t23; host model không root. Module chỉ load trong guest disposable Linux 6.12.",
+      "tools": "Linux 6.12 build tree, toolchain, modinfo",
+      "steps": [
+        "Đọc elm_platform.c và version callback.",
+        "Chọn KDIR absolute matching target, build module (không load).",
+        "Kiểm ELF/module metadata và note nếu thiếu môi trường."
+      ],
+      "commands": "cd labs/t23\nmake module KDIR=\"$KDIR\"\nfile elm_platform.ko\nmodinfo elm_platform.ko",
+      "expected": "Nếu có matching build tree: .ko ELF, OF alias; chưa chứng minh probe.",
+      "why": "Build và loader là tầng khác.",
+      "pitfall": "Build với headers host rồi dùng guest khác.",
+      "debug": "Kiểm kernel headers, cross-compile, Module.symvers.",
+      "criteria": [
+        "Ghi KDIR/kernelrelease",
+        "Không load host"
+      ],
+      "extra": "Review code resource errors.",
+      "hints": [
+        "6.12 .remove void.",
+        "Modalias khác matching."
+      ],
+      "solution": "Dùng build tree đúng guest; modinfo xem alias; không force load."
+    },
+    {
+      "id": "t23-l4",
+      "title": "Guest bind và remove",
+      "goal": "So hai bound devices với missing/mismatch.",
+      "minutes": 70,
+      "env": "Linux / WSL2 / VM, labs/t23; host model không root. Module chỉ load trong guest disposable Linux 6.12.",
+      "tools": "DTB gốc guest, dtc/fdtoverlay, .ko, serial",
+      "steps": [
+        "Merge nodes.dtso vào bản sao DTB đúng machine.",
+        "Boot guest disposable, inspect node/device.",
+        "Load module guest, đọc hai lab_id và log; rmmod guest nếu supported.",
+        "Ghi before/after; nếu thiếu guest ghi chưa test."
+      ],
+      "commands": "cd labs/t23\n# Host merge theo mục 15. Guest only:\n# insmod ./elm_platform.ko\n# ls -l /sys/bus/platform/drivers/elm-platform\n# rmmod elm_platform",
+      "expected": "Expected hai ids 7,42; missing property fail, wrong compat không match; device còn sau unbind.",
+      "why": "Chứng minh runtime life per-instance.",
+      "pitfall": "Load host, boot DTB giả hoặc assume names.",
+      "debug": "Kiểm of_node, modalias, driver link, dmesg.",
+      "criteria": [
+        "Hai id độc lập nếu guest chạy",
+        "Phân biệt missing và mismatch",
+        "Ghi remove hoặc hạn chế"
+      ],
+      "extra": "Unbind A riêng trong guest, B còn bound.",
+      "hints": [
+        "Driver directory không đồng nghĩa bound.",
+        "Probe fail không có attribute."
+      ],
+      "solution": "Locate exact symlinks; read distinct lab_id then remove module, node/device có thể còn."
+    }
+  ],
+  "challenge": {
+    "id": "t23-l3",
+    "title": "Mở rộng ba ca instance",
+    "goal": "Tự thiết kế range và negative tests.",
+    "minutes": 70,
+    "env": "Linux / WSL2 / VM, labs/t23; host model không root. Module chỉ load trong guest disposable Linux 6.12.",
+    "tools": "C model, overlay copy, guest tùy chọn",
+    "steps": [
+      "Thêm model cases id0/id100/missing.",
+      "Dự đoán state/errno và bound count.",
+      "Chạy host; optional guest và bảng node → driver link."
+    ],
+    "commands": "cd labs/t23\nmake check\n# Chỉnh bản sao model và overlay.",
+    "expected": "0 valid, 100 invalid, missing fail; evidence phân tầng.",
+    "why": "Độc lập instance và constraints kiểm được.",
+    "pitfall": "Đổi source thật không backup; giả log guest.",
+    "debug": "Giữ input riêng, kiểm error code và state.",
+    "criteria": [
+      "Boundary oracle",
+      "Ca match nhưng probe fail",
+      "Giới hạn guest rõ"
+    ],
+    "extra": "Hai id giống nhau có cần uniqueness?",
+    "hints": [
+      "Range không enforce uniqueness.",
+      "Probe và match khác nhau."
+    ],
+    "solution": "0 hợp lệ, 100 fail; duplicate id được phép theo contract hiện tại."
+  },
+  "quiz": [
+    {
+      "id": "t23-q1",
+      "type": "Chọn một",
+      "topic": "Driver model",
+      "prompt": "Sensor trên I²C controller nên thường dùng loại driver nào?",
+      "options": [
+        "platform trực tiếp",
+        "i2c_driver",
+        "PCI",
+        "cdev thay bus"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "I²C client thuộc I²C subsystem, controller có thể là platform."
+    },
+    {
+      "id": "t23-q2",
+      "type": "Chọn nhiều",
+      "topic": "Matching",
+      "prompt": "Chọn các bằng chứng distinct về runtime.",
+      "options": [
+        "Live OF node",
+        "Device symlink",
+        "Driver bound link",
+        "Tên file .c"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Node, device, bind là ba tầng khác."
+    },
+    {
+      "id": "t23-q3",
+      "type": "Đúng / Sai",
+      "topic": "Matching",
+      "prompt": "Module đã load đảm bảo ít nhất một probe thành công.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Registration có thể không match device."
+    },
+    {
+      "id": "t23-q4",
+      "type": "Đọc code",
+      "topic": "State",
+      "prompt": "Hai probe ghi static id lần lượt 7,42; đọc A sau B?",
+      "options": [
+        "7",
+        "42",
+        "0",
+        "Luôn race"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Logical ownership sai cả khi tuần tự."
+    },
+    {
+      "id": "t23-q5",
+      "type": "Dự đoán",
+      "topic": "MMIO",
+      "prompt": "Resource 0x1000..0x10ff inclusive dài bao nhiêu?",
+      "options": [
+        "255",
+        "256",
+        "4096",
+        "257"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "end-start+1=256."
+    },
+    {
+      "id": "t23-q6",
+      "type": "Debug",
+      "topic": "Probe",
+      "prompt": "Clock provider chưa đăng ký, API trả -EPROBE_DEFER.",
+      "options": [
+        "Return 0",
+        "Propagate errno",
+        "Thay -EINVAL luôn",
+        "Busy loop"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Core hỗ trợ deferred probing."
+    },
+    {
+      "id": "t23-q7",
+      "type": "Tình huống",
+      "topic": "Debug",
+      "prompt": "Live node có, platform device không có. Xem gì?",
+      "options": [
+        "Population, parent/bus/status",
+        "Vermagic trước tiên",
+        "Global id",
+        "chmod module"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Device creation chưa hoàn thành."
+    },
+    {
+      "id": "t23-q8",
+      "type": "Tự luận",
+      "topic": "Lifetime",
+      "prompt": "Vẽ teardown khi IRQ và worker còn active.",
+      "options": [],
+      "correct": [],
+      "explanation": "Chặn request, quiesce hardware/IRQ, cancel worker đúng locking, release resources."
+    },
+    {
+      "id": "t23-q9",
+      "type": "Chọn một",
+      "topic": "Matching",
+      "prompt": "MODULE_DEVICE_TABLE(of, table) phục vụ chủ yếu?",
+      "options": [
+        "Alias metadata cho module tooling",
+        "Allocate MMIO",
+        "Gọi probe trực tiếp",
+        "Tạo node DT"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Alias giúp autoload; match table phục vụ core."
+    },
+    {
+      "id": "t23-q10",
+      "type": "Đọc code",
+      "topic": "Probe",
+      "prompt": "devm_kzalloc trả NULL thì code nên làm gì?",
+      "options": [
+        "PTR_ERR(NULL)",
+        "Return -ENOMEM",
+        "Return 0",
+        "Dereference"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Allocator dùng NULL, khác ERR_PTR."
+    },
+    {
+      "id": "t23-q11",
+      "type": "Chọn một",
+      "topic": "Devres",
+      "prompt": "devm_clk_get tự disable mọi clk_prepare_enable?",
+      "options": [
+        "Có",
+        "Không",
+        "Chỉ GPIO",
+        "Luôn disable hai lần"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Handle release không thay paired enable/disable."
+    },
+    {
+      "id": "t23-q12",
+      "type": "Chọn nhiều",
+      "topic": "Resources",
+      "prompt": "Chọn API xử lý lỗi đúng.",
+      "options": [
+        "IS_ERR cho ioremap ERR_PTR",
+        "NULL cho devm_kzalloc",
+        "ret âm cho platform_get_irq",
+        "PTR_ERR cho scalar irq"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Kiểu return khác nhau."
+    },
+    {
+      "id": "t23-q13",
+      "type": "Dự đoán",
+      "topic": "MMIO",
+      "prompt": "Vùng 256 byte, access width4; offset tối đa?",
+      "options": [
+        "0x100",
+        "0xFC",
+        "0xFF",
+        "0x104"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "size-width=252, còn alignment."
+    },
+    {
+      "id": "t23-q14",
+      "type": "Debug",
+      "topic": "Probe",
+      "prompt": "Missing edu,lab-id nhưng driver trả -EPROBE_DEFER mãi. Vấn đề?",
+      "options": [
+        "Đúng delay",
+        "Permanent invalid không phải supplier chưa ready",
+        "Needs strcpy",
+        "Kernel phải boot khác"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Phân biệt input contract và dependency."
+    },
+    {
+      "id": "t23-q15",
+      "type": "Đúng / Sai",
+      "topic": "Lifetime",
+      "prompt": "Failed probe được cleanup an toàn bằng remove callback.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Failed probe cần unwind/devres; không bound."
+    },
+    {
+      "id": "t23-q16",
+      "type": "Chọn một",
+      "topic": "Version",
+      "prompt": "platform_driver.remove Linux 6.12?",
+      "options": [
+        "int",
+        "void",
+        "u64",
+        "char*"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "API target void; kiểm headers."
+    },
+    {
+      "id": "t23-q17",
+      "type": "Tình huống",
+      "topic": "State",
+      "prompt": "A unbind, B vẫn bound; B nên thế nào?",
+      "options": [
+        "Mất state",
+        "Giữ state B",
+        "Đổi ID A",
+        "Module unload bắt buộc"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Per-instance lifetime độc lập."
+    },
+    {
+      "id": "t23-q18",
+      "type": "Chọn nhiều",
+      "topic": "PM",
+      "prompt": "Devres không tự giải quyết việc nào?",
+      "options": [
+        "Stop DMA",
+        "Cancel pending worker",
+        "PM sequencing",
+        "Managed alloc release"
+      ],
+      "correct": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "Semantic quiesce và PM do driver thiết kế."
+    },
+    {
+      "id": "t23-q19",
+      "type": "Chọn một",
+      "topic": "DT",
+      "prompt": "Compatible mismatch luôn không match platform bus?",
+      "options": [
+        "Đúng mọi trường hợp",
+        "Không; override/ID/name fallback có thể có",
+        "Chỉ nếu module built-in",
+        "Chỉ ARM"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Matching rules nhiều đường."
+    },
+    {
+      "id": "t23-q20",
+      "type": "Debug",
+      "topic": "Debug",
+      "prompt": "Module loaded, driver dir có, missing node không lab_id và log property lỗi.",
+      "options": [
+        "Probe fail",
+        "DTC syntax chắc fail",
+        "Driver chưa đăng ký",
+        "Permission duy nhất"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Match đã tới probe, contract fail."
+    },
+    {
+      "id": "t23-q21",
+      "type": "Tự luận",
+      "topic": "Engineering",
+      "prompt": "Thiết kế test hai instance để phát hiện global state và failure leak.",
+      "options": [],
+      "correct": [],
+      "explanation": "A7/B42, read A after B, fail injected allocation, detach A read B; model rồi guest."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t23-c1",
+      "topic": "Driver model",
+      "front": "struct device là gì?",
+      "back": "Đối tượng instance trong driver core với parent, bus, lifetime."
+    },
+    {
+      "id": "t23-c2",
+      "topic": "Driver model",
+      "front": "struct device_driver?",
+      "back": "Đối tượng driver đăng ký trên bus."
+    },
+    {
+      "id": "t23-c3",
+      "topic": "Driver model",
+      "front": "Class vs bus?",
+      "back": "Class tổ chức interface chức năng; bus matching/enumeration."
+    },
+    {
+      "id": "t23-c4",
+      "topic": "Platform",
+      "front": "Platform bus?",
+      "back": "Logical bus cho nhiều devices không discovery kiểu PCI."
+    },
+    {
+      "id": "t23-c5",
+      "topic": "Platform",
+      "front": "OF population?",
+      "back": "Tạo device từ node phù hợp bus/availability."
+    },
+    {
+      "id": "t23-c6",
+      "topic": "Matching",
+      "front": "of_match_table?",
+      "back": "Compatible match cho OF, có thể chứa variant data."
+    },
+    {
+      "id": "t23-c7",
+      "topic": "Matching",
+      "front": "MODULE_DEVICE_TABLE?",
+      "back": "Xuất alias metadata cho module tooling."
+    },
+    {
+      "id": "t23-c8",
+      "topic": "Matching",
+      "front": "Match có nghĩa bound?",
+      "back": "Không, probe có thể fail/defer."
+    },
+    {
+      "id": "t23-c9",
+      "topic": "Probe",
+      "front": "Probe returns 0?",
+      "back": "Driver setup thành công, bind theo core."
+    },
+    {
+      "id": "t23-c10",
+      "topic": "Probe",
+      "front": "-EPROBE_DEFER?",
+      "back": "Supplier chưa ready, cho phép core retry."
+    },
+    {
+      "id": "t23-c11",
+      "topic": "Probe",
+      "front": "Missing property vs defer?",
+      "back": "Missing mandatory invalid; không defer vô hạn."
+    },
+    {
+      "id": "t23-c12",
+      "topic": "State",
+      "front": "platform_set_drvdata?",
+      "back": "Gắn state pointer vào instance."
+    },
+    {
+      "id": "t23-c13",
+      "topic": "State",
+      "front": "Global state bug?",
+      "back": "Instance B overwrite identity A dù tuần tự."
+    },
+    {
+      "id": "t23-c14",
+      "topic": "MMIO",
+      "front": "devm_platform_ioremap_resource?",
+      "back": "Lấy/request/map resource memory theo index."
+    },
+    {
+      "id": "t23-c15",
+      "topic": "MMIO",
+      "front": "Resource size?",
+      "back": "end-start+1 inclusive."
+    },
+    {
+      "id": "t23-c16",
+      "topic": "MMIO",
+      "front": "Guard width?",
+      "back": "size≥width và offset≤size-width."
+    },
+    {
+      "id": "t23-c17",
+      "topic": "IRQ",
+      "front": "platform_get_irq return?",
+      "back": "Linux IRQ hoặc errno âm; không raw specifier."
+    },
+    {
+      "id": "t23-c18",
+      "topic": "Devres",
+      "front": "Devres làm gì?",
+      "back": "Managed release resource khi fail/detach."
+    },
+    {
+      "id": "t23-c19",
+      "topic": "Devres",
+      "front": "Quiesce work có tự động?",
+      "back": "Không; cancel, stop I/O theo lifecycle."
+    },
+    {
+      "id": "t23-c20",
+      "topic": "Remove",
+      "front": "6.12 remove signature?",
+      "back": "void (*remove)(struct platform_device *)."
+    },
+    {
+      "id": "t23-c21",
+      "topic": "Debug",
+      "front": "Driver dir có chứng minh bind?",
+      "back": "Không; kiểm symlink device, lab_id, log."
+    }
+  ]
+}

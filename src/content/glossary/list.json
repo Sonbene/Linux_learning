@@ -1258,5 +1258,275 @@
     "example": "<&gpio0 21 1> trong model hai arguments.",
     "related": "Phandle, Active-low",
     "lesson": "t21"
+  },
+  {
+    "term": "DT binding",
+    "vi": "Hợp đồng Device Tree",
+    "definition": "Định nghĩa cấu trúc và ngữ nghĩa các properties của loại device.",
+    "plain": "Quy tắc mà DTS và driver cùng tuân thủ.",
+    "example": "required: compatible",
+    "related": "DTB, compatible",
+    "lesson": "t22"
+  },
+  {
+    "term": "dt-schema",
+    "vi": "Bộ kiểm tra schema DT",
+    "definition": "Công cụ chuẩn hóa và đối chiếu Device Tree bằng JSON Schema vocabulary.",
+    "plain": "Kiểm ràng buộc thay vì chỉ cú pháp.",
+    "example": "dt_binding_check",
+    "related": "DT binding, dtc",
+    "lesson": "t22"
+  },
+  {
+    "term": "required property",
+    "vi": "Thuộc tính bắt buộc",
+    "definition": "Tên property phải hiện diện theo schema/contract.",
+    "plain": "Không được bỏ khi binding yêu cầu.",
+    "example": "edu,build-id",
+    "related": "DT binding, property",
+    "lesson": "t22"
+  },
+  {
+    "term": "Live OF tree",
+    "vi": "Cây Device Tree đang dùng",
+    "definition": "Biểu diễn device_node/property trong kernel hiện tại.",
+    "plain": "Dữ liệu kernel thực sự quan sát.",
+    "example": "/sys/firmware/devicetree/base",
+    "related": "FDT, DTB",
+    "lesson": "t22"
+  },
+  {
+    "term": "DT overlay",
+    "vi": "Lớp sửa cây DT",
+    "definition": "Fragment áp vào cây base để thêm hay sửa nodes/properties.",
+    "plain": "Bản vá dữ liệu, không phải code driver.",
+    "example": "fdtoverlay",
+    "related": "phandle, DTB",
+    "lesson": "t22"
+  },
+  {
+    "term": "DT fixup",
+    "vi": "Điều chỉnh tham chiếu DT",
+    "definition": "Metadata hoặc sửa tham chiếu/property trong quá trình áp overlay hoặc boot.",
+    "plain": "Sửa reference cho phù hợp tree thực tế.",
+    "example": "__fixups__",
+    "related": "DT overlay, phandle",
+    "lesson": "t22"
+  },
+  {
+    "term": "DT marker",
+    "vi": "Dấu nhận dạng dữ liệu DT",
+    "definition": "Property giá trị có chủ đích để đối chiếu một phần artifact với runtime.",
+    "plain": "Thẻ nhận diện một giá trị, không toàn bộ image.",
+    "example": "edu,build-id=42",
+    "related": "Live OF tree, DTB",
+    "lesson": "t22"
+  },
+  {
+    "term": "Semantic validation",
+    "vi": "Kiểm tra ngữ nghĩa",
+    "definition": "Đối chiếu data với contract về tên, kiểu, constraints.",
+    "plain": "Compile được chưa chắc đúng luật.",
+    "example": "dtbs_check",
+    "related": "dt-schema, DT binding",
+    "lesson": "t22"
+  },
+  {
+    "term": "Platform device",
+    "vi": "Thiết bị platform",
+    "definition": "Instance Linux trên platform bus, có firmware identity/resources.",
+    "plain": "Một thiết bị mà driver có thể bind.",
+    "example": "struct platform_device",
+    "related": "Platform driver, Device model",
+    "lesson": "t23"
+  },
+  {
+    "term": "Platform driver",
+    "vi": "Trình điều khiển platform",
+    "definition": "Driver đăng ký trên platform bus cùng match và callbacks.",
+    "plain": "Code dùng chung cho các instances.",
+    "example": "struct platform_driver",
+    "related": "Platform device, probe",
+    "lesson": "t23"
+  },
+  {
+    "term": "OF population",
+    "vi": "Tạo device từ OF",
+    "definition": "Cơ chế subsystem tạo Linux device từ DT nodes phù hợp.",
+    "plain": "Node có thể trở thành device.",
+    "example": "of_platform_populate",
+    "related": "Live OF tree, Platform device",
+    "lesson": "t23"
+  },
+  {
+    "term": "Deferred probe",
+    "vi": "Thăm dò hoãn",
+    "definition": "Probe trả -EPROBE_DEFER khi dependency chưa sẵn sàng, core có thể retry.",
+    "plain": "Chờ supplier đúng cách.",
+    "example": "dev_err_probe",
+    "related": "probe, Driver model",
+    "lesson": "t23"
+  },
+  {
+    "term": "Driver data",
+    "vi": "Dữ liệu riêng instance",
+    "definition": "Pointer state lưu trên struct device/phần platform wrapper.",
+    "plain": "Mỗi device giữ state riêng.",
+    "example": "platform_set_drvdata",
+    "related": "Platform device, devres",
+    "lesson": "t23"
+  },
+  {
+    "term": "Devres",
+    "vi": "Quản lý tài nguyên thiết bị",
+    "definition": "Resource actions gắn với lifetime device/driver, release khi fail/detach.",
+    "plain": "Dọn resource managed, không thay stop work.",
+    "example": "devm_kzalloc",
+    "related": "Driver data, remove",
+    "lesson": "t23"
+  },
+  {
+    "term": "MMIO resource",
+    "vi": "Vùng thanh ghi thiết bị",
+    "definition": "Resource start/end của vùng memory mapped I/O.",
+    "plain": "Địa chỉ hardware cần mapping API.",
+    "example": "devm_platform_ioremap_resource",
+    "related": "MMIO, Platform device",
+    "lesson": "t23"
+  },
+  {
+    "term": "Driver override",
+    "vi": "Ghi đè matching",
+    "definition": "Mechanism bus/device dùng driver_override để chỉ định driver phù hợp.",
+    "plain": "Matching không chỉ compatible.",
+    "example": "driver_override",
+    "related": "Platform driver, matching",
+    "lesson": "t23"
+  },
+  {
+    "term": "Tristate",
+    "vi": "Giá trị ba trạng thái",
+    "definition": "Kconfig type n/m/y khi modules support phù hợp.",
+    "plain": "Tắt, module hoặc tích hợp.",
+    "example": "CONFIG_ELM_PLATFORM_LAB=m",
+    "related": "Kconfig, Kbuild",
+    "lesson": "t24"
+  },
+  {
+    "term": "Reverse dependency",
+    "vi": "Phụ thuộc ngược",
+    "definition": "select hoặc imply tạo lower bound/gợi ý cho target symbol.",
+    "plain": "A tác động lựa chọn B.",
+    "example": "select FOO",
+    "related": "Kconfig, Tristate",
+    "lesson": "t24"
+  },
+  {
+    "term": "IS_REACHABLE",
+    "vi": "Kiểm khả năng liên kết",
+    "definition": "Macro xét config và current build context, gồm module reachability.",
+    "plain": "Có code không đồng nghĩa gọi được trực tiếp.",
+    "example": "IS_REACHABLE(CONFIG_FOO)",
+    "related": "IS_ENABLED, Kbuild",
+    "lesson": "t24"
+  },
+  {
+    "term": "modules.builtin",
+    "vi": "Danh sách module built-in",
+    "definition": "Metadata Kbuild xác định module-style objects đã tích hợp image.",
+    "plain": "Có driver mà không cần .ko.",
+    "example": "grep elm_platform modules.builtin",
+    "related": "Kbuild, initcall",
+    "lesson": "t24"
+  },
+  {
+    "term": "modules.order",
+    "vi": "Thứ tự module build",
+    "definition": "Danh sách outputs module theo thứ tự Kbuild.",
+    "plain": "Bằng chứng mode m.",
+    "example": "grep elm_platform modules.order",
+    "related": "Kbuild, modpost",
+    "lesson": "t24"
+  },
+  {
+    "term": "Out-of-tree output",
+    "vi": "Thư mục build tách biệt",
+    "definition": "Kbuild O= đặt generated artifacts ngoài source tree.",
+    "plain": "Hai builds không làm lẫn output.",
+    "example": "make O=/tmp/build",
+    "related": "Kbuild, .config",
+    "lesson": "t24"
+  },
+  {
+    "term": "BSP",
+    "vi": "Gói hỗ trợ board",
+    "definition": "Source/config/boot/firmware/drivers/tooling cho board cụ thể.",
+    "plain": "Cầu nối software với target hardware.",
+    "example": "Board revision R1 release set",
+    "related": "Device Tree, Kbuild",
+    "lesson": "t25"
+  },
+  {
+    "term": "Board revision",
+    "vi": "Phiên bản mạch",
+    "definition": "Revision phần cứng có thể khác wiring, components, memory/storage.",
+    "plain": "Cùng model chưa chắc cùng mạch.",
+    "example": "R1 vs R2 GPIO mapping",
+    "related": "BSP, DT binding",
+    "lesson": "t25"
+  },
+  {
+    "term": "Release manifest",
+    "vi": "Bản kê release",
+    "definition": "Metadata identity và danh sách artifacts/hash/constraints.",
+    "plain": "Bảng kiểm bộ file deployment.",
+    "example": "manifest.json",
+    "related": "BSP, SHA256",
+    "lesson": "t25"
+  },
+  {
+    "term": "Staging rootfs",
+    "vi": "Rootfs chuẩn bị riêng",
+    "definition": "Directory assembly trước khi đóng gói image.",
+    "plain": "Không cài vào host root.",
+    "example": "INSTALL_MOD_PATH",
+    "related": "Root filesystem, depmod",
+    "lesson": "t25"
+  },
+  {
+    "term": "Artifact integrity",
+    "vi": "Tính toàn vẹn artifact",
+    "definition": "Byte content khớp kỳ vọng đã xác minh.",
+    "plain": "Không đồng nghĩa authenticity.",
+    "example": "SHA256 match",
+    "related": "Release manifest, signature",
+    "lesson": "t25"
+  },
+  {
+    "term": "A/B slot",
+    "vi": "Hai vùng hệ thống",
+    "definition": "Hai update units để giữ known-good khi thử candidate.",
+    "plain": "Ghi B trước, A không đổi.",
+    "example": "Active A pending B",
+    "related": "Rollback, Bootloader",
+    "lesson": "t25"
+  },
+  {
+    "term": "Health gate",
+    "vi": "Điều kiện xác nhận update",
+    "definition": "Kiểm chức năng runtime và candidate identity trước commit.",
+    "plain": "Boot được chưa chắc tốt.",
+    "example": "Service data valid within deadline",
+    "related": "A/B slot, Rollback",
+    "lesson": "t25"
+  },
+  {
+    "term": "Rollback budget",
+    "vi": "Ngân sách thử boot",
+    "definition": "Số trial attempts hữu hạn trước fallback.",
+    "plain": "Không boot lỗi vô hạn.",
+    "example": "2 failed attempts → A",
+    "related": "A/B slot, Health gate",
+    "lesson": "t25"
   }
 ]

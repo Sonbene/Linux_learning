@@ -1,0 +1,643 @@
+{
+  "id": "t22",
+  "summary": "Binding YAML, dtc và dt-schema, live OF tree, big-endian marker, overlay fixup, kiểm đúng artifact đang boot; ca lỗi có đối chứng.",
+  "objectives": [
+    "Đọc binding và xác định contract required/optional, range, compatible.",
+    "Phân biệt dtc, binding check, DTB validation và runtime proof.",
+    "Giải mã property live bằng C và xác định DTB sai bằng marker.",
+    "Merge overlay offline, kiểm target, giữ base nguyên vẹn."
+  ],
+  "diagram": [
+    [
+      "Hardware ",
+      " Board revision và schematic"
+    ],
+    [
+      "Binding YAML ",
+      " Hợp đồng tên, kiểu và ràng buộc"
+    ],
+    [
+      "DTS → DTB ",
+      " Biên dịch và validate"
+    ],
+    [
+      "Bootloader ",
+      " Chọn / fixup blob"
+    ],
+    [
+      "Live OF ",
+      " Đọc bytes và marker"
+    ],
+    [
+      "Driver ",
+      " Kiểm probe và behavior"
+    ]
+  ],
+  "interviews": [
+    "Binding khác DTS như thế nào?",
+    "dt_binding_check và dtbs_check kiểm những tầng nào?",
+    "Vì sao compile OK mà property required vẫn thiếu?",
+    "Giải mã 00 00 00 2a trên little-endian host.",
+    "Overlay label target cần metadata gì?",
+    "Vì sao live tree khác DTB gốc?",
+    "Marker đúng có chứng minh toàn bộ update không?",
+    "Nếu DDR/board revision đúng kiểu schema nhưng sai thực tế, debug bằng bằng chứng nào?"
+  ],
+  "check": [
+    "Giải thích syntax vs semantic vs runtime.",
+    "Đọc binding thật và liệt kê required, $ref, optional.",
+    "Tính BE cell và phân biệt string list/boolean.",
+    "Kiểm overlay offline 42→43, giữ base.",
+    "Chạy marker test và ghi giới hạn host/guest.",
+    "Thiết kế debug chain DTS → DTB → boot medium → live node."
+  ],
+  "ai": "Review nhận định sai: “dtc không warning là hardware đúng; marker đúng chứng minh đúng toàn DTB”. Yêu cầu AI lập constraint table từ schema synthetic, đề xuất positive/negative; tự chạy và đối chiếu DTSpec. Không gửi schematic nội bộ.",
+  "resources": [
+    [
+      "Linux 6.12 · Writing schema",
+      "https://docs.kernel.org/6.12/devicetree/bindings/writing-schema.html"
+    ],
+    [
+      "Linux 6.12 · Overlay notes",
+      "https://docs.kernel.org/6.12/devicetree/overlay-notes.html"
+    ],
+    [
+      "Linux 6.12 · Usage model",
+      "https://docs.kernel.org/6.12/devicetree/usage-model.html"
+    ],
+    [
+      "DTSpec · Flattened format",
+      "https://devicetree-specification.readthedocs.io/en/latest/chapter5-flattened-format.html"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t22-l1",
+      "title": "DTC và semantic contract",
+      "goal": "Chứng minh missing property có thể compile.",
+      "minutes": 45,
+      "env": "Linux / WSL2 / VM, labs/t22 trong gói lab; chỉ thư mục riêng, không root.",
+      "tools": "dtc, fdtget, fdtoverlay; tùy chọn dtschema",
+      "steps": [
+        "Đọc marker.dts/missing.dts/schema, dự đoán từng tầng.",
+        "Chạy make dt-check nếu có tools.",
+        "Nếu có dtschema, chạy các command mục 14, phân loại diagnostic.",
+        "Lưu log và ghi công cụ chưa có."
+      ],
+      "commands": "cd labs/t22\nmake dt-check\n# Tùy chọn, xem mục 14: dt-doc-validate edu,elm-marker.yaml",
+      "expected": "Hai DTB compile, missing property đọc lỗi, overlay 42→43. dtschema nếu cài: negative required diagnostic.",
+      "why": "Có ca đối chứng positive/negative, syntax khác semantic.",
+      "pitfall": "Chỉ nhìn exit code schema validator hoặc bỏ warning.",
+      "debug": "Kiểm tool version, selection, binding meta-schema trước khi diễn giải.",
+      "criteria": [
+        "Phân biệt kết quả dtc/fdtget và schema",
+        "Ghi input/diagnostic thật"
+      ],
+      "extra": "Thử ID 1000 trong bản sao.",
+      "hints": [
+        "DTC không biết mọi required property.",
+        "So cả positive và negative."
+      ],
+      "solution": "Missing compile nhưng fdtget fail; schema phải báo thiếu edu,build-id khi match."
+    },
+    {
+      "id": "t22-l2",
+      "title": "Overlay offline và target",
+      "goal": "Hiểu label fixups, giữ base.",
+      "minutes": 40,
+      "env": "Linux / WSL2 / VM, labs/t22 trong gói lab; chỉ thư mục riêng, không root.",
+      "tools": "dtc, fdtoverlay, fdtget, sha256sum",
+      "steps": [
+        "Đọc change.dtso, dự đoán target và ID.",
+        "Chạy script và tự merge trong work riêng theo mục 15.",
+        "Đọc hai values và hashes, thử base thiếu symbol."
+      ],
+      "commands": "cd labs/t22\nmake dt-check\n# Xem mục 15 cho command tạo work riêng.",
+      "expected": "42 ở base, 43 merged; base còn nguyên.",
+      "why": "Overlay tạo artifact mới, không phải chạy hardware.",
+      "pitfall": "Boot fixture standalone, hardcode phandle.",
+      "debug": "Inspect __symbols__ và __fixups__, xác nhận target path.",
+      "criteria": [
+        "Đọc ID base và merged",
+        "Giữ nguyên base, không boot fixture"
+      ],
+      "extra": "Tạo overlay thứ hai set44 và thử ordering.",
+      "hints": [
+        "Compile -@ cho label symbols.",
+        "fdtget đọc property sau merge."
+      ],
+      "solution": "fdtoverlay resolve &mark, set ID43; base42."
+    },
+    {
+      "id": "t22-l4",
+      "title": "C marker: host test và guest tùy chọn",
+      "goal": "Kiểm endian, range, length và expected.",
+      "minutes": 60,
+      "env": "Linux / WSL2 / VM, labs/t22 trong gói lab; chỉ thư mục riêng, không root. Guest DT-booted riêng nếu có.",
+      "tools": "cc, make, Python3, marker.c",
+      "steps": [
+        "Đọc marker.c, dự đoán 8 ca.",
+        "Chạy make check và ghi actual.",
+        "Tùy chọn merge guest-marker vào DTB gốc đúng machine, boot guest disposable.",
+        "Chạy marker trên live tree bằng binary đúng architecture."
+      ],
+      "commands": "cd labs/t22\nmake check\n# Guest only (binary đúng arch): ./marker /sys/firmware/devicetree/base 42\nmake clean",
+      "expected": "Host PASS synthetic; guest chỉ expected PASS khi marker 42 hợp lệ.",
+      "why": "Marker kiểm property cụ thể; không chứng minh whole image.",
+      "pitfall": "Native host binary chạy guest khác arch; coi host test là boot.",
+      "debug": "Kiểm byte bằng od, compatible NUL, length và expected.",
+      "criteria": [
+        "Host test PASS",
+        "Label rõ guest đã chạy hay chưa"
+      ],
+      "extra": "Thêm wrong endian hoặc trailing NUL.",
+      "hints": [
+        "Bốn bytes BE.",
+        "Kiểm exact length trước shift."
+      ],
+      "solution": "00 00 00 2a => 42; wrong expected/range/length phải fail."
+    }
+  ],
+  "challenge": {
+    "id": "t22-l3",
+    "title": "Tự thiết kế ba marker cases",
+    "goal": "Tách compile, contract và expected ID.",
+    "minutes": 70,
+    "env": "Linux / WSL2 / VM, labs/t22 trong gói lab; chỉ thư mục riêng, không root.",
+    "tools": "C, Python, dtc tùy chọn",
+    "steps": [
+      "Tạo A42, B43 overlay, C ngoài range hoặc sai byte order.",
+      "Dự đoán dtc/schema/checker cho từng case.",
+      "Chạy công cụ có sẵn, ghi actual và error origin."
+    ],
+    "commands": "cd labs/t22\nmake check\n# Chỉnh fixture trong bản sao riêng.",
+    "expected": "Bảng predicted/actual, ít nhất 3 cases; giữ original.",
+    "why": "Một lỗi mỗi case làm experiment phân biệt được.",
+    "pitfall": "Đổi cả schema lẫn input, đoán output.",
+    "debug": "Kiểm exact type, expected, path và tool version.",
+    "criteria": [
+      "Ba case có oracle",
+      "Giải thích tầng thất bại",
+      "Không ghi live tree"
+    ],
+    "extra": "Negative target overlay không resolve.",
+    "hints": [
+      "Range khác expected exact.",
+      "Marker đúng không chứng minh full blob."
+    ],
+    "solution": "A pass expected42; B pass expected43, fail 42; C fail range/length/expected tùy injection."
+  },
+  "quiz": [
+    {
+      "id": "t22-q1",
+      "type": "Chọn một",
+      "topic": "Binding",
+      "prompt": "DTC compile thành công chứng minh điều nào?",
+      "options": [
+        "Hardware hoạt động",
+        "Cấu trúc compiler chấp nhận",
+        "Mọi required đủ",
+        "Driver bound"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "dtc kiểm syntax và một số structural rules, không đầy đủ binding hay runtime."
+    },
+    {
+      "id": "t22-q2",
+      "type": "Chọn nhiều",
+      "topic": "Validation",
+      "prompt": "Chọn hai bước để kiểm binding và DTB tương ứng.",
+      "options": [
+        "dt_binding_check",
+        "lsmod",
+        "dtbs_check",
+        "uname -r"
+      ],
+      "correct": [
+        0,
+        2
+      ],
+      "explanation": "Binding check xác minh schema/examples; dtbs_check kiểm artifacts."
+    },
+    {
+      "id": "t22-q3",
+      "type": "Đúng / Sai",
+      "topic": "Binding",
+      "prompt": "Property required vắng chắc chắn khiến dtc fail.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "DTC không biết mọi required property."
+    },
+    {
+      "id": "t22-q4",
+      "type": "Đọc code",
+      "topic": "Endian",
+      "prompt": "uint32_t v=((uint32_t)b[0]<<24)+b[3], b={0,0,0,42}; v?",
+      "options": [
+        "0",
+        "42",
+        "704643072",
+        "255"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Byte cuối có giá trị 42, shift b0=0."
+    },
+    {
+      "id": "t22-q5",
+      "type": "Dự đoán",
+      "topic": "Endian",
+      "prompt": "Bytes 00 00 01 00 là số thập phân nào?",
+      "options": [
+        "1",
+        "65536",
+        "256",
+        "0"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Byte thứ ba là 1 nhân 256."
+    },
+    {
+      "id": "t22-q6",
+      "type": "Debug",
+      "topic": "Overlay",
+      "prompt": "Overlay &mark không resolve; kiểm gì trước?",
+      "options": [
+        "Đổi phandle ngẫu nhiên",
+        "__symbols__ và label/path base",
+        "Nạp vào host",
+        "Bỏ warnings"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "External label cần symbols và target tương ứng."
+    },
+    {
+      "id": "t22-q7",
+      "type": "Tình huống",
+      "topic": "Live tree",
+      "prompt": "DTS marker42, DTB output42, live43. Bước hợp lý?",
+      "options": [
+        "Sửa driver ngay",
+        "Kiểm file boot, fixup và overlay",
+        "Đổi endian vô cớ",
+        "Chấp nhận source đúng"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Tìm tầng thay đổi, không giả định file output được nạp."
+    },
+    {
+      "id": "t22-q8",
+      "type": "Tự luận",
+      "topic": "Debug",
+      "prompt": "Lập bảng evidence khi DTS mới nhưng driver vẫn báo missing.",
+      "options": [],
+      "correct": [],
+      "explanation": "Tách DTS/include, DTB, boot medium, live property, of_node và API driver; từng bước có actual."
+    },
+    {
+      "id": "t22-q9",
+      "type": "Chọn một",
+      "topic": "Schema",
+      "prompt": "required dùng để làm gì?",
+      "options": [
+        "Khai báo tên phải tồn tại",
+        "Tạo file sysfs",
+        "Đăng ký module",
+        "Cấp phát IRQ"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "required là presence constraint."
+    },
+    {
+      "id": "t22-q10",
+      "type": "Chọn một",
+      "topic": "Schema",
+      "prompt": "additionalProperties: false có ý nghĩa gì trong scope?",
+      "options": [
+        "Bật mọi optional",
+        "Không cho property ngoài hợp đồng scope",
+        "Tắt overlay",
+        "Tạo default giá trị"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Giới hạn property; với subschema cân nhắc unevaluatedProperties."
+    },
+    {
+      "id": "t22-q11",
+      "type": "Chọn nhiều",
+      "topic": "Evidence",
+      "prompt": "Những gì marker đúng KHÔNG chứng minh?",
+      "options": [
+        "Toàn bộ DTB identical",
+        "ID property đã quan sát đúng",
+        "Driver probe thành công",
+        "Hardware đúng"
+      ],
+      "correct": [
+        0,
+        2,
+        3
+      ],
+      "explanation": "Marker chỉ quan sát property cụ thể."
+    },
+    {
+      "id": "t22-q12",
+      "type": "Dự đoán",
+      "topic": "Overlay",
+      "prompt": "Base42; overlay A43, B44 sửa cùng property, apply A rồi B thành công. Giá trị cuối?",
+      "options": [
+        "42",
+        "43",
+        "44",
+        "86"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "B ghi đè property sau A."
+    },
+    {
+      "id": "t22-q13",
+      "type": "Đúng / Sai",
+      "topic": "Live tree",
+      "prompt": "Decompile live tree phục hồi comment và macro gốc.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "DTB/live biểu diễn data, không lưu comment/macro."
+    },
+    {
+      "id": "t22-q14",
+      "type": "Debug",
+      "topic": "Schema",
+      "prompt": "Positive và negative đều fail do missing meta-schema. Kết luận?",
+      "options": [
+        "Negative test thành công",
+        "Setup tool lỗi, chưa kiểm contract",
+        "Board fail",
+        "DTC hỏng"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Cần positive control trước."
+    },
+    {
+      "id": "t22-q15",
+      "type": "Chọn một",
+      "topic": "Property",
+      "prompt": "Boolean DT property thường biểu diễn thế nào?",
+      "options": [
+        "Presence, length zero",
+        "ASCII true bắt buộc",
+        "u64 native",
+        "NUL string"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Boolean presence có nghĩa; theo binding."
+    },
+    {
+      "id": "t22-q16",
+      "type": "Đọc code",
+      "topic": "C checker",
+      "prompt": "Property dài 5 bytes nhưng expected một u32; xử lý?",
+      "options": [
+        "Lấy 4 bytes đầu",
+        "Fail exact length",
+        "Shift 40 bit",
+        "Bỏ byte đầu"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Contract marker cần chính xác 4 bytes."
+    },
+    {
+      "id": "t22-q17",
+      "type": "Chọn nhiều",
+      "topic": "Overlay",
+      "prompt": "Thực hành offline an toàn gồm gì?",
+      "options": [
+        "Giữ checksum base",
+        "Merge vào file mới",
+        "Ghi sysfs live tùy ý",
+        "Kiểm merged property"
+      ],
+      "correct": [
+        0,
+        1,
+        3
+      ],
+      "explanation": "Offline merge và giữ base, không ghi live."
+    },
+    {
+      "id": "t22-q18",
+      "type": "Tình huống",
+      "topic": "Hardware",
+      "prompt": "Schema cho phép reg 0x49 nhưng schematic sensor 0x48. Kết luận?",
+      "options": [
+        "Schema đo điện áp",
+        "Có thể sai address dù valid schema",
+        "Driver phải scan hết bus",
+        "DTB chắc đúng"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Range không kiểm wiring/address straps."
+    },
+    {
+      "id": "t22-q19",
+      "type": "Chọn một",
+      "topic": "Tools",
+      "prompt": "DTC trực tiếp không hiểu macro kernel DTS, xử lý?",
+      "options": [
+        "Bỏ macro tùy tiện",
+        "Dùng kernel build/CPP phù hợp",
+        "Đổi mọi macro thành 0",
+        "Nạp file raw"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Kernel DTS có preprocessing."
+    },
+    {
+      "id": "t22-q20",
+      "type": "Debug",
+      "topic": "Validation",
+      "prompt": "dt-validate in lỗi nhưng exit 0, cần làm gì?",
+      "options": [
+        "Báo PASS",
+        "Đọc diagnostics và đối chứng",
+        "Bỏ error",
+        "Sửa expected thành mọi giá trị"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Tool version có thể không thể hiện lỗi qua exit code."
+    },
+    {
+      "id": "t22-q21",
+      "type": "Tự luận",
+      "topic": "Engineering",
+      "prompt": "Review claim overlay runtime luôn remove tùy ý; nêu lifecycle risks.",
+      "options": [],
+      "correct": [],
+      "explanation": "Dependency, references và device creation/removal; kernel support tùy config; không thử host."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t22-c1",
+      "topic": "Binding",
+      "front": "Binding khác DTS?",
+      "back": "Binding là hợp đồng; DTS instance cụ thể."
+    },
+    {
+      "id": "t22-c2",
+      "topic": "DTC",
+      "front": "DTC có chứng minh hardware đúng?",
+      "back": "Không; grammar và một số structural checks."
+    },
+    {
+      "id": "t22-c3",
+      "topic": "Schema",
+      "front": "required nghĩa gì?",
+      "back": "Tên property bắt buộc hiện diện."
+    },
+    {
+      "id": "t22-c4",
+      "topic": "Schema",
+      "front": "const khác enum?",
+      "back": "const một giá trị; enum tập giá trị."
+    },
+    {
+      "id": "t22-c5",
+      "topic": "Schema",
+      "front": "Khi cần unevaluatedProperties?",
+      "back": "Khi composition qua refs/allOf cần xét property đã evaluated."
+    },
+    {
+      "id": "t22-c6",
+      "topic": "Schema",
+      "front": "dt_binding_check?",
+      "back": "Validate schema YAML/meta-schema và examples."
+    },
+    {
+      "id": "t22-c7",
+      "topic": "Schema",
+      "front": "dtbs_check?",
+      "back": "Validate built DTB against processed schemas."
+    },
+    {
+      "id": "t22-c8",
+      "topic": "Endian",
+      "front": "Cell DT encoding?",
+      "back": "32-bit big-endian, 4 bytes."
+    },
+    {
+      "id": "t22-c9",
+      "topic": "Endian",
+      "front": "00 00 00 2a?",
+      "back": "42 thập phân."
+    },
+    {
+      "id": "t22-c10",
+      "topic": "Property",
+      "front": "Compatible list encoding?",
+      "back": "Các NUL-terminated strings theo thứ tự."
+    },
+    {
+      "id": "t22-c11",
+      "topic": "Property",
+      "front": "Boolean property?",
+      "back": "Presence, thường zero length."
+    },
+    {
+      "id": "t22-c12",
+      "topic": "Overlay",
+      "front": "DTC -@ phục vụ gì?",
+      "back": "Sinh symbols/fixup metadata khi thích hợp."
+    },
+    {
+      "id": "t22-c13",
+      "topic": "Overlay",
+      "front": "__fixups__ dùng gì?",
+      "back": "Resolve external references tới base."
+    },
+    {
+      "id": "t22-c14",
+      "topic": "Overlay",
+      "front": "__local_fixups__?",
+      "back": "Điều chỉnh references nội bộ khi remap phandle."
+    },
+    {
+      "id": "t22-c15",
+      "topic": "Overlay",
+      "front": "Overlay ordering?",
+      "back": "Có thể phụ thuộc order, không giao hoán."
+    },
+    {
+      "id": "t22-c16",
+      "topic": "Live tree",
+      "front": "Live OF path phổ biến?",
+      "back": "/sys/firmware/devicetree/base nếu kernel export/mount."
+    },
+    {
+      "id": "t22-c17",
+      "topic": "Live tree",
+      "front": "Original FDT khác live?",
+      "back": "Fixups và runtime modifications có thể khiến khác."
+    },
+    {
+      "id": "t22-c18",
+      "topic": "Evidence",
+      "front": "Marker đúng chứng minh?",
+      "back": "Property cụ thể đúng, không toàn bộ blob/hardware."
+    },
+    {
+      "id": "t22-c19",
+      "topic": "Debug",
+      "front": "DTS đúng nhưng live sai kiểm gì?",
+      "back": "Built DTB, boot file/hash, boot selection/fixups."
+    },
+    {
+      "id": "t22-c20",
+      "topic": "Hardware",
+      "front": "Schema range đúng có đảm bảo wiring?",
+      "back": "Không; đối chiếu schematic và measurement."
+    },
+    {
+      "id": "t22-c21",
+      "topic": "Safety",
+      "front": "Có boot marker.dts synthetic không?",
+      "back": "Không; dùng overlay lên đúng guest base riêng."
+    }
+  ]
+}

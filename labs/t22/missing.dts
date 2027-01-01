@@ -1,0 +1,10 @@
+/dts-v1/;
+/ {
+    model = "ELM teaching fixture (not bootable)";
+    compatible = "edu,marker-board";
+    #address-cells = <1>;
+    #size-cells = <1>;
+    elm-marker {
+        compatible = "edu,elm-marker";
+    };
+};

@@ -1,0 +1,8 @@
+/dts-v1/;
+/plugin/;
+&{/} {
+    elm-marker {
+        compatible = "edu,elm-marker";
+        edu,build-id = <42>;
+    };
+};

@@ -10,7 +10,7 @@ Không gian tự học Embedded Linux bằng tiếng Việt cho kỹ sư mới �
 4. Terminal web chỉ mô phỏng 18 lệnh, file văn bản, pipe, quyền đơn giản và chuyển hướng. Học theo năm thử thách hoặc tra mục **Lệnh Linux**. GCC, GDB, strace và phần cứng cần Linux thật.
 5. Nhấn Ctrl+K hoặc biểu tượng kính lúp để tra cứu. Lưu ghi chú Markdown, log điều tra và dấu trang. Mỗi bài có quiz ngẫu nhiên, làm lại câu sai, flashcard và checklist. Mở **Thống kê** để xem cách tính điểm.
 
-Đã phát hành **21/48 tuần (T01–T21)**, gồm 62 lab hướng dẫn, 21 thử thách độc lập, 444 câu hỏi, 446 thẻ và 170 câu phỏng vấn. 27 tuần còn lại có phạm vi kiến thức chi tiết, kế hoạch và đầu ra trong lộ trình, mang nhãn **Coming Soon**.
+Đã phát hành **25/48 tuần (T01–T25)**, gồm 74 lab hướng dẫn, 25 thử thách độc lập, 528 câu hỏi, 530 thẻ và 202 câu phỏng vấn. 23 tuần còn lại có phạm vi kiến thức chi tiết, kế hoạch và đầu ra trong lộ trình, mang nhãn **Coming Soon**.
 
 | Bài | Kết quả cần chứng minh | Mã thí nghiệm |
 |---|---|---|
@@ -35,6 +35,10 @@ Không gian tự học Embedded Linux bằng tiếng Việt cho kỹ sư mới �
 | [T19 · sysfs](src/content/lessons/t19/lesson.md) | Kobject, show/store, strict threshold 0–100, locking | [threshold.c, threshold.h, client.c](labs/t19/) |
 | [T20 · P3 bàn thử GPIO](src/content/lessons/t20/lesson.md) | Debounce FSM, trace integrity, 100 bounce clusters | [debounce.c, test_debounce.py](labs/t20/) |
 | [T21 · Từ schematic tới Device Tree](src/content/lessons/t21/lesson.md) | Parent cells, ranges, phandle/GPIO/IRQ/clock/reset, DTB và handoff | [cells.c, DTS/DTSI, dt-check.sh](labs/t21/) |
+| [T22 · Binding và cây live](src/content/lessons/t22/lesson.md) | Schema, overlay, marker, đối chiếu source/DTB/live | [marker.c, YAML, DTS/DT overlay](labs/t22/) |
+| [T23 · Platform driver](src/content/lessons/t23/lesson.md) | OF population, matching/probe/remove, devres, instance | [elm_platform.c, model.c, overlay](labs/t23/) |
+| [T24 · Kconfig và tích hợp in-tree](src/content/lessons/t24/lesson.md) | Tristate, Kbuild, y/m build, artifact audit | [Kconfig, Kbuild, audit.py, model.c](labs/t24/) |
+| [T25 · BSP và triển khai](src/content/lessons/t25/lesson.md) | Release manifest, staging, A/B rollback, boot evidence | [stage.py, model.c](labs/t25/) |
 
 
 T12–T14 bổ sung 78 mục, hơn 18.600 từ (tính cả code), 9 lab hướng dẫn, 3 thử thách, 63 quiz, 63 flashcards và 24 interview. Mỗi thư mục có Makefile check/client/module. Host kiểm record model, native UAPI static assertions, pthread FIFO 100 unique IDs (capacity 8 và 1); CI build-only T10–T14 với distro headers. Client runtime module, compat 32-bit và kiểm phần cứng là các mức kiểm chứng riêng: chỉ load trong VM snapshot, không load trên host/CI. P2 sẽ chọn finite snapshot T12/T13, T14 là nhánh stream để học synchronization.
@@ -43,7 +47,9 @@ T15–T20 bổ sung 156 mục H2, hơn 30.000 từ (tính cả code), 18 lab, 6 
 
 T21 mở chặng Device Tree: 26 mục H2, 3 lab, 1 thử thách, 21 câu hỏi, 21 thẻ, 8 câu phỏng vấn; model big-endian và dịch cửa sổ C có test biên. Dùng `make -C labs/t21 check` và, khi có device-tree-compiler, `make -C labs/t21 dt-check` để biên dịch/kiểm DTB và roundtrip, không boot fixture hư cấu. CI cài dtc/fdtget. Chưa thay schema hay ID cũ.
 
-T11 mở trước theo yêu cầu để đánh giá chiều sâu. T07–T21 đã phát hành theo chuẩn đó; T22 là tuần tiếp theo. T07–T10 có 97 mục, hơn 24.000 từ phân cách bằng khoảng trắng, 12 lab + 4 thử thách, trong đó P1 có test host 100/10.000 frame, PTY và missing interpreter. T09/T10 có bài guest riêng, probe và model host; kết quả host không thay cho boot ARM, build .ko đúng guest hay runtime. CI build-only T10–T15 và T19 trên distro headers, không load. T11 có sơ đồ luồng mở/thu gọn trong phần lý thuyết, code trùng gói lab. Chạy `make -C labs/t11 check client` để test policy và compile client không cần kernel headers. Với module, xem [hướng dẫn guest](labs/t11/README.md); CI có bước build-only với distro headers. Load/run/unload chỉ trong VM snapshot riêng, không chạy trên CI hay host.
+T22–T25 mỗi chương 26 mục, 3 lab, 1 challenge, 21 câu hỏi, 21 thẻ, 8 câu phỏng vấn. Chạy make -C labs/t22 check (và dt-check nếu có dtc/fdtget/fdtoverlay), make -C labs/t23 check, make -C labs/t24 check và make -C labs/t25 check. Các model/fixtures là host-only; schema tooling, module build Linux 6.12, full kernel build, QEMU và board testing cần môi trường riêng. Không flash thiết bị hay load module trên host.
+
+T11 mở trước theo yêu cầu để đánh giá chiều sâu. T07–T25 đã phát hành theo chuẩn đó; T26 là tuần tiếp theo. T07–T10 có 97 mục, hơn 24.000 từ phân cách bằng khoảng trắng, 12 lab + 4 thử thách, trong đó P1 có test host 100/10.000 frame, PTY và missing interpreter. T09/T10 có bài guest riêng, probe và model host; kết quả host không thay cho boot ARM, build .ko đúng guest hay runtime. CI build-only T10–T15 và T19 trên distro headers, không load. T11 có sơ đồ luồng mở/thu gọn trong phần lý thuyết, code trùng gói lab. Chạy `make -C labs/t11 check client` để test policy và compile client không cần kernel headers. Với module, xem [hướng dẫn guest](labs/t11/README.md); CI có bước build-only với distro headers. Load/run/unload chỉ trong VM snapshot riêng, không chạy trên CI hay host.
 
 Markdown là chương lý thuyết chính. Đọc [nghiên cứu giáo trình](CURRICULUM_RESEARCH.md) để hiểu cách phân bổ theo sách và tài liệu kỹ thuật. T01–T06 đã được mở rộng theo chuẩn T11 mà người học duyệt: hơn 40.000 từ phân cách bằng khoảng trắng, tổng 162 mục H2, 28 sơ đồ luồng nội tuyến, sáu chương trình C mới chạy được và sáu lab tương ứng. Nội dung đi từ mô hình trực quan tới cơ chế nội bộ và contract, code hoàn chỉnh, giải thích từng bước, ca biên, debug và kế hoạch sáu buổi. ID, checklist và mọi câu hỏi/thẻ/lab cũ được giữ nguyên; nội dung mới bổ sung ID mới. Vì chương dài hơn, vị trí cuộn theo pixel cũ có thể không trùng đoạn cũ. Web ghép thêm module.json, video, sơ đồ, bài tập và công cụ ôn luyện. Xem [lộ trình](ROADMAP.md) và [ma trận thực hành](PRACTICE_MAP.md). [Linux Embedded Level 2 – Tech HD](https://www.youtube.com/playlist?list=PLj8OZpgBcVFubDGtEh46kL4BiGh6kXcN8) là nguồn video tùy chọn. Bài viết, mã và quiz là học liệu chính.
 

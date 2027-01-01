@@ -206,3 +206,18 @@ if command -v dtc >/dev/null 2>&1 && command -v fdtget >/dev/null 2>&1; then
 else
     echo 'SKIP dtc/fdtget (T21 C cell and ranges model tested)'
 fi
+
+cd ../t22
+make check
+sh -n dt-check.sh
+if command -v dtc >/dev/null 2>&1 && command -v fdtget >/dev/null 2>&1 && command -v fdtoverlay >/dev/null 2>&1; then
+    make dt-check
+else
+    echo 'SKIP dtc/fdtget/fdtoverlay (T22 C/Python marker model tested)'
+fi
+cd ../t23
+make check
+cd ../t24
+make check
+cd ../t25
+make check

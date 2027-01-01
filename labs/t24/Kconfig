@@ -1,0 +1,6 @@
+config ELM_PLATFORM_LAB
+	tristate "ELM no-hardware platform driver"
+	depends on OF
+	help
+	  Build the teaching driver with independent RAM-only instances.
+	  This option is for an isolated guest, not a hardware driver.

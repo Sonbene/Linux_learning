@@ -1,0 +1,19 @@
+/dts-v1/;
+/plugin/;
+&{/} {
+    elm-a {
+        compatible = "edu,elm-platform";
+        edu,lab-id = <7>;
+    };
+    elm-b {
+        compatible = "edu,elm-platform";
+        edu,lab-id = <42>;
+    };
+    elm-missing {
+        compatible = "edu,elm-platform";
+    };
+    elm-wrong {
+        compatible = "edu,not-elm-platform";
+        edu,lab-id = <8>;
+    };
+};
