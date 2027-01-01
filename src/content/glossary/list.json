@@ -1177,5 +1177,86 @@
     "example": "Expected press thiếu",
     "related": "False positive, Debounce",
     "lesson": "t20"
+  },
+  {
+    "term": "DTS",
+    "vi": "Nguồn Device Tree",
+    "definition": "Dạng text mô tả node, property, label và reference.",
+    "plain": "Mã nguồn mô tả board.",
+    "example": "board.dts include SoC .dtsi.",
+    "related": "DTSI, DTB, dtc",
+    "lesson": "t21"
+  },
+  {
+    "term": "DTB",
+    "vi": "Device Tree Binary",
+    "definition": "Flattened binary encoding của cây DT.",
+    "plain": "Artifact firmware truyền cho kernel.",
+    "example": "dtc -I dts -O dtb ...",
+    "related": "FDT, DTS, Device Tree",
+    "lesson": "t21"
+  },
+  {
+    "term": "Phandle",
+    "vi": "ID tham chiếu node",
+    "definition": "Giá trị u32 định danh node trong một tree để liên kết ngoài parent-child.",
+    "plain": "Consumer trỏ provider, không phải số GPIO chip.",
+    "example": "gpios = <&gpio0 21 1>.",
+    "related": "GPIO specifier, Device Tree",
+    "lesson": "t21"
+  },
+  {
+    "term": "Address cells",
+    "vi": "Số cell địa chỉ",
+    "definition": "Số u32 mã hóa address field trong reg của child theo parent.",
+    "plain": "Đọc số cell trước khi tách tuple.",
+    "example": "#address-cells = <2>; high và low.",
+    "related": "Size cells, reg, ranges",
+    "lesson": "t21"
+  },
+  {
+    "term": "Size cells",
+    "vi": "Số cell kích thước",
+    "definition": "Số u32 mã hóa size field trong reg của child; 0 nghĩa không có field.",
+    "plain": "Không nhầm size0 với size-cells0.",
+    "example": "I2C parent #size-cells=<0>.",
+    "related": "Address cells, reg",
+    "lesson": "t21"
+  },
+  {
+    "term": "Device Tree ranges",
+    "vi": "Ánh xạ address space",
+    "definition": "Property ánh xạ child bus address space sang parent.",
+    "plain": "Tìm cửa sổ, tính delta rồi cộng parent base.",
+    "example": "Child 0x10000 → parent 0x48010000.",
+    "related": "MMIO, Address cells",
+    "lesson": "t21"
+  },
+  {
+    "term": "FDT",
+    "vi": "Flattened Device Tree",
+    "definition": "Cấu trúc tuần tự với header, memory reservation, structure và strings blocks.",
+    "plain": "Dạng đóng gói tuyến tính để truyền cây.",
+    "example": "Magic 0xd00dfeed.",
+    "related": "DTB, Device Tree",
+    "lesson": "t21"
+  },
+  {
+    "term": "Device Tree binding",
+    "vi": "Hợp đồng mô tả thiết bị",
+    "definition": "Quy ước property, types, compatible, args và ràng buộc cho IP/subsystem.",
+    "plain": "Đọc contract trước khi viết DTS.",
+    "example": "#gpio-cells và flags của provider.",
+    "related": "Device Tree, compatible",
+    "lesson": "t21"
+  },
+  {
+    "term": "GPIO specifier",
+    "vi": "Bộ tham số GPIO",
+    "definition": "Phandle provider và các cell arguments do binding quy định.",
+    "plain": "Chỉ controller và line/flags theo format.",
+    "example": "<&gpio0 21 1> trong model hai arguments.",
+    "related": "Phandle, Active-low",
+    "lesson": "t21"
   }
 ]

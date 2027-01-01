@@ -18,3 +18,15 @@ Prism.languages.makefile = {
   string: /"[^"\n]*"/,
 }
 Prism.languages.sh = Prism.languages.bash
+
+// A small DTS grammar for the standalone Device Tree examples.
+Prism.languages.dts = {
+  comment: { pattern: /\/\*[\s\S]*?\*\/|\/\/[^\n]*/, greedy: true },
+  string: { pattern: /"(?:\\.|[^"\\])*"/, greedy: true },
+  directive: { pattern: /\/(?:dts-v1|include|delete-node|delete-property|plugin|bits|memreserve)\//, alias: 'keyword' },
+  reference: { pattern: /&(?:[A-Za-z_]\w*|\{[^}]+\})/, alias: 'variable' },
+  label: { pattern: /\b[A-Za-z_]\w*(?=\s*:)/, alias: 'symbol' },
+  property: { pattern: /[#A-Za-z_][\w,.+?#-]*(?=\s*(?:=|;))/, alias: 'attr-name' },
+  number: /\b(?:0[xX][\da-fA-F]+|\d+)\b/,
+  punctuation: /[{}<>[\];:=,@]/,
+}

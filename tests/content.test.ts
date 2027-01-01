@@ -198,3 +198,23 @@ it('completes T15–T20 with source-identical labs and intact sequential curricu
   expect(readFileSync('labs/t15/record.h', 'utf8')).toBe(readFileSync('labs/t12/record.h', 'utf8'))
   expect(readFileSync('labs/t15/rec_uapi.h', 'utf8')).toBe(readFileSync('labs/t13/rec_uapi.h', 'utf8'))
 })
+
+it('publishes T21 with complete synthetic DT fixtures and a source-identical C model', () => {
+  const m = modules.t21!
+  expect(ready.slice(0, 21).map((w) => w.id)).toEqual(
+    Array.from({ length: 21 }, (_, i) => 't' + String(i + 1).padStart(2, '0')),
+  )
+  expect(m.markdown.match(/^## /gm)).toHaveLength(26)
+  expect(m.markdown.match(/^\x60{3}flow$/gm)!.length).toBeGreaterThanOrEqual(5)
+  expect(m.markdown.match(/^\x60{3}formula$/gm)!.length).toBeGreaterThanOrEqual(5)
+  const blocks = [...m.markdown.matchAll(/^\x60{3}(?:c|makefile|dts|bash)\n([\s\S]*?)^\x60{3}/gm)].map(
+    (match) => match[1].trim(),
+  )
+  for (const file of ['cells.c', 'Makefile', 'soc.dtsi', 'board-common.dtsi', 'board.dts', 'disabled.dts', 'dt-check.sh'])
+    expect(blocks, file).toContain(readFileSync('labs/t21/' + file, 'utf8').trim())
+  expect(m.labs).toHaveLength(3)
+  expect(m.quiz).toHaveLength(21)
+  expect(m.cards).toHaveLength(21)
+  expect(m.interviews).toHaveLength(8)
+  expect(glossary.filter((term) => term.lesson === 't21').length).toBeGreaterThanOrEqual(8)
+})

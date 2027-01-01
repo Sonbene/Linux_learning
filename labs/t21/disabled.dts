@@ -1,0 +1,7 @@
+/dts-v1/;
+/include/ "soc.dtsi"
+/include/ "board-common.dtsi"
+
+&i2c0 {
+    status = "disabled";
+};

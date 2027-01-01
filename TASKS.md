@@ -83,3 +83,11 @@
 - [x] Gói ZIP khớp source, Linux lab suite PASS (ASan/UBSan detect_leaks=0; GDB/Valgrind/strace và libgpiod 2.x SDK chưa chạy tại host), TypeScript, lint, 15 Vitest, production build và 47 Playwright PASS trên 360/390/768/1440 px, bảng, quiz, hints, offline, import và dữ liệu cũ.
 - [x] CI mở rộng build-only T15/T19; không có matching kernel headers/VM tại host nên .ko runtime, gpio-sim actual capture, libgpiod SDK build và HW chưa được xác nhận. Không nạp module lên host/CI.
 - [x] Đồng bộ README, ROADMAP, CURRICULUM_RESEARCH. T21–T48 Coming Soon.
+
+## Hoàn thành T21 — Từ schematic tới Device Tree
+
+- [x] 26 mục H2, lý thuyết trước lab; 5 sơ đồ luồng, nhiều khối công thức và ví dụ worked example; 3 lab, 1 thử thách, 21 quiz, 21 flashcards, 8 câu phỏng vấn và 9 thuật ngữ mới.
+- [x] DTSpec, Linux 6.12 OF/GPIO/boot documentation; dữ liệu nguồn, DTB và live tree tách biệt. Mọi địa chỉ, pin và binding edu là fixture hư cấu, không phải board thật.
+- [x] C model big-endian, multi-cell, address translation và boundary/overflow; ZIP khớp source; lab suite chạy trên host (ASAN_OPTIONS=detect_leaks=0). dtc/fdtget chưa có ở host, shell syntax check PASS, CI cài device-tree-compiler để chạy kiểm DTB; không claim kết quả CI hay boot/HW.
+- [x] Lint, TypeScript, 19 Vitest, build PWA PASS. Giữ schema và các ID T01–T20; đồng bộ README/ROADMAP/nghiên cứu, T22–T48 Coming Soon.
+- [x] 50/50 Playwright E2E PASS trên Chromium 149 (360/390/768/1440 px, theme, bảng/công thức, quiz T21, lab/hints, offline, import và tiến độ cũ).

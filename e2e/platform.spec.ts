@@ -479,8 +479,8 @@ test('out-of-order character device sample, inline flow and prerequisite links',
   await page.getByRole('button', { name: /16 · Mã nguồn hoàn chỉnh/ }).click()
   await expect(page.locator('article h2').filter({ hasText: '16 · Mã nguồn hoàn chỉnh' })).toBeVisible()
   await expect(page.locator('article pre').filter({ hasText: 'module_init(vchar_init)' })).toHaveCount(1)
-  await page.goto('/#/lo-trinh/t21')
-  await expect(page.locator('#t21').getByText('Coming Soon', { exact: true })).toBeVisible()
+  await page.goto('/#/lo-trinh/t22')
+  await expect(page.locator('#t22').getByText('Coming Soon', { exact: true })).toBeVisible()
   await expect(page.locator('#t11').getByText('Bài mẫu chuyên sâu · mở trước')).toBeVisible()
 })
 
@@ -585,7 +585,7 @@ test('T13 ioctl table is readable, scrollable and complete on mobile in both the
   }
 })
 
-for (const m of published.filter((m) => ['t15', 't16', 't17', 't18', 't19', 't20'].includes(m.id))) {
+for (const m of published.filter((m) => ['t15', 't16', 't17', 't18', 't19', 't20', 't21'].includes(m.id))) {
   test(m.id + ' renders the full textbook, lab and hidden hints', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 850 })
     await page.goto('/#/bai/' + m.id)

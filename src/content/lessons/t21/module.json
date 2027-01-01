@@ -1,0 +1,669 @@
+{
+  "id": "t21",
+  "summary": "26 mục từ schematic, SoC/board topology đến DTS/DTSI, reg/ranges theo parent cells, phandle/GPIO/IRQ/clock/reset/pinctrl, FDT handoff và lab DTB read-only; C cell decoder với test biên.",
+  "objectives": [
+    "Giải thích vì sao DT tách mô tả phần cứng khỏi thuật toán driver; phân biệt node, label, alias, phandle và compatible.",
+    "Tính đúng reg và ranges theo parent address space, độ dài cell, endian và inclusive resource boundary.",
+    "Truy consumer tới GPIO/IRQ/clock/reset/regulator/pinctrl providers, đối chiếu binding và schematic đúng revision.",
+    "Biên dịch, đọc và dịch ngược DTB giả lập; dự đoán status parent/child, ghi bằng chứng phân biệt static tree với runtime."
+  ],
+  "diagram": [
+    [
+      "Schematic / TRM",
+      "Net, pad, SoC peripheral, IRQ route, power/clock; đúng revision"
+    ],
+    [
+      "SoC DTSI",
+      "Controller, bus ranges, provider, #cells, default disabled"
+    ],
+    [
+      "Board DTS",
+      "Wiring, phandle specifier, status override và consumer"
+    ],
+    [
+      "dtc → DTB",
+      "Merge source, resolve references, encode big-endian cells"
+    ],
+    [
+      "Firmware / Linux OF",
+      "Handoff, unflatten, translate address, populate theo bus"
+    ],
+    [
+      "Driver + subsystem",
+      "Match/probe, request tài nguyên, xác minh với runtime/hardware"
+    ]
+  ],
+  "interviews": [
+    "Vì sao Device Tree cần thiết trên SoC nhưng không phải phương thức enumeration duy nhất?",
+    "Giải thích sự khác biệt label, node path, phandle, alias, compatible.",
+    "Parent có #address-cells=2/#size-cells=1. Reg sáu cell có bao nhiêu tuple và vì sao?",
+    "Đọc một ranges có child base khác 0, chỉ ra phép dịch và guard toàn bộ resource.",
+    "Giải thích reg của I²C child khác reg của controller; tại sao không dùng 0x90 thay cho địa chỉ 7-bit 0x48?",
+    "Vì sao phandle GPIO/IRQ/clock không phải Linux global number? Provider quy định số cell ở đâu?",
+    "Child status okay nhưng parent disabled. Tách node tồn tại, availability và runtime enumeration thế nào?",
+    "Dtc compile thành công nhưng LED không sáng: bạn cần những bằng chứng nào, phân tầng debug ra sao?"
+  ],
+  "check": [
+    "Vẽ sơ đồ SoC/board, bus và ba provider ngoài quan hệ parent-child.",
+    "Tính hai-cell địa chỉ, reg/ranges và inclusive boundary; chỉ ra cả ca tràn/wrap.",
+    "Đọc parent #address-cells/#size-cells, phân biệt reg I²C address với MMIO.",
+    "Trace phandle GPIO và polarity; giải thích IRQ, clock/reset, regulator, pinctrl theo binding.",
+    "Chạy C model, ghi actual; nếu có dtc/fdtget chạy hai DTB và roundtrip, lập bảng tối thiểu 5 property.",
+    "Giải thích giới hạn decompile, sự khác nhau giữa source, DTB và live tree; không dùng fixture để boot."
+  ],
+  "ai": "Yêu cầu AI review nhận định sai: “reg luôn là CPU physical address; gpios=<3 21 1> nghĩa /dev/gpiochip3; child okay bảo đảm probe.” Cung cấp chỉ fixture synthetic, yêu cầu AI phân biệt từng address space, tính delta khi child base != 0, trace phandle theo provider và đưa phản ví dụ parent disabled. Kiểm bằng C model, DTSpec, dtc/fdtget; nếu AI đề xuất ghi /dev/mem hoặc đoán pinout khi thiếu revision, bác bỏ. Không gửi schematic nội bộ chưa được phép.",
+  "resources": [
+    [
+      "Devicetree Specification · Device tree basics",
+      "https://devicetree-specification.readthedocs.io/en/latest/chapter2-devicetree-basics.html"
+    ],
+    [
+      "Devicetree Specification · Flattened format",
+      "https://devicetree-specification.readthedocs.io/en/latest/chapter5-flattened-format.html"
+    ],
+    [
+      "Linux 6.12 · Device Tree usage model",
+      "https://docs.kernel.org/6.12/devicetree/usage-model.html"
+    ],
+    [
+      "Linux 6.12 · GPIO mappings",
+      "https://docs.kernel.org/6.12/driver-api/gpio/board.html"
+    ],
+    [
+      "Linux 6.12 · Booting ARM Linux",
+      "https://docs.kernel.org/6.12/arch/arm/booting.html"
+    ],
+    [
+      "Linux 6.12 · Booting AArch64 Linux",
+      "https://docs.kernel.org/6.12/arch/arm64/booting.html"
+    ],
+    [
+      "Device Tree Compiler · upstream tools",
+      "https://github.com/dgibson/dtc"
+    ],
+    [
+      "Linux v6.12 · source tree (đường dẫn đọc: drivers/of, arch/arm/boot/dts/ti/omap)",
+      "https://github.com/torvalds/linux/tree/v6.12"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t21-l1",
+      "title": "Giải mã cell và kiểm cửa sổ MMIO",
+      "goal": "Tính địa chỉ 64 bit, start/end và xác nhận guard với C.",
+      "minutes": 45,
+      "env": "Linux / Ubuntu / WSL2 / VM, thư mục labs/t21 từ gói tải. Không cần root, không truy cập phần cứng.",
+      "tools": "cc, make, cells.c",
+      "steps": [
+        "Trước khi chạy, giải mã từng byte của addr64 và reg bằng tay, ghi dự đoán.",
+        "Vẽ cửa sổ child 0..0xfffff và parent tương ứng; thử resource bắt đầu ở cuối.",
+        "Chạy make check, ghi stdout và exit; đọc từng assert xem test chứng minh gì.",
+        "Trong bản sao, bỏ guard size > span - delta rồi chạy lại; khôi phục và kiểm hồi quy."
+      ],
+      "commands": "cd labs/t21\nmake check\nmake clean",
+      "expected": "two cells = 0x123456789; GPIO resource = 0x48010000..0x48010fff; PASS: big-endian cells, translation, boundary and overflow model. Khi bỏ guard full length, test crossing thất bại.",
+      "why": "So byte encoding, address translation và failure atomicity với oracle độc lập; không đọc /dev/mem.",
+      "pitfall": "Cast byte thành uint32_t quá muộn; lấy base + addr thay base + delta; chỉ kiểm first byte.",
+      "debug": "Nếu output sai, ghi input bytes, n/len, child_base, delta và size; so với tính tay trước sửa code.",
+      "criteria": [
+        "Giải được high/low và endian",
+        "Tính được start/end inclusive và delta",
+        "PASS model, chứng minh boundary crossing và overflow"
+      ],
+      "extra": "Thêm case child_base=0x2000, parent_base=0x9000, address0x2100; record kết quả trước khi chạy.",
+      "hints": [
+        "Mỗi cell 4 byte BE; high trước low.",
+        "Dùng addr-child_base sau guard.",
+        "Giới hạn resource bằng size <= span - delta."
+      ],
+      "solution": "addr64 = (1<<32) + 0x23456789; GPIO start = 0x48010000, end = 0x48010fff. 0xfffff size1 hợp lệ, size2 không."
+    },
+    {
+      "id": "t21-l2",
+      "title": "Biên dịch DTB và trace phandle",
+      "goal": "Chứng minh 5 property từ artifact thực và phân biệt hex/decimal.",
+      "minutes": 55,
+      "env": "Linux / Ubuntu / WSL2 / VM, thư mục labs/t21 từ gói tải. Không cần root, không truy cập phần cứng. Cài device-tree-compiler trong máy lab nếu thiếu dtc/fdtget. Fixture không bootable.",
+      "tools": "dtc, fdtget, sh, soc.dtsi, board-common.dtsi",
+      "steps": [
+        "Vẽ include tree; tính ranges 1+2+1, reg GPIO 1+1, sensor 1+0 trước khi compile.",
+        "Build board.dtb trong thư mục lab; ghi tool version và hash.",
+        "Đọc ranges, reg, compatible, phandle provider, gpios consumer, alias và sensor reg.",
+        "So phandle bằng equality, không gán một số cứng; giải thích hex 15 decimal21.",
+        "Chạy make dt-check nếu tools có sẵn, giữ log actual. Nếu thiếu tools, ghi pending thay vì PASS."
+      ],
+      "commands": "cd labs/t21\ndtc --version\ndtc -I dts -O dtb -i . -o board.dtb board.dts\nsha256sum board.dtb\nfdtget -t x board.dtb /soc@48000000 ranges\nfdtget -t x board.dtb /soc@48000000/gpio@10000 reg\nfdtget -t s board.dtb / compatible\nfdtget -t x board.dtb /soc@48000000/gpio@10000 phandle\nfdtget -t x board.dtb /leds/led-0 gpios\nfdtget -t s board.dtb /aliases i2c0\nfdtget -t x board.dtb /soc@48000000/i2c@20000/sensor@48 reg\nmake dt-check\nmake clean",
+      "expected": "ranges: 0 0 48000000 100000; reg: 10000 1000; compatible có hai chuỗi; gpios = phandle provider rồi 15 1; alias path đúng; sensor 48. PASS khi mọi assert shell thành công.",
+      "why": "Kiểm trực tiếp DTB tránh đọc nhầm source override; kiểm relationship thay vì số ngẫu nhiên.",
+      "pitfall": "Đọc reg theo root, nhầm phandle là chip index, coi hex 15 là decimal.",
+      "debug": "Nếu sai, kiểm DTB path/hash, dtc include, parent cell counts, fdtget -t x và exact path.",
+      "criteria": [
+        "Bảng có ít nhất 5 property với output hoặc lý do pending",
+        "Giải thích được phandle/args, 21 decimal",
+        "Không tuyên bố đã boot hay qua schema"
+      ],
+      "extra": "Đọc clock phandle và #clock-cells, reset args, vdd-supply để thêm ba relationship vào bảng.",
+      "hints": [
+        "Đếm cell của parent.",
+        "Đọc phandle provider trước rồi consumer.",
+        "0x15 = 21 decimal, flag1 là active-low trong fixture."
+      ],
+      "solution": "Soc reg format 1/1, ranges 1/2/1, sensor 1/0. Consumer phandle phải khớp provider; alias là path string chứ không là phandle."
+    },
+    {
+      "id": "t21-l4",
+      "title": "Disabled parent và roundtrip",
+      "goal": "Phân biệt dữ liệu còn trong DTB với platform enumeration; hiểu dữ liệu nguồn mất đi.",
+      "minutes": 40,
+      "env": "Linux / Ubuntu / WSL2 / VM, thư mục labs/t21 từ gói tải. Không cần root, không truy cập phần cứng. Cài device-tree-compiler trong máy lab nếu thiếu dtc/fdtget. Fixture không bootable.",
+      "tools": "dtc, fdtget, diff, sh",
+      "steps": [
+        "Dự đoán parent và sensor status trong hai artifacts; giữ nguyên source.",
+        "Compile disabled.dtb, đọc cả controller và child.",
+        "Decompile board.dtb, tìm numeric phandle và giải thích label/comment/include không phục hồi.",
+        "Recompile roundtrip và so property semantic; ghi warning nếu có."
+      ],
+      "commands": "cd labs/t21\ndtc -I dts -O dtb -i . -o board.dtb board.dts\ndtc -I dts -O dtb -i . -o disabled.dtb disabled.dts\nfdtget -t s board.dtb /soc@48000000/i2c@20000 status\nfdtget -t s disabled.dtb /soc@48000000/i2c@20000 status\nfdtget -t s disabled.dtb /soc@48000000/i2c@20000/sensor@48 status\ndtc -I dtb -O dts -o roundtrip.dts board.dtb\nmake dt-check\nmake clean",
+      "expected": "Board parent okay; disabled parent disabled nhưng sensor okay. Roundtrip bảo toàn property kiểm thử; không khôi phục include/label gốc. Không boot.",
+      "why": "Status là data, bus enumeration là kernel behavior khác; semantic diff quan trọng hơn text diff.",
+      "pitfall": "Kết luận sensor bị xóa hoặc chắc chắn probe từ child okay; dùng DTB giả để boot.",
+      "debug": "So parent path, node status chính xác; kiểm output decompile; phân biệt warning và exit.",
+      "criteria": [
+        "Chứng minh parent/child status bằng fdtget nếu tools sẵn",
+        "Giải thích 3 loại thông tin source bị mất",
+        "Nêu rõ static evidence, runtime chưa đo"
+      ],
+      "extra": "Thay status child thành disabled trong bản sao và dự đoán output ở parent.",
+      "hints": [
+        "Node disabled không bị xóa.",
+        "of_device_is_available kiểm node riêng; bus parent runtime mới quyết định đường tạo device.",
+        "Numeric phandle có thể hợp lệ dù label biến mất."
+      ],
+      "solution": "Parent là disabled, child còn status okay; controller thường không enumerate child khi không chạy. Decompile không biết file include hay comments ban đầu."
+    }
+  ],
+  "challenge": {
+    "id": "t21-l3",
+    "title": "Thiết kế biến thể SoC/board mới",
+    "goal": "Tự giải từ net đến 5 property, xây test positive/negative không cần hardware.",
+    "minutes": 75,
+    "env": "Linux / Ubuntu / WSL2 / VM, thư mục labs/t21 từ gói tải. Không cần root, không truy cập phần cứng. Dùng dtc nếu có; không boot artifact.",
+    "tools": "Giấy, C, make, dtc/fdtget tùy môi trường",
+    "steps": [
+      "Giả định cửa sổ child base 0x2000, parent base 0x90000000, span 0x4000; chọn peripheral offset 0x3000 size 0x100.",
+      "Vẽ board mới chuyển LED sang line7 active-high của một provider giả. Định nghĩa cell counts và flags, dự đoán phandle relationship.",
+      "Viết test translation hợp lệ, một resource cắt qua end và một địa chỉ dưới child_base trong bản sao cells.c.",
+      "Tạo DTS biến thể trong thư mục riêng, compile nếu tools có; trace 5 property, ghi giới hạn nếu chưa chạy dtc.",
+      "Tự review lời khuyên sai \"reg luôn CPU address\"; viết RCA và bằng chứng dự đoán/actual."
+    ],
+    "commands": "cd labs/t21\nmake check\n# Sao chép source sang thư mục làm bài riêng trước khi chỉnh sửa.",
+    "expected": "Notebook có sơ đồ, công thức, expected/actual, 3 test cases, mapping 5 property và giới hạn. Không ghi MMIO.",
+    "why": "Tự thiết kế oracle và kiểm assumptions thay vì sao chép số mẫu.",
+    "pitfall": "Quên trừ child base, reuse phandle số cũ, coi model là board thật.",
+    "debug": "Đọc lại parent counts, delta/lower bound, window length, GPIO flag và artifact path.",
+    "criteria": [
+      "Oracle đúng cả positive và negative",
+      "Thay đổi chỉ trong bản sao",
+      "Trace 5 property và phân biệt bằng chứng C/DTB/runtime/HW"
+    ],
+    "extra": "Thêm bridge thứ hai và tính translation hai bước; giải thích ranges rỗng khác ranges vắng.",
+    "hints": [
+      "Delta = địa chỉ − child_base; không cộng thẳng địa chỉ.",
+      "Tính byte cuối và kiểm resource nằm trọn window.",
+      "Phandle không cần giữ numeric value giữa builds."
+    ],
+    "solution": "Delta=0x1000, CPU start=0x90001000, end=0x900010ff. Window child 0x2000..0x5fff. Ví dụ 0x5fff size2 invalid; 0x1fff invalid. Offset LED7, active-high flag0 theo fixture binding; so phandle provider theo DTB."
+  },
+  "quiz": [
+    {
+      "id": "t21-q1",
+      "type": "Chọn một",
+      "topic": "DT mental model",
+      "prompt": "Vai trò chính của Device Tree với Linux trên SoC?",
+      "options": [
+        "Mô tả topology và tài nguyên theo binding để driver dùng lại",
+        "Thay thế toàn bộ driver bằng node DTS",
+        "Tự dò mọi pad trên PCB",
+        "Tạo peripheral vật lý khi status okay"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "DT là mô tả dữ liệu; driver, firmware và hardware mới thực thi. Không tự dò PCB, không tạo hardware."
+    },
+    {
+      "id": "t21-q2",
+      "type": "Chọn nhiều",
+      "topic": "DT mental model",
+      "prompt": "Node okay và compatible hợp lệ không đủ chứng minh điều gì?",
+      "options": [
+        "Driver đã bound",
+        "Rail đúng mức điện",
+        "Node mô tả một candidate hardware",
+        "Tín hiệu pad đang hoạt động đúng"
+      ],
+      "correct": [
+        0,
+        1,
+        3
+      ],
+      "explanation": "DT mô tả candidate; match/probe, power và tín hiệu phải kiểm runtime/hardware."
+    },
+    {
+      "id": "t21-q3",
+      "type": "Đúng / Sai",
+      "topic": "DT syntax",
+      "prompt": "Label gpio0 trong DTS buộc Linux tạo /dev/gpiochip0.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Label chỉ là source reference. Runtime numbering không lấy trực tiếp từ label."
+    },
+    {
+      "id": "t21-q4",
+      "type": "Đọc code",
+      "topic": "Address cells",
+      "prompt": "Root có #address-cells=<2>, #size-cells=<2>. soc có 1/1; gpio@10000 dưới soc reg=<0x10000 0x1000>. Tuple này có bao nhiêu byte?",
+      "options": [
+        "4",
+        "8",
+        "12",
+        "16"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Đọc theo parent soc: (1+1)*4=8. Không dùng root 2/2."
+    },
+    {
+      "id": "t21-q5",
+      "type": "Dự đoán",
+      "topic": "Address cells",
+      "prompt": "Parent 2 address cells, 1 size cell; reg=<0x1 0x20 0x100>. Giải mã?",
+      "options": [
+        "Address 0x120, size0x100",
+        "Address 0x100000020, size0x100",
+        "Ba resource độc lập",
+        "Address 0x20, size0x100000001"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "High × 2^32 + low = 0x100000020; size cell riêng."
+    },
+    {
+      "id": "t21-q6",
+      "type": "Debug",
+      "topic": "Ranges",
+      "prompt": "Window child0x2000, parent0x9000, span0x1000. Driver model tính 0xb100 cho addr0x2100. Lỗi gì?",
+      "options": [
+        "Đúng vì cộng parent+addr",
+        "Thiếu trừ child_base; kết quả phải 0x9100",
+        "Phải đổi endian mọi số",
+        "Reg là IRQ number"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Delta=0x100. Dịch theo offset, không cộng nguyên child address."
+    },
+    {
+      "id": "t21-q7",
+      "type": "Tự luận",
+      "topic": "Schematic",
+      "prompt": "Hãy lập bảng evidence cho LED active-low: 5 property, nguồn đối chiếu và điều chưa chứng minh.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: (1) compatible từ binding/part; (2) reg/ranges từ TRM/parent; (3) gpio phandle/offset/polarity từ net và pad table; (4) pinctrl/clock/power/IRQ theo provider; (5) status từ board routing, chưa chứng minh probe hoặc điện; chỉ ra revision và test DTB/live."
+    },
+    {
+      "id": "t21-q8",
+      "type": "Tình huống",
+      "topic": "Status",
+      "prompt": "DTB có controller I²C disabled, sensor child okay. Kết luận nào chính xác nhất?",
+      "options": [
+        "Sensor bị xóa khỏi DTB",
+        "Child okay ghi đè status parent",
+        "Node vẫn tồn tại; controller thường không khởi tạo adapter, nên chưa thể khẳng định client chạy",
+        "Sensor chắc chắn probe"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Status của child vẫn là okay, nhưng bus enumeration phụ thuộc parent; cần runtime evidence."
+    },
+    {
+      "id": "t21-q9",
+      "type": "Chọn một",
+      "topic": "I2C",
+      "prompt": "Sensor reg 0x48 theo bus 7-bit, byte địa chỉ write/read thường là?",
+      "options": [
+        "0x48/0x49",
+        "0x90/0x91",
+        "0x24/0x25",
+        "0x48000000/0x48000001"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Địa chỉ 7-bit dịch trái 1 và ghép R/W; DTS reg vẫn 0x48."
+    },
+    {
+      "id": "t21-q10",
+      "type": "Chọn nhiều",
+      "topic": "Phandle",
+      "prompt": "Property gpios=<0x03 0x15 1> của fixture, provider #gpio-cells=2. Chọn đúng.",
+      "options": [
+        "0x03 phải resolve tới node phandle tương ứng",
+        "0x15 là 21 decimal",
+        "1 chứng minh LED đang sáng",
+        "Số 0x03 không phải ABI cố định giữa các builds"
+      ],
+      "correct": [
+        0,
+        1,
+        3
+      ],
+      "explanation": "Phandle là ID trong một tree; 15 hex là 21 decimal; flag không chứng minh runtime."
+    },
+    {
+      "id": "t21-q11",
+      "type": "Đúng / Sai",
+      "topic": "Ranges",
+      "prompt": "ranges rỗng và ranges vắng mặt luôn đồng nghĩa identity.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Rỗng là identity theo DTSpec; vắng mặt không cung cấp mapping; quirks phải xét riêng."
+    },
+    {
+      "id": "t21-q12",
+      "type": "Đọc code",
+      "topic": "GPIO",
+      "prompt": "Provider #gpio-cells=<2>, consumer reset-gpios=<&gpio0 7 1>. Dùng con_id phù hợp với ví dụ?",
+      "options": [
+        "reset",
+        "gpio0",
+        "7",
+        "gpiochip0"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Consumer function prefix reset dùng gpiod_get(..., \"reset\", ...), provider giải args."
+    },
+    {
+      "id": "t21-q13",
+      "type": "Dự đoán",
+      "topic": "Ranges",
+      "prompt": "Window child0 size0x100000, resource addr0xfffff len2. Model nên?",
+      "options": [
+        "Accept vì first byte nằm trong window",
+        "Reject vì byte cuối ngoài window",
+        "Wrap về đầu",
+        "Ignore length"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Delta=0xfffff, còn một byte, size2 cắt biên."
+    },
+    {
+      "id": "t21-q14",
+      "type": "Debug",
+      "topic": "DTS build",
+      "prompt": "Dtc trực tiếp trên kernel DTS chứa #include và GPIO_ACTIVE_LOW thất bại. Hướng điều tra hợp lý?",
+      "options": [
+        "Xóa tất cả include",
+        "Đọc Kbuild/CPP include flags và build dtbs theo kernel tree phù hợp",
+        "Dùng -f để ép mọi lỗi",
+        "Đổi compatible để compiler hiểu"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Kernel DTS thường qua CPP; dùng đúng build pipeline; dtc native /include/ không phải #include."
+    },
+    {
+      "id": "t21-q15",
+      "type": "Tình huống",
+      "topic": "Interrupt",
+      "prompt": "Driver dùng interrupts=<5> như Linux IRQ number 5 trên mọi platform. Vì sao sai?",
+      "options": [
+        "DT specifier do interrupt provider định dạng, IRQ domain map sang Linux IRQ",
+        "IRQ luôn là GPIO offset",
+        "interrupts chỉ là string",
+        "Linux IRQ là physical address"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Phân biệt provider-specific hwirq/specifier và virq Linux."
+    },
+    {
+      "id": "t21-q16",
+      "type": "Chọn một",
+      "topic": "Clock reset",
+      "prompt": "Provider #clock-cells=<0>, clocks=<&osc>. Ý nghĩa?",
+      "options": [
+        "Không có clock",
+        "Một phandle và không có argument riêng",
+        "Clock frequency 0 Hz",
+        "Clock lấy từ CPU address"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "0 argument không có nghĩa không có provider; fixed-clock có property frequency riêng."
+    },
+    {
+      "id": "t21-q17",
+      "type": "Chọn nhiều",
+      "topic": "DTB",
+      "prompt": "Decompile DTB thường không khôi phục đầy đủ điều gì?",
+      "options": [
+        "Comment source",
+        "File include ban đầu và macro names",
+        "Giá trị reg đã encode",
+        "Lịch sử override và label nếu không metadata"
+      ],
+      "correct": [
+        0,
+        1,
+        3
+      ],
+      "explanation": "DTB giữ final tree; source organization/comment/macro không còn; reg đọc được."
+    },
+    {
+      "id": "t21-q18",
+      "type": "Đúng / Sai",
+      "topic": "Binding",
+      "prompt": "Dtc build thành công đồng nghĩa node hợp lệ theo binding và driver chắc chắn probe.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Dtc syntax/structure checks khác schema, probe/runtime và hardware validation."
+    },
+    {
+      "id": "t21-q19",
+      "type": "Dự đoán",
+      "topic": "Endian",
+      "prompt": "Dãy bytes 00 01 00 00 biểu diễn một cell big-endian bao nhiêu?",
+      "options": [
+        "0x00000100",
+        "0x00010000",
+        "0x01000000",
+        "0x00000001"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Byte thứ hai có trọng số 2^16; không cast trực tiếp host-endian."
+    },
+    {
+      "id": "t21-q20",
+      "type": "Debug",
+      "topic": "FDT handoff",
+      "prompt": "DTS mới đúng nhưng live tree còn status disabled, DTB lưu trên host okay. Bước tiếp theo?",
+      "options": [
+        "Sửa driver trước",
+        "Kiểm artifact deployed, bootloader chọn DTB/fixup và live path trước",
+        "Đổi GPIO flag",
+        "Đọc MMIO bằng /dev/mem"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Chứng minh provenance build → loader → live trước tầng driver; không dùng lệnh nguy hiểm."
+    },
+    {
+      "id": "t21-q21",
+      "type": "Tự luận",
+      "topic": "Engineering mindset",
+      "prompt": "Thiết kế test cho decoder và translator không cần hardware, gồm valid/invalid, giả định và kết luận giới hạn.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: BE 1/2 cells, invalid byte length, size omitted khác length0; window child_base khác0; boundary last byte size1/2, arithmetic overflow; không đổi output on error; ghi expected/actual và giải thích model không phải parser/driver/hardware."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t21-c1",
+      "topic": "DT mental model",
+      "front": "Device Tree là gì?",
+      "back": "Mô tả dữ liệu hardware topology/resources theo binding để firmware/kernel không hardcode mọi board; không tự thực thi hardware."
+    },
+    {
+      "id": "t21-c2",
+      "topic": "DT mental model",
+      "front": "SoC DTSI vs board DTS?",
+      "back": "SoC thường chứa controller/bus/IP chung; board mô tả wiring, consumer, nguồn/pad và override status. Đây là convention, không luật cú pháp."
+    },
+    {
+      "id": "t21-c3",
+      "topic": "DT syntax",
+      "front": "Label, node path khác nhau thế nào?",
+      "back": "Label là tên ở source dùng tham chiếu; path là định danh cấu trúc node trong tree. Label thường không còn sau compile."
+    },
+    {
+      "id": "t21-c4",
+      "topic": "DT syntax",
+      "front": "compatible dùng để làm gì?",
+      "back": "String list từ đặc thù tới fallback tương thích; binding và match table dùng lựa chọn driver. Không bảo đảm probe."
+    },
+    {
+      "id": "t21-c5",
+      "topic": "Status",
+      "front": "Status không có khác status disabled?",
+      "back": "Linux OF thường available khi absent/okay/ok; disabled không available, node vẫn hiện trong DTB."
+    },
+    {
+      "id": "t21-c6",
+      "topic": "Status",
+      "front": "Child okay, parent disabled?",
+      "back": "Child có data okay; bus parent có thể không khởi tạo adapter và không enumerate child. Kiểm call site/runtime."
+    },
+    {
+      "id": "t21-c7",
+      "topic": "Address cells",
+      "front": "#address-cells và #size-cells thuộc ai?",
+      "back": "Node parent định nghĩa format reg của con trực tiếp; không tự lấy counts của root."
+    },
+    {
+      "id": "t21-c8",
+      "topic": "Endian",
+      "front": "Cell DTB biểu diễn thế nào?",
+      "back": "Một u32, 4 byte big-endian; hai cells thường ghép high × 2^32 + low, tùy binding."
+    },
+    {
+      "id": "t21-c9",
+      "topic": "Address cells",
+      "front": "Size-cells=0 nghĩa gì?",
+      "back": "Không có trường size trong tuple. Không đồng nghĩa một field size giá trị 0."
+    },
+    {
+      "id": "t21-c10",
+      "topic": "Address cells",
+      "front": "Tuple bytes và inclusive last?",
+      "back": "4 × (A+S). Với MMIO length dương đã kiểm overflow: last = start + length - 1."
+    },
+    {
+      "id": "t21-c11",
+      "topic": "Ranges",
+      "front": "Ranges tuple của simple-bus gồm gì?",
+      "back": "Child address theo bus counts, parent address theo parent counts, length theo bus size-cells."
+    },
+    {
+      "id": "t21-c12",
+      "topic": "Ranges",
+      "front": "Delta khi dịch địa chỉ?",
+      "back": "addr - child_base; translated parent_base + delta, kiểm addr >= child_base, delta < span, size <= span-delta."
+    },
+    {
+      "id": "t21-c13",
+      "topic": "Ranges",
+      "front": "Ranges rỗng vs vắng?",
+      "back": "Rỗng nghĩa identity theo spec; vắng không mô tả mapping. Xem bus-specific rule/quirk."
+    },
+    {
+      "id": "t21-c14",
+      "topic": "I2C",
+      "front": "reg 0x48 của sensor và 0x20000 của controller?",
+      "back": "Sensor là địa chỉ bus I²C 7-bit trong fixture; controller là offset MMIO child space, dịch ranges."
+    },
+    {
+      "id": "t21-c15",
+      "topic": "Phandle",
+      "front": "Phandle là gì?",
+      "back": "Một ID u32 nhận dạng node trong tree; không phải pointer, chip index hoặc ABI numeric qua các builds."
+    },
+    {
+      "id": "t21-c16",
+      "topic": "GPIO",
+      "front": "gpios=<&gpio0 21 1> có mấy cells?",
+      "back": "3: phandle + 2 arguments của provider model, offset 21 decimal (0x15), flags1 active-low."
+    },
+    {
+      "id": "t21-c17",
+      "topic": "Interrupt",
+      "front": "interrupt-parent và interrupts?",
+      "back": "Parent chỉ provider diễn giải; interrupts là specifier theo #interrupt-cells, không phải Linux IRQ number trực tiếp."
+    },
+    {
+      "id": "t21-c18",
+      "topic": "Clock reset",
+      "front": "#clock-cells=0 và #reset-cells=1?",
+      "back": "Clock entry chỉ phandle; reset entry phandle + một arg. Tài nguyên thật do framework và provider quản lý."
+    },
+    {
+      "id": "t21-c19",
+      "topic": "Pinctrl",
+      "front": "GPIO line offset đúng có đủ để điều khiển pad?",
+      "back": "Không. Pad mux, pin config, ownership, rail và polarity phải đúng. Pinctrl group theo binding của controller."
+    },
+    {
+      "id": "t21-c20",
+      "topic": "DTB",
+      "front": "DTB header magic và decompile mất gì?",
+      "back": "0xd00dfeed big-endian. Final properties giữ; comment, include, macro, lịch sử override thường mất, labels tùy metadata."
+    },
+    {
+      "id": "t21-c21",
+      "topic": "FDT handoff",
+      "front": "So source, DTB và live tree để làm gì?",
+      "back": "Xác minh provenance/loader fixup trước debug probe. DTB fixture không thay runtime hoặc đo hardware."
+    }
+  ]
+}

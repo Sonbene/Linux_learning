@@ -197,3 +197,12 @@ cd ../t19
 make check client
 cd ../t20
 make check
+
+cd ../t21
+make check
+sh -n dt-check.sh
+if command -v dtc >/dev/null 2>&1 && command -v fdtget >/dev/null 2>&1; then
+    make dt-check
+else
+    echo 'SKIP dtc/fdtget (T21 C cell and ranges model tested)'
+fi

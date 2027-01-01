@@ -1,0 +1,43 @@
+// Fictional board wiring, deliberately not a bootable board description.
+/ {
+    model = "ELM synthetic teaching board";
+    compatible = "edu,board-model", "edu,soc-model";
+
+    aliases {
+        i2c0 = &i2c0;
+    };
+
+    vdd: regulator-vdd {
+        compatible = "regulator-fixed";
+        regulator-name = "vdd-model";
+        regulator-min-microvolt = <3300000>;
+        regulator-max-microvolt = <3300000>;
+    };
+
+    leds {
+        compatible = "gpio-leds";
+        pinctrl-names = "default";
+        pinctrl-0 = <&led_pins>;
+
+        led-0 {
+            // Fixture convention: provider offset, standard GPIO flags.
+            // 1 denotes GPIO_ACTIVE_LOW in the common two-cell GPIO binding.
+            gpios = <&gpio0 21 1>;
+            default-state = "off";
+        };
+    };
+};
+
+&gpio0 {
+    status = "okay";
+};
+
+&i2c0 {
+    status = "okay";
+    sensor@48 {
+        compatible = "edu,sensor-model";
+        reg = <0x48>;
+        vdd-supply = <&vdd>;
+        status = "okay";
+    };
+};
