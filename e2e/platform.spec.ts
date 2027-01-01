@@ -158,8 +158,10 @@ for (const lesson of published)
       await expect(
         page.getByText('Câu ' + (i + 1) + '/' + lesson.quiz.length, { exact: true }),
       ).toBeVisible()
-      const prompt = await page.locator('main h2').first().innerText()
-      const q = lesson.quiz.find((x) => x.prompt === prompt)!
+      const normalize = (value: string) => value.trim().replace(/\s+/g, ' ')
+      const prompt = normalize(await page.locator('main h2').first().innerText())
+      const q = lesson.quiz.find((x) => normalize(x.prompt) === prompt)
+      if (!q) throw new Error('Quiz prompt not found in ' + lesson.id + ': ' + prompt)
       if (q.type === 'Tự luận') {
         await page.getByLabel('Câu trả lời').fill('Đo offset và độ dài.')
         await page.getByText('Xem tiêu chí tự chấm').click()
@@ -370,6 +372,11 @@ test('new practical modules, manual disclosure and next roadmap node', async ({ 
       'aria-expanded',
       'true',
     )
+  } else {
+    expect(lastId).toBe('t48')
+    await page.goto('/#/bai/t48')
+    await expect(page.locator('article section > h2')).toHaveCount(26)
+    await expect(page.getByRole('link', { name: /Tiếp theo.*Coming Soon/ })).toHaveCount(0)
   }
 })
 
@@ -588,7 +595,7 @@ test('T13 ioctl table is readable, scrollable and complete on mobile in both the
   }
 })
 
-for (const m of published.filter((m) => ['t15', 't16', 't17', 't18', 't19', 't20', 't21', 't22', 't23', 't24', 't25', 't26', 't27', 't28', 't29', 't30', 't31', 't32', 't33', 't34', 't35', 't36', 't37', 't38', 't39', 't40', 't41', 't42', 't43'].includes(m.id))) {
+for (const m of published.filter((m) => ['t15', 't16', 't17', 't18', 't19', 't20', 't21', 't22', 't23', 't24', 't25', 't26', 't27', 't28', 't29', 't30', 't31', 't32', 't33', 't34', 't35', 't36', 't37', 't38', 't39', 't40', 't41', 't42', 't43', 't44', 't45', 't46', 't47', 't48'].includes(m.id))) {
   test(m.id + ' renders the full textbook, lab and hidden hints', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 850 })
     await page.goto('/#/bai/' + m.id)

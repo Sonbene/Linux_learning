@@ -1,0 +1,635 @@
+{
+  "id": "t46",
+  "summary": "Ngân sách CPU/RAM, latency/throughput, profiling, DMA và quyết định tối ưu A/B.",
+  "objectives": [
+    "Performance requirements, CPU/RAM/storage and energy budget",
+    "Latency/throughput/jitter metrics, baseline and workload",
+    "perf, trace, top/proc and queue/IO instrumentation",
+    "Bottleneck analysis, cache/copy/layout trade-offs"
+  ],
+  "diagram": [
+    [
+      "Performance budget và bottleneck",
+      "Tách yêu cầu kỹ thuật thành giới hạn có đơn vị, workload và cửa sổ quan sát."
+    ],
+    [
+      "Latency, percentile và jitter",
+      "Average che tail; định nghĩa timestamp và tập mẫu trước khi tính."
+    ],
+    [
+      "CPU, RSS và I/O accounting",
+      "CPU%, memory và wall time đo các khía cạnh khác nhau."
+    ],
+    [
+      "Batching, copies và durability trade-off",
+      "Gom record giảm lời gọi nhưng thêm queue wait, memory và failure window."
+    ],
+    [
+      "Trace, profiling và observer effect",
+      "Đo ở đúng tầng để xác định thời gian mất ở đâu; thiết bị đo cũng làm hệ thống đổi hành vi."
+    ],
+    [
+      "DMA, cache coherency và memory ordering",
+      "DMA giúp device chuyển dữ liệu không cần CPU copy từng byte, nhưng ownership và ordering vẫn cần đúng."
+    ]
+  ],
+  "interviews": [
+    "Giải thích Performance budget và bottleneck; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Latency, percentile và jitter; cơ chế, giới hạn và ví dụ?",
+    "Giải thích CPU, RSS và I/O accounting; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Batching, copies và durability trade-off; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Trace, profiling và observer effect; cơ chế, giới hạn và ví dụ?",
+    "Giải thích DMA, cache coherency và memory ordering; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Scheduler, PREEMPT_RT và giới hạn real-time; cơ chế, giới hạn và ví dụ?",
+    "Giải thích A/B reproducibility và quyết định; cơ chế, giới hạn và ví dụ?"
+  ],
+  "check": [
+    "Performance budget và bottleneck — giải thích cơ chế và kiểm",
+    "Latency, percentile và jitter — giải thích cơ chế và kiểm",
+    "CPU, RSS và I/O accounting — giải thích cơ chế và kiểm",
+    "Batching, copies và durability trade-off — giải thích cơ chế và kiểm",
+    "Trace, profiling và observer effect — giải thích cơ chế và kiểm",
+    "DMA, cache coherency và memory ordering — giải thích cơ chế và kiểm"
+  ],
+  "ai": "Nhận định AI cần review: Throughput trung bình cao hơn input rate nghĩa không bao giờ rớt frame. Kiểm bằng source đúng tag, model âm và independent oracle. Ghi target rates, burst size, queue capacity, deadline, drop policy và workload; đo queue peak, max, p99 và loss cùng run.",
+  "resources": [
+    [
+      "DMA API HOWTO",
+      "https://docs.kernel.org/core-api/dma-api-howto.html"
+    ],
+    [
+      "Linux ftrace",
+      "https://docs.kernel.org/6.11/trace/ftrace.html"
+    ],
+    [
+      "Lock types and PREEMPT_RT",
+      "https://docs.kernel.org/6.12/locking/locktypes.html"
+    ],
+    [
+      "sched(7)",
+      "https://man7.org/linux/man-pages/man7/sched.7.html"
+    ],
+    [
+      "getrusage(2)",
+      "https://man7.org/linux/man-pages/man2/getrusage.2.html"
+    ],
+    [
+      "perf stat",
+      "https://man7.org/linux/man-pages/man1/perf-stat.1.html"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t46-l1",
+      "title": "Kiểm model: P5 • ngân sách hiệu năng",
+      "goal": "Đánh giá bottleneck trước khi tối ưu, tránh hứa real-time thiếu bằng chứng.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python 3.11 trở lên. Dùng bản copy; không root, không tác động board.",
+      "tools": "GCC, Make, notebook",
+      "minutes": 60,
+      "commands": "cd labs/t46\nmake check",
+      "steps": [
+        "Dự đoán các assertion/output, ghi state trước/sau.",
+        "Chạy make check ghi actual.",
+        "Thử mutation trong bản sao, sửa và kiểm lại."
+      ],
+      "expected": "PASS: three A/B pairs, equal content/count, loss=0; no timing performance claim. Sáu JSON có giá trị timing thay đổi theo run; nominal write_calls A=4096, B=256 trong điều kiện không partial/EINTR.",
+      "why": "model.c bắt đầu mỗi run bằng fd /dev/null, sinh bytes cùng công thức (i+j)*31+k; FNV update theo thứ tự record. ready[j] đặt trước encode, done sau write_all, latency done-ready. Batching giữ 16 records trên stack; queue_peak là số record đang gom, không đo concurrent queue. write_all increment calls cho mỗi syscall, handle EINTR/partial, assertion error abort. Sort latency, nearest-rank 99%, print JSON real measurement. getrusage là cả process lifetime; ru_maxrss KiB Linux, CPU us, wall loop ns, scope khác nhau. ab.py parse từng run, 3 pairs AB/BA/AB, assertions bytes/count=4096, nominal lower bound calls, p99<=max, same hash và no dropped; không assert speed. Mẫu input tự tạo, /dev/null discard, không test actual data arrival, persistence, board energy hay DMA. Dùng CFLAGS không NDEBUG để giữ assertions.",
+      "pitfall": "Tăng queue sẽ bảo đảm freshness.",
+      "debug": "So queue peak và age, chạm 500ms deadline trước khi đầy.",
+      "criteria": [
+        "Prediction khớp oracle",
+        "Có một negative và repaired PASS"
+      ],
+      "extra": "Thêm C option batch4 và deadline flush trong một model open-loop, có arrival timestamp, schedule và drop counter. So với A/B ba cặp, hãy đề xuất budget p99/max/loss và energy đo riêng. Viết ADR chấp nhận hoặc từ chối cải tiến dựa trên evidence, không chỉ p50.",
+      "hints": [
+        "Tách yêu cầu kỹ thuật thành giới hạn có đơn vị, workload và cửa sổ quan sát.",
+        "So queue peak và age, chạm 500ms deadline trước khi đầy."
+      ],
+      "solution": "PASS: three A/B pairs, equal content/count, loss=0; no timing performance claim. Sáu JSON có giá trị timing thay đổi theo run; nominal write_calls A=4096, B=256 trong điều kiện không partial/EINTR. Trong copy sửa formula byte B khác A (ví dụ k+1 chỉ cho B); hash match test phải fail. Sửa rank về N+1 là out-of-bounds, không chạy mutation đó; thay percentile 99 thành 50, thêm unit case 100 phần tử 99 nhỏ/1 lớn để oracle kiểm nearest-rank. Chứng minh test timing không dùng fixed wall values."
+    },
+    {
+      "id": "t46-l2",
+      "title": "Source walk và phản ví dụ: Batching, copies và durability trade-off",
+      "goal": "Lần theo contract thật và giới hạn.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python 3.11 trở lên. Dùng bản copy; không root, không tác động board.",
+      "tools": "Source upstream, tài liệu chính thức, notebook",
+      "minutes": 60,
+      "commands": "# Đọc source đúng tag; xem link ở phần tài liệu\ncd labs/t46\nmake check",
+      "steps": [
+        "Tra hai reference và tìm caller/config.",
+        "So tình huống 3/4 với source, xác định nơi update state.",
+        "Viết table assumptions/evidence/limit."
+      ],
+      "expected": "Nominal 256 writes và cùng bytes",
+      "why": "Full writes nếu không EINTR/partial; latency gom record có trade-off.",
+      "pitfall": "16 lần ít syscall là 16 lần nhanh hơn.",
+      "debug": "Compare counters, hash, p99, wall và scope.",
+      "criteria": [
+        "Có ít nhất hai nguồn",
+        "Nêu đúng assumption và phản ví dụ"
+      ],
+      "extra": "Tự động thu A/B ba lượt mỗi cấu hình",
+      "hints": [
+        "Gom record giảm lời gọi nhưng thêm queue wait, memory và failure window.",
+        "Compare counters, hash, p99, wall và scope."
+      ],
+      "solution": "Full writes nếu không EINTR/partial; latency gom record có trade-off. Compare counters, hash, p99, wall và scope."
+    },
+    {
+      "id": "t46-l4",
+      "title": "Kiểm chứng tích hợp: A/B reproducibility và quyết định",
+      "goal": "Bảng A/B ba cặp với loss, max và sai số. Kết luận có thể là không đủ chứng cứ",
+      "env": "Guest Linux/board riêng nếu có; không có thì offline/source review, ghi PENDING.",
+      "tools": "Notebook, tool theo tài liệu",
+      "minutes": 90,
+      "commands": "# Xem lệnh và điều kiện tại phần lab 2/3 của bài\ncd labs/t46\nmake check",
+      "steps": [
+        "Lập baseline với version/config, giữ hash.",
+        "Thực hiện thao tác được phép trong môi trường lab hoặc vẽ plan nếu thiếu.",
+        "So evidence và nêu recovery/limitation."
+      ],
+      "expected": "Inconclusive nếu noise lớn",
+      "why": "Paired experiment và variance, input invariants trước speed.",
+      "pitfall": "Chọn best run và bỏ max.",
+      "debug": "Báo 3 cặp, p99/max/loss; thêm runs nếu cần.",
+      "criteria": [
+        "Evidence table có version",
+        "Không bịa guest/board result"
+      ],
+      "extra": "Bảo vệ quyết định giữ hoặc bỏ tối ưu",
+      "hints": [
+        "Đổi đúng một yếu tố, bảo toàn đầu ra, và chấp nhận kết quả chưa đủ chứng cứ.",
+        "Báo 3 cặp, p99/max/loss; thêm runs nếu cần."
+      ],
+      "solution": "Paired experiment và variance, input invariants trước speed. Lab 2: make -C labs/t46 check > ab.log trong copy; lưu sáu JSON lines và môi trường (uname -a, cc --version, lscpu nếu có). Đọc p99/max theo cặp, tính B-A, ghi median/range, đừng lấy các số đã đo ở host làm expected cố định. Nếu có perf trên Linux guest, cd labs/t46; make model; perf stat -e task-clock,context-switches,page-faults ./model A và B. Nếu permissions không cho, ghi NOT RUN, không chỉnh sysctl. Đọc source kernel/sched/core.c, kernel/dma/mapping.c v6.12; trace event names và context. Lab 3: định nghĩa workload open-loop 100Hz với synthetic timing và queue, hoặc guest service T43 đã chạy; capture /proc/<PID-của-lab>/status khi process đủ lâu, /proc/<PID>/io nếu được quyền. Nếu guest có tracefs và bạn đã được phép, dùng tài liệu ftrace để lập filter riêng, không enable toàn function tracer có tác động host; thử trace off/on. Board thực cần timestamp clock domain, bus captures, power meter và firmware config. Không chuyển scheduler RT trên host. Đo 8h là T47, chưa claim."
+    }
+  ],
+  "challenge": {
+    "id": "t46-l3",
+    "title": "Thử thách độc lập: P5 • ngân sách hiệu năng",
+    "goal": "Thêm C option batch4 và deadline flush trong một model open-loop, có arrival timestamp, schedule và drop counter. So với A/B ba cặp, hãy đề xuất budget p99/max/loss và energy đo riêng. Viết ADR chấp nhận hoặc từ chối cải tiến dựa trên evidence, không chỉ p50.",
+    "env": "Linux/WSL2/VM, GCC, Make, Python 3.11 trở lên. Dùng bản copy; không root, không tác động board.",
+    "tools": "GCC, Make, notebook",
+    "minutes": 80,
+    "commands": "cd labs/t46\nmake check",
+    "steps": [
+      "Viết prediction và test thêm trước khi xem hint.",
+      "Tái hiện mutation trong copy, ghi failure.",
+      "Sửa, chạy lại; viết RCA và giới hạn."
+    ],
+    "expected": "PASS: three A/B pairs, equal content/count, loss=0; no timing performance claim. Sáu JSON có giá trị timing thay đổi theo run; nominal write_calls A=4096, B=256 trong điều kiện không partial/EINTR.; test bổ sung phải bắt lỗi.",
+    "why": "model.c bắt đầu mỗi run bằng fd /dev/null, sinh bytes cùng công thức (i+j)*31+k; FNV update theo thứ tự record. ready[j] đặt trước encode, done sau write_all, latency done-ready. Batching giữ 16 records trên stack; queue_peak là số record đang gom, không đo concurrent queue. write_all increment calls cho mỗi syscall, handle EINTR/partial, assertion error abort. Sort latency, nearest-rank 99%, print JSON real measurement. getrusage là cả process lifetime; ru_maxrss KiB Linux, CPU us, wall loop ns, scope khác nhau. ab.py parse từng run, 3 pairs AB/BA/AB, assertions bytes/count=4096, nominal lower bound calls, p99<=max, same hash và no dropped; không assert speed. Mẫu input tự tạo, /dev/null discard, không test actual data arrival, persistence, board energy hay DMA. Dùng CFLAGS không NDEBUG để giữ assertions.",
+    "pitfall": "Chọn best run và bỏ max.",
+    "debug": "Báo 3 cặp, p99/max/loss; thêm runs nếu cần.",
+    "criteria": [
+      "Test thêm có independent oracle",
+      "Negative/repaired logs"
+    ],
+    "extra": "Bảo vệ quyết định giữ hoặc bỏ tối ưu",
+    "hints": [
+      "Đổi đúng một yếu tố, bảo toàn đầu ra, và chấp nhận kết quả chưa đủ chứng cứ.",
+      "Trong copy sửa formula byte B khác A (ví dụ k+1 chỉ cho B); hash match test phải fail. Sửa rank về N+1 là out-of-bounds, không chạy mutation đó; thay percentile 99 thành 50, thêm unit case 100 phần tử 99 nhỏ/1 lớn để oracle kiểm nearest-rank. Chứng minh test timing không dùng fixed wall values."
+    ],
+    "solution": "Trong copy sửa formula byte B khác A (ví dụ k+1 chỉ cho B); hash match test phải fail. Sửa rank về N+1 là out-of-bounds, không chạy mutation đó; thay percentile 99 thành 50, thêm unit case 100 phần tử 99 nhỏ/1 lớn để oracle kiểm nearest-rank. Chứng minh test timing không dùng fixed wall values."
+  },
+  "quiz": [
+    {
+      "id": "t46-q1",
+      "type": "Chọn một",
+      "topic": "Performance budget và bottleneck",
+      "prompt": "Nhận định chính xác về Performance budget và bottleneck trong chương này?",
+      "options": [
+        "Tách yêu cầu kỹ thuật thành giới hạn có đơn vị, workload và cửa sổ quan sát.",
+        "Throughput trung bình cao hơn input rate nghĩa không bao giờ rớt frame.",
+        "Average che tail; định nghĩa timestamp và tập mẫu trước khi tính."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Throughput record/s, latency acquisition→publication/durable, CPU time, memory high-water, storage bytes/s, năng lượng và drop rate là các metric khác nhau. Deadline phân biệt hard/soft; budget chia cho stages queue, parse, syscall, IO, publish. Capacity chỉ có nghĩa workload xác định và steady-state; input rate cao hơn service rate lâu dài làm backlog tăng. Cần đo khi tải burst, idle, thermal throttling và thiết bị chậm. Energy đo bằng sensor/power meter phù hợp, không suy từ CPU%. Yêu cầu ví dụ 100Hz, 24 bytes/frame = 2400B/s payload. Lượng lưu thực lớn hơn vì metadata, alignment, journaling. Với 64 slot queue, một consumer dừng 640ms đã đầy nếu queue ban đầu rỗng và input đều 100Hz. Đặt freshness 500ms không đồng nghĩa buffer 640ms luôn đúng; latency có thể vi phạm trước khi drop. Ghi target rates, burst size, queue capacity, deadline, drop policy và workload; đo queue peak, max, p99 và loss cùng run."
+    },
+    {
+      "id": "t46-q2",
+      "type": "Chọn một",
+      "topic": "Latency, percentile và jitter",
+      "prompt": "Nhận định chính xác về Latency, percentile và jitter trong chương này?",
+      "options": [
+        "P99 tốt chứng minh latency mọi record nhỏ hơn deadline.",
+        "CPU%, memory và wall time đo các khía cạnh khác nhau.",
+        "Average che tail; định nghĩa timestamp và tập mẫu trước khi tính."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Chọn CLOCK_MONOTONIC, lấy acquisition timestamp theo một clock domain; latency là done - ready, không cộng wall-clock timezone. Nearest-rank p99 = sorted value index ceil(0.99*N)-1; phải giữ N và cả max. Jitter có nhiều định nghĩa (period variation hoặc latency spread), ghi rõ dùng gì. Có coordinated omission nếu chỉ phát sample mới sau response, không quan sát queue delay khi service block; benchmark này synchronous, không phải open-loop arrival. Timeout và dropped không loại khỏi báo cáo để làm p99 đẹp. 100 latency values gồm 99 mẫu 1ms, một mẫu 300ms: p99 nearest rank=1ms, max=300ms. Đây là ví dụ không phải output model. Với 4096 records rank=4056 (ceil 4055.04), queue B chờ gom 16 và timestamp trước encode mỗi record, latency gồm encode và write, không gồm fsync hay sensor. So p50/p99/max, N, dropped, timeout và source clock; giữ raw distribution, không chỉ một average."
+    },
+    {
+      "id": "t46-q3",
+      "type": "Chọn một",
+      "topic": "CPU, RSS và I/O accounting",
+      "prompt": "Nhận định chính xác về CPU, RSS và I/O accounting trong chương này?",
+      "options": [
+        "Gom record giảm lời gọi nhưng thêm queue wait, memory và failure window.",
+        "CPU%, memory và wall time đo các khía cạnh khác nhau.",
+        "RSS tăng hoặc CPU% cao là bằng chứng memory leak hoặc driver bug."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "CPU time = user + system; ratio so wall time của cùng scope và multi-thread có thể >100%. getrusage RUSAGE_SELF user/system và ru_maxrss là lifetime high-water trên Linux theo KiB; wall_ns chỉ đo loop trong fixture, không tính startup/qsort, CPU time gồm toàn process nên không tính ratio trực tiếp từ hai số này. VmRSS trong /proc/PID/status là xấp xỉ current RSS, không giống VmSize; smaps_rollup nếu được quyền cung cấp breakdown. page cache kernel không thuộc RSS process theo cách đơn giản. I/O accounting gồm syscall bytes và actual device I/O, khác nhau. Process RSS tăng khi queue lớn hoặc allocator giữ arena, nhưng không thể kết luận leak từ hai lần đọc. Plot RSS theo thời gian sau warmup, queue peak, allocation counts, active workloads. A/B process mới mỗi lượt, maxrss có thể tương tự dù batch 1/16 khác vài trăm byte vì stack/loader/OS. Thu VmRSS/VmHWM, getrusage, wall scope, page faults, queue counts và disk IO riêng; lặp trong cùng environment."
+    },
+    {
+      "id": "t46-q4",
+      "type": "Chọn một",
+      "topic": "Batching, copies và durability trade-off",
+      "prompt": "Nhận định chính xác về Batching, copies và durability trade-off trong chương này?",
+      "options": [
+        "Gom record giảm lời gọi nhưng thêm queue wait, memory và failure window.",
+        "Batching nhanh hơn về throughput luôn phù hợp deadline.",
+        "Đo ở đúng tầng để xác định thời gian mất ở đâu; thiết bị đo cũng làm hệ thống đổi hành vi."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "A mỗi record một write, B mỗi 16 record một write_all. write có thể partial hoặc EINTR; retry phần chưa chuyển. Kernel syscall transition có overhead; giảm count không nhất thiết giảm CPU nếu encode/cache/disk chi phối. /dev/null discard mà không giữ file data, hash tính trước syscall chỉ kiểm input; không chứng minh durable bytes. File thực cần record framing, fsync/rotation theo T43, latency tới fsync khác write return. Batch có deadline flush ngoài size, nếu arrival thấp vẫn phải gửi; backpressure/drop accounting không đổi. 4096 /16=256 full writes B, A=4096 nếu không EINTR/partial. 16×24=384 bytes buffer, 4096×24=98304 bytes. Nếu 100Hz, gom đủ 16 từ record đầu tới cuối thêm tối đa 150ms under periodic arrivals; deadline freshness có thể không cho phép. Model sinh record tức thời nên không đo delay arrival đó. Assert bytes/count/checksum/loss, đo p99/max và wall riêng, thêm timeout flush cho sản phẩm và test slow arrivals."
+    },
+    {
+      "id": "t46-q5",
+      "type": "Chọn một",
+      "topic": "Trace, profiling và observer effect",
+      "prompt": "Nhận định chính xác về Trace, profiling và observer effect trong chương này?",
+      "options": [
+        "Thấy hàm chiếm nhiều stack sample là chứng minh nó gây tất cả deadline miss.",
+        "DMA giúp device chuyển dữ liệu không cần CPU copy từng byte, nhưng ownership và ordering vẫn cần đúng.",
+        "Đo ở đúng tầng để xác định thời gian mất ở đâu; thiết bị đo cũng làm hệ thống đổi hành vi."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "perf stat dùng counters phần mềm hoặc PMU tùy kernel/config/permissions; perf record sampling chỉ chỉ ra hot paths theo event và tần suất, không tự chứng minh causal latency. tracefs/ftrace có events và ring buffers per CPU, timestamp/cpu context; lost events và filter/overhead cần ghi. Sched trace có wakeup→switch, IRQ entry→exit, block IO issue→complete; match identifier ở đúng layer. Không bật toàn kernel tracer trên host sản xuất. Instrument tối thiểu, đo A/B trace on/off, giữ workload. Nếu p99 tăng nhưng CPU idle, quan sát queue wait và IO block, không vội optimize parser. Chạy perf stat -e task-clock,context-switches,page-faults ./model A trên guest nếu tool/perf_event_paranoid cho phép; permission denied ghi NOT RUN. Counter multiplexing và VM PMU có giới hạn. Đặt event scope, ghi kernel version, lost events, sample period và overhead; so trace off/on cùng workload, có quan hệ timestamp."
+    },
+    {
+      "id": "t46-q6",
+      "type": "Chọn một",
+      "topic": "DMA, cache coherency và memory ordering",
+      "prompt": "Nhận định chính xác về DMA, cache coherency và memory ordering trong chương này?",
+      "options": [
+        "Real-time là deadline dự đoán được, không chỉ chạy nhanh.",
+        "DMA giúp device chuyển dữ liệu không cần CPU copy từng byte, nhưng ownership và ordering vẫn cần đúng.",
+        "Bộ nhớ coherent không cần barrier, và DMA luôn nhanh hơn copy."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Driver dùng DMA API tạo DMA mapping và dma_addr_t phù hợp device/IOMMU, không lấy CPU virtual address cast sang bus address. Coherent allocation giúp CPU/device thấy cập nhật nhưng không bảo đảm sequence các store; descriptor fields và ownership bit cần barrier theo contract (ví dụ dma_wmb). Streaming mapping dùng dma_map_* với direction, sync_for_cpu/device hoặc unmap theo ownership khi cần, kiểm dma_mapping_error, không touch buffer khi device sở hữu ngoài API quy định. DMA setup/interrupt/cache sync có overhead; small frame có thể không hiệu quả. Descriptor length và data address phải visible trước VALID; coherency không cấm CPU reorder stores. Khi device báo hoàn thành, driver đọc status/data với ordering theo spec. So simple PIO/copy trước khi chọn cyclic DMA cho throughput cao. Không có DMA trong lab /dev/null. Đọc DMA-API-HOWTO và mapping.c, vẽ owner CPU/device, map/sync/unmap và failure branch; benchmark trên target đúng controller."
+    },
+    {
+      "id": "t46-q7",
+      "type": "Chọn một",
+      "topic": "Scheduler, PREEMPT_RT và giới hạn real-time",
+      "prompt": "Nhận định chính xác về Scheduler, PREEMPT_RT và giới hạn real-time trong chương này?",
+      "options": [
+        "Real-time là deadline dự đoán được, không chỉ chạy nhanh.",
+        "Chọn SCHED_FIFO hoặc bật PREEMPT_RT bảo đảm không bao giờ miss deadline.",
+        "Đổi đúng một yếu tố, bảo toàn đầu ra, và chấp nhận kết quả chưa đủ chứng cứ."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Linux scheduler phân lớp, SCHED_OTHER/CFS hoặc EEVDF theo kernel, RT FIFO/RR có priority và semantics khác, SCHED_DEADLINE admission. PREEMPT_RT chuyển nhiều interrupt sang thread và đổi semantics spinlock_t; raw_spinlock_t và non-threaded regions vẫn có constraints. Priority inversion cần thiết kế lock/protocol phù hợp, blocking IO hoặc page fault vẫn có thể gây latency. RT task busy loop có thể starve hệ thống; không đổi policy/priority trên host. Per-device latency phụ thuộc firmware, thermal, bus arbitration, irq affinity, scheduler load và driver. Một worker có priority lớn nhưng chờ disk sync vẫn miss deadline; ưu tiên không biến disk thành bounded device. Cần end-to-end workload và stress, worst observed không phải mathematical WCET. Model dùng scheduler mặc định, các outlier phản ánh host contention và timing overhead. Review sched(7), locktypes; đo distribution guest target có cấu hình, stress/test scope; không claim hard RT từ finite run."
+    },
+    {
+      "id": "t46-q8",
+      "type": "Chọn một",
+      "topic": "A/B reproducibility và quyết định",
+      "prompt": "Nhận định chính xác về A/B reproducibility và quyết định trong chương này?",
+      "options": [
+        "Chỉ chọn lượt chạy đẹp nhất để chứng minh optimization.",
+        "Tách yêu cầu kỹ thuật thành giới hạn có đơn vị, workload và cửa sổ quan sát.",
+        "Đổi đúng một yếu tố, bảo toàn đầu ra, và chấp nhận kết quả chưa đủ chứng cứ."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Cố định build flags, data pattern, N, environment và measurement definition. Randomize hoặc alternate thứ tự, warmup có protocol, chạy nhiều pairs, report variance/median/range, outliers có lý do nhưng không xóa tùy ý. Fixture chạy ba cặp AB/BA/AB; ba cặp đủ bài tập không đủ power thống kê cho conclusion rộng. Hash input FNV không xác thực, equal hash cộng count là sanity check, không chứng minh byte equality tuyệt đối. Giữ raw JSON, compare expected syscall count nếu không partial, không assert fast. B giảm write count 16 lần nhưng p99 có thể cao hơn vì record đầu chờ build batch. Nếu wall giảm nhưng latency tăng quá budget, giữ A hoặc B có deadline flush. Nếu variance lớn hơn effect, thêm runs/target workload, có thể kết luận inconclusive. Quyết định ghi ADR cùng risk. Dùng ab.py thu 6 JSON lines, so paired deltas, loss, queue, hash, p99, max; review không giấu outlier và giới hạn."
+    },
+    {
+      "id": "t46-q9",
+      "type": "Dự đoán",
+      "topic": "Performance budget và bottleneck",
+      "prompt": "Queue capacity 64, source 100Hz. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Khoảng 640ms fill từ empty",
+        "Tăng queue sẽ bảo đảm freshness.",
+        "P99=1ms, max=300ms"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Rate × pause, giả định consumer không chạy và arrival đều. So queue peak và age, chạm 500ms deadline trước khi đầy. Không được suy: Tăng queue sẽ bảo đảm freshness."
+    },
+    {
+      "id": "t46-q10",
+      "type": "Debug",
+      "topic": "Latency, percentile và jitter",
+      "prompt": "99 mẫu 1ms, một mẫu 300ms. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "P99 đồng nghĩa worst-case.",
+        "Chưa chứng minh leak",
+        "P99=1ms, max=300ms"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Nearest rank thứ 99; tail miss vẫn tồn tại. Sort data, count N, max và misses. Không được suy: P99 đồng nghĩa worst-case."
+    },
+    {
+      "id": "t46-q11",
+      "type": "Tình huống",
+      "topic": "CPU, RSS và I/O accounting",
+      "prompt": "VmRSS tăng nhưng queue cũng tăng. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Nominal 256 writes và cùng bytes",
+        "Chưa chứng minh leak",
+        "RSS tăng nghĩa kernel leak."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Resident set phụ thuộc backlog, allocator và pages; quan sát dài hơn. Drain queue, giữ workload, compare trend và allocation. Không được suy: RSS tăng nghĩa kernel leak."
+    },
+    {
+      "id": "t46-q12",
+      "type": "Đọc code",
+      "topic": "Batching, copies và durability trade-off",
+      "prompt": "Batch16 với 4096 record. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Nominal 256 writes và cùng bytes",
+        "16 lần ít syscall là 16 lần nhanh hơn.",
+        "Đo observer overhead"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Full writes nếu không EINTR/partial; latency gom record có trade-off. Compare counters, hash, p99, wall và scope. Không được suy: 16 lần ít syscall là 16 lần nhanh hơn."
+    },
+    {
+      "id": "t46-q13",
+      "type": "Dự đoán",
+      "topic": "Trace, profiling và observer effect",
+      "prompt": "Trace enabled làm p99 đổi. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Bỏ run trace off vì ít chi tiết.",
+        "Vẫn cần ordering đúng",
+        "Đo observer overhead"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Trace adds work, buffer contention, timing. Alternate off/on, same workload, lost events. Không được suy: Bỏ run trace off vì ít chi tiết."
+    },
+    {
+      "id": "t46-q14",
+      "type": "Debug",
+      "topic": "DMA, cache coherency và memory ordering",
+      "prompt": "DMA coherent descriptor. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Không guarantee deadline",
+        "Vẫn cần ordering đúng",
+        "Bỏ barrier vì cache coherent."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Coherent không loại store reorder; device ownership protocol riêng. Read docs và vẽ field→ownership ordering. Không được suy: Bỏ barrier vì cache coherent."
+    },
+    {
+      "id": "t46-q15",
+      "type": "Tình huống",
+      "topic": "Scheduler, PREEMPT_RT và giới hạn real-time",
+      "prompt": "Realtime priority và blocking disk. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Không guarantee deadline",
+        "SCHED_FIFO là hard real-time tự động.",
+        "Inconclusive nếu noise lớn"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Task scheduling priority không bound device completion. Guest config và latency end-to-end; no host priority change. Không được suy: SCHED_FIFO là hard real-time tự động."
+    },
+    {
+      "id": "t46-q16",
+      "type": "Dự đoán",
+      "topic": "A/B reproducibility và quyết định",
+      "prompt": "B nhanh một lần, chậm lần khác. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Chọn best run và bỏ max.",
+        "Khoảng 640ms fill từ empty",
+        "Inconclusive nếu noise lớn"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Paired experiment và variance, input invariants trước speed. Báo 3 cặp, p99/max/loss; thêm runs nếu cần. Không được suy: Chọn best run và bỏ max."
+    },
+    {
+      "id": "t46-q17",
+      "type": "Đúng / Sai",
+      "topic": "Evidence",
+      "prompt": "Có thể dùng kết quả model host để kết luận board thật có hành vi giống hệt.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t46-q18",
+      "type": "Chọn nhiều",
+      "topic": "Evidence",
+      "prompt": "Để kiểm kết luận trong tình huống đầu, chọn các bằng chứng phù hợp.",
+      "options": [
+        "So queue peak và age, chạm 500ms deadline trước khi đầy.",
+        "Ghi target rates, burst size, queue capacity, deadline, drop policy và workload; đo queue peak, max, p99 và loss cùng run.",
+        "Tăng queue sẽ bảo đảm freshness."
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Rate × pause, giả định consumer không chạy và arrival đều. Ghi target rates, burst size, queue capacity, deadline, drop policy và workload; đo queue peak, max, p99 và loss cùng run."
+    },
+    {
+      "id": "t46-q19",
+      "type": "Tự luận",
+      "topic": "Engineering",
+      "prompt": "Giải thích cơ chế và thiết kế test âm: Thêm C option batch4 và deadline flush trong một model open-loop, có arrival timestamp, schedule và drop counter. So với A/B ba cặp, hãy đề xuất budget p99/max/loss và energy đo riêng. Viết ADR chấp nhận hoặc từ chối cải tiến dựa trên evidence, không chỉ p50.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Trong copy sửa formula byte B khác A (ví dụ k+1 chỉ cho B); hash match test phải fail. Sửa rank về N+1 là out-of-bounds, không chạy mutation đó; thay percentile 99 thành 50, thêm unit case 100 phần tử 99 nhỏ/1 lớn để oracle kiểm nearest-rank. Chứng minh test timing không dùng fixed wall values."
+    },
+    {
+      "id": "t46-q20",
+      "type": "Đọc code",
+      "topic": "Model",
+      "prompt": "Khi chạy model, oracle chính là gì?",
+      "options": [
+        "PASS: three A/B pairs, equal content/count, loss=0; no timing performance claim. Sáu JSON có giá trị timing thay đổi theo run; nominal write_calls A=4096, B=256 trong điều kiện không partial/EINTR.",
+        "Mọi output đều chứng minh hardware.",
+        "Không cần kiểm return/state."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "model.c bắt đầu mỗi run bằng fd /dev/null, sinh bytes cùng công thức (i+j)*31+k; FNV update theo thứ tự record. ready[j] đặt trước encode, done sau write_all, latency done-ready. Batching giữ 16 records trên stack; queue_peak là số record đang gom, không đo concurrent queue. write_all increment calls cho mỗi syscall, handle EINTR/partial, assertion error abort. Sort latency, nearest-rank 99%, print JSON real measurement. getrusage là cả process lifetime; ru_maxrss KiB Linux, CPU us, wall loop ns, scope khác nhau. ab.py parse từng run, 3 pairs AB/BA/AB, assertions bytes/count=4096, nominal lower bound calls, p99<=max, same hash và no dropped; không assert speed. Mẫu input tự tạo, /dev/null discard, không test actual data arrival, persistence, board energy hay DMA. Dùng CFLAGS không NDEBUG để giữ assertions. PASS: three A/B pairs, equal content/count, loss=0; no timing performance claim. Sáu JSON có giá trị timing thay đổi theo run; nominal write_calls A=4096, B=256 trong điều kiện không partial/EINTR."
+    },
+    {
+      "id": "t46-q21",
+      "type": "Chọn nhiều",
+      "topic": "Engineering",
+      "prompt": "Chọn hai thao tác đúng khi sửa một lỗi trong model.",
+      "options": [
+        "Giữ baseline và predicted result",
+        "Thay một điều kiện, chạy negative và regression",
+        "Chỉnh assertion chỉ để báo PASS"
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Trong copy sửa formula byte B khác A (ví dụ k+1 chỉ cho B); hash match test phải fail. Sửa rank về N+1 là out-of-bounds, không chạy mutation đó; thay percentile 99 thành 50, thêm unit case 100 phần tử 99 nhỏ/1 lớn để oracle kiểm nearest-rank. Chứng minh test timing không dùng fixed wall values."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t46-c1",
+      "topic": "Performance budget và bottleneck",
+      "front": "Performance budget và bottleneck: giải thích cơ chế, ví dụ và biên?",
+      "back": "Throughput record/s, latency acquisition→publication/durable, CPU time, memory high-water, storage bytes/s, năng lượng và drop rate là các metric khác nhau. Deadline phân biệt hard/soft; budget chia cho stages queue, parse, syscall, IO, publish. Capacity chỉ có nghĩa workload xác định và steady-state; input rate cao hơn service rate lâu dài làm backlog tăng. Cần đo khi tải burst, idle, thermal throttling và thiết bị chậm. Energy đo bằng sensor/power meter phù hợp, không suy từ CPU%. Yêu cầu ví dụ 100Hz, 24 bytes/frame = 2400B/s payload. Lượng lưu thực lớn hơn vì metadata, alignment, journaling. Với 64 slot queue, một consumer dừng 640ms đã đầy nếu queue ban đầu rỗng và input đều 100Hz. Đặt freshness 500ms không đồng nghĩa buffer 640ms luôn đúng; latency có thể vi phạm trước khi drop. Ghi target rates, burst size, queue capacity, deadline, drop policy và workload; đo queue peak, max, p99 và loss cùng run."
+    },
+    {
+      "id": "t46-c2",
+      "topic": "Latency, percentile và jitter",
+      "front": "Latency, percentile và jitter: giải thích cơ chế, ví dụ và biên?",
+      "back": "Chọn CLOCK_MONOTONIC, lấy acquisition timestamp theo một clock domain; latency là done - ready, không cộng wall-clock timezone. Nearest-rank p99 = sorted value index ceil(0.99*N)-1; phải giữ N và cả max. Jitter có nhiều định nghĩa (period variation hoặc latency spread), ghi rõ dùng gì. Có coordinated omission nếu chỉ phát sample mới sau response, không quan sát queue delay khi service block; benchmark này synchronous, không phải open-loop arrival. Timeout và dropped không loại khỏi báo cáo để làm p99 đẹp. 100 latency values gồm 99 mẫu 1ms, một mẫu 300ms: p99 nearest rank=1ms, max=300ms. Đây là ví dụ không phải output model. Với 4096 records rank=4056 (ceil 4055.04), queue B chờ gom 16 và timestamp trước encode mỗi record, latency gồm encode và write, không gồm fsync hay sensor. So p50/p99/max, N, dropped, timeout và source clock; giữ raw distribution, không chỉ một average."
+    },
+    {
+      "id": "t46-c3",
+      "topic": "CPU, RSS và I/O accounting",
+      "front": "CPU, RSS và I/O accounting: giải thích cơ chế, ví dụ và biên?",
+      "back": "CPU time = user + system; ratio so wall time của cùng scope và multi-thread có thể >100%. getrusage RUSAGE_SELF user/system và ru_maxrss là lifetime high-water trên Linux theo KiB; wall_ns chỉ đo loop trong fixture, không tính startup/qsort, CPU time gồm toàn process nên không tính ratio trực tiếp từ hai số này. VmRSS trong /proc/PID/status là xấp xỉ current RSS, không giống VmSize; smaps_rollup nếu được quyền cung cấp breakdown. page cache kernel không thuộc RSS process theo cách đơn giản. I/O accounting gồm syscall bytes và actual device I/O, khác nhau. Process RSS tăng khi queue lớn hoặc allocator giữ arena, nhưng không thể kết luận leak từ hai lần đọc. Plot RSS theo thời gian sau warmup, queue peak, allocation counts, active workloads. A/B process mới mỗi lượt, maxrss có thể tương tự dù batch 1/16 khác vài trăm byte vì stack/loader/OS. Thu VmRSS/VmHWM, getrusage, wall scope, page faults, queue counts và disk IO riêng; lặp trong cùng environment."
+    },
+    {
+      "id": "t46-c4",
+      "topic": "Batching, copies và durability trade-off",
+      "front": "Batching, copies và durability trade-off: giải thích cơ chế, ví dụ và biên?",
+      "back": "A mỗi record một write, B mỗi 16 record một write_all. write có thể partial hoặc EINTR; retry phần chưa chuyển. Kernel syscall transition có overhead; giảm count không nhất thiết giảm CPU nếu encode/cache/disk chi phối. /dev/null discard mà không giữ file data, hash tính trước syscall chỉ kiểm input; không chứng minh durable bytes. File thực cần record framing, fsync/rotation theo T43, latency tới fsync khác write return. Batch có deadline flush ngoài size, nếu arrival thấp vẫn phải gửi; backpressure/drop accounting không đổi. 4096 /16=256 full writes B, A=4096 nếu không EINTR/partial. 16×24=384 bytes buffer, 4096×24=98304 bytes. Nếu 100Hz, gom đủ 16 từ record đầu tới cuối thêm tối đa 150ms under periodic arrivals; deadline freshness có thể không cho phép. Model sinh record tức thời nên không đo delay arrival đó. Assert bytes/count/checksum/loss, đo p99/max và wall riêng, thêm timeout flush cho sản phẩm và test slow arrivals."
+    },
+    {
+      "id": "t46-c5",
+      "topic": "Trace, profiling và observer effect",
+      "front": "Trace, profiling và observer effect: giải thích cơ chế, ví dụ và biên?",
+      "back": "perf stat dùng counters phần mềm hoặc PMU tùy kernel/config/permissions; perf record sampling chỉ chỉ ra hot paths theo event và tần suất, không tự chứng minh causal latency. tracefs/ftrace có events và ring buffers per CPU, timestamp/cpu context; lost events và filter/overhead cần ghi. Sched trace có wakeup→switch, IRQ entry→exit, block IO issue→complete; match identifier ở đúng layer. Không bật toàn kernel tracer trên host sản xuất. Instrument tối thiểu, đo A/B trace on/off, giữ workload. Nếu p99 tăng nhưng CPU idle, quan sát queue wait và IO block, không vội optimize parser. Chạy perf stat -e task-clock,context-switches,page-faults ./model A trên guest nếu tool/perf_event_paranoid cho phép; permission denied ghi NOT RUN. Counter multiplexing và VM PMU có giới hạn. Đặt event scope, ghi kernel version, lost events, sample period và overhead; so trace off/on cùng workload, có quan hệ timestamp."
+    },
+    {
+      "id": "t46-c6",
+      "topic": "DMA, cache coherency và memory ordering",
+      "front": "DMA, cache coherency và memory ordering: giải thích cơ chế, ví dụ và biên?",
+      "back": "Driver dùng DMA API tạo DMA mapping và dma_addr_t phù hợp device/IOMMU, không lấy CPU virtual address cast sang bus address. Coherent allocation giúp CPU/device thấy cập nhật nhưng không bảo đảm sequence các store; descriptor fields và ownership bit cần barrier theo contract (ví dụ dma_wmb). Streaming mapping dùng dma_map_* với direction, sync_for_cpu/device hoặc unmap theo ownership khi cần, kiểm dma_mapping_error, không touch buffer khi device sở hữu ngoài API quy định. DMA setup/interrupt/cache sync có overhead; small frame có thể không hiệu quả. Descriptor length và data address phải visible trước VALID; coherency không cấm CPU reorder stores. Khi device báo hoàn thành, driver đọc status/data với ordering theo spec. So simple PIO/copy trước khi chọn cyclic DMA cho throughput cao. Không có DMA trong lab /dev/null. Đọc DMA-API-HOWTO và mapping.c, vẽ owner CPU/device, map/sync/unmap và failure branch; benchmark trên target đúng controller."
+    },
+    {
+      "id": "t46-c7",
+      "topic": "Scheduler, PREEMPT_RT và giới hạn real-time",
+      "front": "Scheduler, PREEMPT_RT và giới hạn real-time: giải thích cơ chế, ví dụ và biên?",
+      "back": "Linux scheduler phân lớp, SCHED_OTHER/CFS hoặc EEVDF theo kernel, RT FIFO/RR có priority và semantics khác, SCHED_DEADLINE admission. PREEMPT_RT chuyển nhiều interrupt sang thread và đổi semantics spinlock_t; raw_spinlock_t và non-threaded regions vẫn có constraints. Priority inversion cần thiết kế lock/protocol phù hợp, blocking IO hoặc page fault vẫn có thể gây latency. RT task busy loop có thể starve hệ thống; không đổi policy/priority trên host. Per-device latency phụ thuộc firmware, thermal, bus arbitration, irq affinity, scheduler load và driver. Một worker có priority lớn nhưng chờ disk sync vẫn miss deadline; ưu tiên không biến disk thành bounded device. Cần end-to-end workload và stress, worst observed không phải mathematical WCET. Model dùng scheduler mặc định, các outlier phản ánh host contention và timing overhead. Review sched(7), locktypes; đo distribution guest target có cấu hình, stress/test scope; không claim hard RT từ finite run."
+    },
+    {
+      "id": "t46-c8",
+      "topic": "A/B reproducibility và quyết định",
+      "front": "A/B reproducibility và quyết định: giải thích cơ chế, ví dụ và biên?",
+      "back": "Cố định build flags, data pattern, N, environment và measurement definition. Randomize hoặc alternate thứ tự, warmup có protocol, chạy nhiều pairs, report variance/median/range, outliers có lý do nhưng không xóa tùy ý. Fixture chạy ba cặp AB/BA/AB; ba cặp đủ bài tập không đủ power thống kê cho conclusion rộng. Hash input FNV không xác thực, equal hash cộng count là sanity check, không chứng minh byte equality tuyệt đối. Giữ raw JSON, compare expected syscall count nếu không partial, không assert fast. B giảm write count 16 lần nhưng p99 có thể cao hơn vì record đầu chờ build batch. Nếu wall giảm nhưng latency tăng quá budget, giữ A hoặc B có deadline flush. Nếu variance lớn hơn effect, thêm runs/target workload, có thể kết luận inconclusive. Quyết định ghi ADR cùng risk. Dùng ab.py thu 6 JSON lines, so paired deltas, loss, queue, hash, p99, max; review không giấu outlier và giới hạn."
+    },
+    {
+      "id": "t46-c9",
+      "topic": "Performance budget và bottleneck",
+      "front": "Dự đoán / debug: Queue capacity 64, source 100Hz",
+      "back": "Rate × pause, giả định consumer không chạy và arrival đều. So queue peak và age, chạm 500ms deadline trước khi đầy. Không được suy: Tăng queue sẽ bảo đảm freshness."
+    },
+    {
+      "id": "t46-c10",
+      "topic": "Latency, percentile và jitter",
+      "front": "Dự đoán / debug: 99 mẫu 1ms, một mẫu 300ms",
+      "back": "Nearest rank thứ 99; tail miss vẫn tồn tại. Sort data, count N, max và misses. Không được suy: P99 đồng nghĩa worst-case."
+    },
+    {
+      "id": "t46-c11",
+      "topic": "CPU, RSS và I/O accounting",
+      "front": "Dự đoán / debug: VmRSS tăng nhưng queue cũng tăng",
+      "back": "Resident set phụ thuộc backlog, allocator và pages; quan sát dài hơn. Drain queue, giữ workload, compare trend và allocation. Không được suy: RSS tăng nghĩa kernel leak."
+    },
+    {
+      "id": "t46-c12",
+      "topic": "Batching, copies và durability trade-off",
+      "front": "Dự đoán / debug: Batch16 với 4096 record",
+      "back": "Full writes nếu không EINTR/partial; latency gom record có trade-off. Compare counters, hash, p99, wall và scope. Không được suy: 16 lần ít syscall là 16 lần nhanh hơn."
+    },
+    {
+      "id": "t46-c13",
+      "topic": "Trace, profiling và observer effect",
+      "front": "Dự đoán / debug: Trace enabled làm p99 đổi",
+      "back": "Trace adds work, buffer contention, timing. Alternate off/on, same workload, lost events. Không được suy: Bỏ run trace off vì ít chi tiết."
+    },
+    {
+      "id": "t46-c14",
+      "topic": "DMA, cache coherency và memory ordering",
+      "front": "Dự đoán / debug: DMA coherent descriptor",
+      "back": "Coherent không loại store reorder; device ownership protocol riêng. Read docs và vẽ field→ownership ordering. Không được suy: Bỏ barrier vì cache coherent."
+    },
+    {
+      "id": "t46-c15",
+      "topic": "Scheduler, PREEMPT_RT và giới hạn real-time",
+      "front": "Dự đoán / debug: Realtime priority và blocking disk",
+      "back": "Task scheduling priority không bound device completion. Guest config và latency end-to-end; no host priority change. Không được suy: SCHED_FIFO là hard real-time tự động."
+    },
+    {
+      "id": "t46-c16",
+      "topic": "A/B reproducibility và quyết định",
+      "front": "Dự đoán / debug: B nhanh một lần, chậm lần khác",
+      "back": "Paired experiment và variance, input invariants trước speed. Báo 3 cặp, p99/max/loss; thêm runs nếu cần. Không được suy: Chọn best run và bỏ max."
+    },
+    {
+      "id": "t46-c17",
+      "topic": "Evidence",
+      "front": "Host model chứng minh tới đâu?",
+      "back": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t46-c18",
+      "topic": "Evidence",
+      "front": "Cần kiểm gì trước khi chấp nhận case 1?",
+      "back": "Rate × pause, giả định consumer không chạy và arrival đều. Ghi target rates, burst size, queue capacity, deadline, drop policy và workload; đo queue peak, max, p99 và loss cùng run."
+    },
+    {
+      "id": "t46-c19",
+      "topic": "Engineering",
+      "front": "Quy trình independent challenge?",
+      "back": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Trong copy sửa formula byte B khác A (ví dụ k+1 chỉ cho B); hash match test phải fail. Sửa rank về N+1 là out-of-bounds, không chạy mutation đó; thay percentile 99 thành 50, thêm unit case 100 phần tử 99 nhỏ/1 lớn để oracle kiểm nearest-rank. Chứng minh test timing không dùng fixed wall values."
+    },
+    {
+      "id": "t46-c20",
+      "topic": "Model",
+      "front": "Bất biến trong mã model?",
+      "back": "model.c bắt đầu mỗi run bằng fd /dev/null, sinh bytes cùng công thức (i+j)*31+k; FNV update theo thứ tự record. ready[j] đặt trước encode, done sau write_all, latency done-ready. Batching giữ 16 records trên stack; queue_peak là số record đang gom, không đo concurrent queue. write_all increment calls cho mỗi syscall, handle EINTR/partial, assertion error abort. Sort latency, nearest-rank 99%, print JSON real measurement. getrusage là cả process lifetime; ru_maxrss KiB Linux, CPU us, wall loop ns, scope khác nhau. ab.py parse từng run, 3 pairs AB/BA/AB, assertions bytes/count=4096, nominal lower bound calls, p99<=max, same hash và no dropped; không assert speed. Mẫu input tự tạo, /dev/null discard, không test actual data arrival, persistence, board energy hay DMA. Dùng CFLAGS không NDEBUG để giữ assertions. PASS: three A/B pairs, equal content/count, loss=0; no timing performance claim. Sáu JSON có giá trị timing thay đổi theo run; nominal write_calls A=4096, B=256 trong điều kiện không partial/EINTR."
+    },
+    {
+      "id": "t46-c21",
+      "topic": "Engineering",
+      "front": "Vì sao negative và regression cần tách?",
+      "back": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Trong copy sửa formula byte B khác A (ví dụ k+1 chỉ cho B); hash match test phải fail. Sửa rank về N+1 là out-of-bounds, không chạy mutation đó; thay percentile 99 thành 50, thêm unit case 100 phần tử 99 nhỏ/1 lớn để oracle kiểm nearest-rank. Chứng minh test timing không dùng fixed wall values."
+    }
+  ]
+}

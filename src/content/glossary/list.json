@@ -2824,5 +2824,365 @@
     "example": "3×16×24=1152B, transient1536B.",
     "related": "Rotation, Bounded queue",
     "lesson": "t43"
+  },
+  {
+    "term": "Error taxonomy",
+    "vi": "Trước hết phân biệt lỗi có thể retry, lỗi cấu hình, dữ liệu lỗi và lỗi không thể giữ contract.",
+    "definition": "errno không chứng minh nguyên nhân vật lý. EINTR khi chưa chuyển byte có thể retry lời gọi; short write đã chuyển một phần thì phải tiến buffer; ETIMEDOUT báo deadline của lớp đó; ENOSPC yêu cầu xử lý tài nguyên chứ không spin. Với I2C, ENXIO có thể do không ACK địa chỉ; EAGAIN có thể là arbitration loss. Lệnh idempotent có thể gửi lại nếu biết side effect, còn lệnh thay đổi state cần transaction ID/đọc lại để tránh thực hiện hai lần.",
+    "plain": "Trước hết phân biệt lỗi có thể retry, lỗi cấu hình, dữ liệu lỗi và lỗi không thể giữ contract.",
+    "example": "Đọc cảm biến gặp timeout ba lần: giữ last-good có timestamp, đánh stale, không phát dữ liệu cũ như fresh. Ghi record thất bại sau partial write: không gọi lại cả buffer từ đầu, quarantine segment nếu không thể xác định offset. Phân loại lỗi theo policy chứ không theo số lần log.",
+    "related": "Freshness và identity",
+    "lesson": "t44"
+  },
+  {
+    "term": "Freshness và identity",
+    "vi": "Giá trị giống nhau không có nghĩa là cùng mẫu; freshness cần thời điểm và identity.",
+    "definition": "CLOCK_MONOTONIC tiến không chịu chỉnh wall clock gián đoạn, nhưng thường không tính suspend; CLOCK_BOOTTIME tính suspend. Timestamp có domain (boot/session), sequence định danh trong session. Không so monotonic giữa reboot. Kiểm future trước subtraction unsigned; age phải nhỏ hơn deadline, kiểm seq tăng và timestamp không giảm. Một mẫu hợp lệ về CRC nhưng cũ vẫn không dùng cho health. Wrap counter phải có contract riêng, không giả sử vô hạn.",
+    "plain": "Giá trị giống nhau không có nghĩa là cùng mẫu; freshness cần thời điểm và identity.",
+    "example": "Fake time 529 và sample timestamp 30: age 499 pass. Tại 530 age 500 fail. Sample seq=4 ts=730 tại now=1230 fail đúng biên. Replay seq=4 ts=1230 sau khi đã nhận seq=4 fail dù temperature mới. Sau reboot thêm session ID vào key, không dùng last monotonic cũ.",
+    "related": "State machine và safe state",
+    "lesson": "t44"
+  },
+  {
+    "term": "State machine và safe state",
+    "vi": "Policy nên là bảng trạng thái và transition rõ, không một tập boolean mâu thuẫn.",
+    "definition": "INIT chưa đủ evidence; RECOVERING tích lũy mẫu tốt; RUNNING cho phân phối data; DEGRADED cho biết thiếu freshness hoặc input; FAULT khi contract lưu không thể đảm bảo; STOPPED từ shutdown. Entry action đánh health fail và phân biệt last-known với valid; exit chỉ khi đạt điều kiện. State machine ở một owner hoặc lock; cập nhật snapshot atomic cùng timestamp, tránh reader thấy state mới với sample cũ. FAULT latched trong model, cần manual re-init ở production sau khi kiểm root cause.",
+    "plain": "Policy nên là bảng trạng thái và transition rõ, không một tập boolean mâu thuẫn.",
+    "example": "Ba mẫu seq 1,2,3 đưa INIT qua RECOVERING tới RUNNING. Khi stale thì DEGRADED; mẫu seq4 hợp lệ mở RECOVERING nhưng duplicate reset streak. Ba mẫu 5,6,7 mới đưa RUNNING. Disk error chuyển FAULT dù sample vẫn tới; STOPPED không nhận thêm. Không biến health thành PID alive.",
+    "related": "Bounded exponential backoff",
+    "lesson": "t44"
+  },
+  {
+    "term": "Bounded exponential backoff",
+    "vi": "Khi subsystem hỏng, thử lại có lịch chứ không bận chờ.",
+    "definition": "Backoff dùng absolute deadline theo monotonic; next attempt = now + delay sau attempt, delay tăng có cap. Nếu scheduling trễ không chạy bù tất cả retry đã qua. Reset delay lúc recovery thật, không khi chỉ thấy một frame. Tách per-attempt timeout và tổng outage budget; clamp arithmetic tránh overflow. Nhiều thiết bị cần jitter có giới hạn để tránh synchronized storm; fixture deterministic không jitter. Poll/epoll hoặc timerfd với deadline và cancellation giúp service idle.",
+    "plain": "Khi subsystem hỏng, thử lại có lịch chứ không bận chờ.",
+    "example": "Retry tại 530 ms, 630 ms, 830 ms, 1230 ms, tiếp theo 2030 ms nếu chưa tốt; khoảng 100/200/400/800, không có attempt thứ hai cùng now. Nếu sensor mất điện nhiều giờ chỉ retry <= cap rate và log counter summary, không flood log.",
+    "related": "Supervisor và watchdog",
+    "lesson": "t44"
+  },
+  {
+    "term": "Supervisor và watchdog",
+    "vi": "Supervisor quan sát process; watchdog quan sát progress ở phạm vi được thiết kế.",
+    "definition": "systemd Restart=on-failure và StartLimitIntervalSec/StartLimitBurst có thể hạn chế crash loop. WatchdogSec kết hợp sd_notify WATCHDOG=1; thông báo chỉ có nghĩa service đã gọi API, cần policy quyết định khi nào feed. Kernel watchdog API qua driver và timeout có semantics nowayout/magic close tùy device. Không chạy watchdog thật trên máy làm việc; reset ngoài dự kiến có thể mất dữ liệu. Heartbeat phải gắn với progress, queue, freshness và khả năng dừng an toàn; supervisor restart không chữa firmware hỏng.",
+    "plain": "Supervisor quan sát process; watchdog quan sát progress ở phạm vi được thiết kế.",
+    "example": "Worker deadlock nhưng thread heartbeat riêng vẫn chạy là false positive. Health snapshot bao gồm last successful acquisition, last durable record, pending count, stage deadline. Supervisor xem không có progress quá budget rồi theo restart policy. SIGTERM ngừng nhận, drain có timeout, ghi summary và thoát; SIGKILL không có cleanup.",
+    "related": "Crash-consistent segment",
+    "lesson": "t44"
+  },
+  {
+    "term": "Crash-consistent segment",
+    "vi": "Sau restart, chỉ tin prefix đã validate; phần đuôi dở không được suy thành record.",
+    "definition": "T43 wire 24 byte header EL/version/type, sequence LE32, timestamp LE64, signed milli LE32, FNV-1a LE32. Scanner đọc từng frame, xác nhận magic/version/type/range/checksum và ordering. EOF đúng biên clean; bytes <24 torn; frame đầy nhưng CRC sai corrupt; seq giảm order. FNV chỉ phát hiện lỗi thông thường, không xác thực. Scanner read-only không truncate. Nếu production sửa segment, làm trên copy hoặc controlled recovery, lưu evidence; atomic rename + sync directory tùy FS và thiết bị. fsync success không chứng minh mọi thiết bị lưu thật sau mất điện.",
+    "plain": "Sau restart, chỉ tin prefix đã validate; phần đuôi dở không được suy thành record.",
+    "example": "Hai frame valid + 13 byte cuối: count=2 last=(2,20) torn. Mười process mới đọc cùng file đều cho kết quả giống, không thay bytes. Đây là kiểm restart scanner, không phải daemon recovery hay power-cut. Sau reboot, dùng unique session, watermark và duplicate policy; không append tiếp vào partial frame.",
+    "related": "Loss accounting và backpressure",
+    "lesson": "t44"
+  },
+  {
+    "term": "Loss accounting và backpressure",
+    "vi": "Queue đầy, disk chậm hay invalid frame đều phải xuất hiện trong số liệu.",
+    "definition": "Phân biệt produced (đã nhận sample valid), persisted (theo contract durability), queued, dropped, invalid input và source gaps. Invariant theo session: produced = persisted + queued + dropped (+ in-flight nếu không tính vào queue). Record đã persisted rồi retire do retention không cộng dropped. Write fail chưa biết durability giữ uncertain, không tự gán persisted; reconcile scan. Policy chọn drop-old/drop-new/block tùy freshness và safety, không vô hạn RAM. Counter wrap/restart cần session ID.",
+    "plain": "Queue đầy, disk chậm hay invalid frame đều phải xuất hiện trong số liệu.",
+    "example": "Source 1000 valid, 900 persisted, 64 queued, 36 dropped: balance=1000. 17 invalid frames và 5 sequence gap được tính riêng, không double count. Nếu disk fail khi queue full, state FAULT hoặc DEGRADED theo yêu cầu, health fail ngay; không nâng capacity vô hạn chỉ để che latency.",
+    "related": "Fault injection và deadline recovery",
+    "lesson": "t44"
+  },
+  {
+    "term": "Fault injection và deadline recovery",
+    "vi": "Một test lỗi tốt cô lập nguyên nhân, có oracle, kiểm phục hồi chứ không chỉ exit code.",
+    "definition": "Fake clock cho time deterministic, gọi advance với giá trị tăng; không fake điều kiện scheduler thật. Inject malformed frame, duplicate, expired, storage failure, disconnection qua adapter boundary. Test transition/liveness riêng: bounded retry, freshness deadline, liên tiếp GOOD, safe state; recovery time đo từ device trở lại tới sample valid thứ ba, không từ lúc supervisor start. Với actual host/board, log monotonic và boot/session; compare same workload.",
+    "plain": "Một test lỗi tốt cô lập nguyên nhân, có oracle, kiểm phục hồi chứ không chỉ exit code.",
+    "example": "Nếu GOOD=3, 3 frame đến cách 10 ms, từ mẫu recovery đầu tới mẫu thứ ba 20 ms trong fixture, nhưng tổng recovery kể từ line trở lại còn chờ next retry. Cố ý đổi threshold sang 1 và assertion tại RECOVERING sẽ fail. Test storage fail sau recover thấy FAULT và STOPPED reject.",
+    "related": "Error taxonomy",
+    "lesson": "t44"
+  },
+  {
+    "term": "Board identity và nguồn",
+    "vi": "Cần biết đang thử chính xác board nào trước khi debug phần mềm.",
+    "definition": "Revision quyết định pin routing, regulator, strap, oscillator và peripheral population; SoC TRM không thay schematic board. Khi tắt nguồn, kiểm tên connector, GND, polarity, level và direction. USB serial adapter phải đúng electrical standard: UART TTL logic không phải RS-232 điện áp hai cực; level mismatch có thể gây hỏng, không nối VCC tùy ý. I2C pull-up vào rail tương thích, không mặc định 3.3 V hay 5 V. Datasheet và schematic xác định max ratings; kiểm nguồn và cable theo procedure an toàn của nhà sản xuất.",
+    "plain": "Cần biết đang thử chính xác board nào trước khi debug phần mềm.",
+    "example": "Board revA pin có thể khác revB dù silkscreen gần giống. Lập checklist board/revision, supply, console adapter, baud/parity/stop bits, source image hash; nếu thiếu sơ đồ chỉ làm offline. Không đoán pin từ board khác.",
+    "related": "Boot chain và artifact identity",
+    "lesson": "t45"
+  },
+  {
+    "term": "Boot chain và artifact identity",
+    "vi": "Console có chữ không chứng minh kernel rootfs và DTB đúng bản thử.",
+    "definition": "ROM/xPL khởi tạo theo SoC, U-Boot proper chọn image, kernel decompress/init, DT handoff, rootfs mount, PID1 start. Mỗi lớp có identity riêng: bootloader version, kernel uname/build ID/config, DTB chosen/compatible, rootfs release manifest và app commit. Live DT có fixup hoặc overlay, không bằng byte-for-byte artifact DTB; log chỉ thuộc boot ID/run đã thu. Boot failure trước console có thể do power, clock, init hoặc console config.",
+    "plain": "Console có chữ không chứng minh kernel rootfs và DTB đúng bản thử.",
+    "example": "Thu toàn bộ serial log từ boot known-good, không thay nhiều biến. Khi image mới không đến login, so last shared marker, bootargs root=, console=, rootfs partition mapping, kernel version. Không chọn kernel sai ABI với modules khác.",
+    "related": "Device Tree live và pin ownership",
+    "lesson": "t45"
+  },
+  {
+    "term": "Device Tree live và pin ownership",
+    "vi": "DT mô tả topology; enabled không nghĩa driver đã bind hay pin mux đúng.",
+    "definition": "Kernel unflatten FDT thành device tree; bus tạo device theo binding, compatible match driver, probe gọi resource acquisition; status absent hoặc okay thường available, disabled bị bỏ. Pinctrl provider và named state quyết định function và pad config, GPIO line có owner; resource bị claim hoặc regulator deferred có thể làm probe fail/defer. Alias có thể ảnh hưởng numbering nhưng adapter number runtime không được giả định từ tên controller. /sys/firmware/devicetree/base chứa property binary, đọc string bằng tr -d '\\0', cells cần big-endian decode.",
+    "plain": "DT mô tả topology; enabled không nghĩa driver đã bind hay pin mux đúng.",
+    "example": "DTS có sensor@48 nhưng live tree thiếu vì bootloader nạp DTB cũ. Hoặc status okay nhưng missing compatible/clock/regulator làm driver không bind. Nếu pinmux I2C không đúng, software có thể thấy adapter mà bus không hoạt động. Không dùng GPIO export hoặc i2cset khi driver sở hữu.",
+    "related": "I2C điện học và framing",
+    "lesson": "t45"
+  },
+  {
+    "term": "I2C điện học và framing",
+    "vi": "I2C truyền bằng SDA/SCL, open-drain và pull-up; ACK không phải byte dữ liệu.",
+    "definition": "Idle cả hai high khi kéo lên; START là SDA high→low trong khi SCL high, STOP ngược lại. Trong transfer thông thường SDA ổn định khi SCL high, MSB trước, mỗi byte 8 bit + bit thứ chín ACK (receiver kéo SDA low) hoặc NACK (high). 7-bit address được shift 1 và ghép R/W; một giao dịch register read thường write register pointer rồi repeated START và read data; host NACK byte cuối trước STOP tùy protocol. Clock stretch và arbitration cần controller/target support. Fixture chỉ có 9 sampled bits, không đo rise-time hoặc START/STOP.",
+    "plain": "I2C truyền bằng SDA/SCL, open-drain và pull-up; ACK không phải byte dữ liệu.",
+    "example": "Address 0x48 write=0x90, read=0x91; 0x49 write=0x92. Capture 1 0 0 1 0 0 0 0 0 nghĩa 0x48/write/ACK. Capture 0x92 và bit9 high là NACK ở address phase; không chứng minh thiết bị vắng hay sai power, có thể wrong address/bus/reset/level.",
+    "related": "Adapter, client, driver và hwmon",
+    "lesson": "t45"
+  },
+  {
+    "term": "Adapter, client, driver và hwmon",
+    "vi": "Linux tách controller I2C, device client và driver chức năng.",
+    "definition": "Controller driver register adapter; child nodes có reg address và compatible tạo i2c_client. Driver bind matching ID/OF table; probe xác minh giao tiếp, register hwmon class device. tmp102.c dùng regmap/I2C và conversion signed temperature; hwmon sysfs temp*_input theo milli-degree Celsius (driver ABI cụ thể). /sys/class/hwmon/hwmonN numbering có thể đổi qua reboot, tìm name và symlink device. Dữ liệu đọc có thể cache hoặc update interval; read success không đồng nghĩa fresh mỗi lần.",
+    "plain": "Linux tách controller I2C, device client và driver chức năng.",
+    "example": "Trong guest đã có sensor hợp lệ, liệt kê /sys/class/hwmon/*/name, sau đó đọc temp1_input của đúng device nếu file tồn tại. 22000 nghĩa 22 °C theo hwmon ABI. 0x48 NACK là transaction-layer symptom, đo wrong adapter trước khi gán lỗi driver. Không probe bằng scan khi không biết targets.",
+    "related": "UART/SPI/GPIO và kiểm theo lớp",
+    "lesson": "t45"
+  },
+  {
+    "term": "UART/SPI/GPIO và kiểm theo lớp",
+    "vi": "Từng bus có contract khác nhau, không lấy dấu hiệu của I2C áp sang mọi giao tiếp.",
+    "definition": "UART async cần baud, parity, data/stop bits và voltage levels, không có clock line. SPI cần CPOL/CPHA, CS polarity/select, bit order và timing; không có standard ACK như I2C. GPIO direction/active-low logical vs physical, pin multiplexing và owner phải kiểm. Controller clock/reset, regulator và DMA/IRQ có thể tạo lỗi giống protocol. Logic analyzer digital chỉ thể hiện threshold/time; oscilloscope dùng kiểm analog swing/rise/noise bởi người được đào tạo.",
+    "plain": "Từng bus có contract khác nhau, không lấy dấu hiệu của I2C áp sang mọi giao tiếp.",
+    "example": "UART gibberish có thể mismatched baud/clock; SPI read all FF có thể idle MISO hoặc sai CS, không đủ kết luận device mất nguồn. GPIO LED không sáng có thể active-low hoặc path provider; không thử toggle khi pin chức năng khác. Tách expected protocol theo từng transaction.",
+    "related": "Incremental checkpoints và QEMU",
+    "lesson": "t45"
+  },
+  {
+    "term": "Incremental checkpoints và QEMU",
+    "vi": "Kiểm từng lớp bằng một change, VM dùng cho software không thay phần cứng.",
+    "definition": "Baseline: power/console → image boot → live DT → driver binding → sensor sample. Một checkpoint thất bại dừng thao tác tầng cao, thu evidence và rollback. QEMU emulates board/device tùy machine; guest có kernel/rootfs và virtual hardware nhưng không xác nhận pin, rail, signal timing của board vật lý. Synthetic fixture còn thấp hơn QEMU. Không trộn boot logs từ nhiều run làm bộ evidence giả.",
+    "plain": "Kiểm từng lớp bằng một change, VM dùng cho software không thay phần cứng.",
+    "example": "Ba synthetic boot IDs model có đủ năm trường, nhưng tier SIM không thể qualify HW. Thử sửa image identity hoặc bỏ sample, validator fail. Khi có QEMU đúng machine, thay tier thành guest chỉ với actual guest logs, không gọi HW.",
+    "related": "Rollback và evidence package",
+    "lesson": "t45"
+  },
+  {
+    "term": "Rollback và evidence package",
+    "vi": "Giữ đường về image đã biết tốt trước khi thay cấu hình.",
+    "definition": "Handoff cần known-good kernel/DTB/rootfs, exact image identity và phương thức recovery chính thức cho board. Không overwrite bootloader hoặc storage tùy tiện; thử trên VM snapshot hoặc device lab có autorización và backup. Nếu failure sau change, so known-good trên cùng board/config, giữ log trước rollback, tránh reboot làm mất volatile evidence. Evidence 5 lớp gồm identity/power, console, live DT, bind, sample. Three boots là ba lần thực, không phải ba lần cat một log.",
+    "plain": "Giữ đường về image đã biết tốt trước khi thay cấu hình.",
+    "example": "Test A known-good, B candidate với một DT overlay thay đổi, rollback A trong lab theo procedure nhà sản xuất. Ghi time tới readiness, lỗi và evidence; nếu không có board, giữ SIM demo và checklist pending, không cung cấp claim deploy.",
+    "related": "Board identity và nguồn",
+    "lesson": "t45"
+  },
+  {
+    "term": "Performance budget và bottleneck",
+    "vi": "Tách yêu cầu kỹ thuật thành giới hạn có đơn vị, workload và cửa sổ quan sát.",
+    "definition": "Throughput record/s, latency acquisition→publication/durable, CPU time, memory high-water, storage bytes/s, năng lượng và drop rate là các metric khác nhau. Deadline phân biệt hard/soft; budget chia cho stages queue, parse, syscall, IO, publish. Capacity chỉ có nghĩa workload xác định và steady-state; input rate cao hơn service rate lâu dài làm backlog tăng. Cần đo khi tải burst, idle, thermal throttling và thiết bị chậm. Energy đo bằng sensor/power meter phù hợp, không suy từ CPU%.",
+    "plain": "Tách yêu cầu kỹ thuật thành giới hạn có đơn vị, workload và cửa sổ quan sát.",
+    "example": "Yêu cầu ví dụ 100Hz, 24 bytes/frame = 2400B/s payload. Lượng lưu thực lớn hơn vì metadata, alignment, journaling. Với 64 slot queue, một consumer dừng 640ms đã đầy nếu queue ban đầu rỗng và input đều 100Hz. Đặt freshness 500ms không đồng nghĩa buffer 640ms luôn đúng; latency có thể vi phạm trước khi drop.",
+    "related": "Latency, percentile và jitter",
+    "lesson": "t46"
+  },
+  {
+    "term": "Latency, percentile và jitter",
+    "vi": "Average che tail; định nghĩa timestamp và tập mẫu trước khi tính.",
+    "definition": "Chọn CLOCK_MONOTONIC, lấy acquisition timestamp theo một clock domain; latency là done - ready, không cộng wall-clock timezone. Nearest-rank p99 = sorted value index ceil(0.99*N)-1; phải giữ N và cả max. Jitter có nhiều định nghĩa (period variation hoặc latency spread), ghi rõ dùng gì. Có coordinated omission nếu chỉ phát sample mới sau response, không quan sát queue delay khi service block; benchmark này synchronous, không phải open-loop arrival. Timeout và dropped không loại khỏi báo cáo để làm p99 đẹp.",
+    "plain": "Average che tail; định nghĩa timestamp và tập mẫu trước khi tính.",
+    "example": "100 latency values gồm 99 mẫu 1ms, một mẫu 300ms: p99 nearest rank=1ms, max=300ms. Đây là ví dụ không phải output model. Với 4096 records rank=4056 (ceil 4055.04), queue B chờ gom 16 và timestamp trước encode mỗi record, latency gồm encode và write, không gồm fsync hay sensor.",
+    "related": "CPU, RSS và I/O accounting",
+    "lesson": "t46"
+  },
+  {
+    "term": "CPU, RSS và I/O accounting",
+    "vi": "CPU%, memory và wall time đo các khía cạnh khác nhau.",
+    "definition": "CPU time = user + system; ratio so wall time của cùng scope và multi-thread có thể >100%. getrusage RUSAGE_SELF user/system và ru_maxrss là lifetime high-water trên Linux theo KiB; wall_ns chỉ đo loop trong fixture, không tính startup/qsort, CPU time gồm toàn process nên không tính ratio trực tiếp từ hai số này. VmRSS trong /proc/PID/status là xấp xỉ current RSS, không giống VmSize; smaps_rollup nếu được quyền cung cấp breakdown. page cache kernel không thuộc RSS process theo cách đơn giản. I/O accounting gồm syscall bytes và actual device I/O, khác nhau.",
+    "plain": "CPU%, memory và wall time đo các khía cạnh khác nhau.",
+    "example": "Process RSS tăng khi queue lớn hoặc allocator giữ arena, nhưng không thể kết luận leak từ hai lần đọc. Plot RSS theo thời gian sau warmup, queue peak, allocation counts, active workloads. A/B process mới mỗi lượt, maxrss có thể tương tự dù batch 1/16 khác vài trăm byte vì stack/loader/OS.",
+    "related": "Batching, copies và durability trade-off",
+    "lesson": "t46"
+  },
+  {
+    "term": "Batching, copies và durability trade-off",
+    "vi": "Gom record giảm lời gọi nhưng thêm queue wait, memory và failure window.",
+    "definition": "A mỗi record một write, B mỗi 16 record một write_all. write có thể partial hoặc EINTR; retry phần chưa chuyển. Kernel syscall transition có overhead; giảm count không nhất thiết giảm CPU nếu encode/cache/disk chi phối. /dev/null discard mà không giữ file data, hash tính trước syscall chỉ kiểm input; không chứng minh durable bytes. File thực cần record framing, fsync/rotation theo T43, latency tới fsync khác write return. Batch có deadline flush ngoài size, nếu arrival thấp vẫn phải gửi; backpressure/drop accounting không đổi.",
+    "plain": "Gom record giảm lời gọi nhưng thêm queue wait, memory và failure window.",
+    "example": "4096 /16=256 full writes B, A=4096 nếu không EINTR/partial. 16×24=384 bytes buffer, 4096×24=98304 bytes. Nếu 100Hz, gom đủ 16 từ record đầu tới cuối thêm tối đa 150ms under periodic arrivals; deadline freshness có thể không cho phép. Model生成 record tức thời nên không đo delay arrival đó.",
+    "related": "Trace, profiling và observer effect",
+    "lesson": "t46"
+  },
+  {
+    "term": "Trace, profiling và observer effect",
+    "vi": "Đo ở đúng tầng để xác định thời gian mất ở đâu; thiết bị đo cũng làm hệ thống đổi hành vi.",
+    "definition": "perf stat dùng counters phần mềm hoặc PMU tùy kernel/config/permissions; perf record sampling chỉ chỉ ra hot paths theo event và tần suất, không tự chứng minh causal latency. tracefs/ftrace có events và ring buffers per CPU, timestamp/cpu context; lost events và filter/overhead cần ghi. Sched trace có wakeup→switch, IRQ entry→exit, block IO issue→complete; match identifier ở đúng layer. Không bật toàn kernel tracer trên host sản xuất. Instrument tối thiểu, đo A/B trace on/off, giữ workload.",
+    "plain": "Đo ở đúng tầng để xác định thời gian mất ở đâu; thiết bị đo cũng làm hệ thống đổi hành vi.",
+    "example": "Nếu p99 tăng nhưng CPU idle, quan sát queue wait và IO block, không vội optimize parser. Chạy perf stat -e task-clock,context-switches,page-faults ./model A trên guest nếu tool/perf_event_paranoid cho phép; permission denied ghi NOT RUN. Counter multiplexing và VM PMU có giới hạn.",
+    "related": "DMA, cache coherency và memory ordering",
+    "lesson": "t46"
+  },
+  {
+    "term": "DMA, cache coherency và memory ordering",
+    "vi": "DMA giúp device chuyển dữ liệu không cần CPU copy từng byte, nhưng ownership và ordering vẫn cần đúng.",
+    "definition": "Driver dùng DMA API tạo DMA mapping và dma_addr_t phù hợp device/IOMMU, không lấy CPU virtual address cast sang bus address. Coherent allocation giúp CPU/device thấy cập nhật nhưng không bảo đảm sequence các store; descriptor fields và ownership bit cần barrier theo contract (ví dụ dma_wmb). Streaming mapping dùng dma_map_* với direction, sync_for_cpu/device hoặc unmap theo ownership khi cần, kiểm dma_mapping_error, không touch buffer khi device sở hữu ngoài API quy định. DMA setup/interrupt/cache sync có overhead; small frame có thể không hiệu quả.",
+    "plain": "DMA giúp device chuyển dữ liệu không cần CPU copy từng byte, nhưng ownership và ordering vẫn cần đúng.",
+    "example": "Descriptor length và data address phải visible trước VALID; coherency không cấm CPU reorder stores. Khi device báo hoàn thành, driver đọc status/data với ordering theo spec. So simple PIO/copy trước khi chọn cyclic DMA cho throughput cao. Không có DMA trong lab /dev/null.",
+    "related": "Scheduler, PREEMPT_RT và giới hạn real-time",
+    "lesson": "t46"
+  },
+  {
+    "term": "Scheduler, PREEMPT_RT và giới hạn real-time",
+    "vi": "Real-time là deadline dự đoán được, không chỉ chạy nhanh.",
+    "definition": "Linux scheduler phân lớp, SCHED_OTHER/CFS hoặc EEVDF theo kernel, RT FIFO/RR có priority và semantics khác, SCHED_DEADLINE admission. PREEMPT_RT chuyển nhiều interrupt sang thread và đổi semantics spinlock_t; raw_spinlock_t và non-threaded regions vẫn có constraints. Priority inversion cần thiết kế lock/protocol phù hợp, blocking IO hoặc page fault vẫn có thể gây latency. RT task busy loop có thể starve hệ thống; không đổi policy/priority trên host. Per-device latency phụ thuộc firmware, thermal, bus arbitration, irq affinity, scheduler load và driver.",
+    "plain": "Real-time là deadline dự đoán được, không chỉ chạy nhanh.",
+    "example": "Một worker có priority lớn nhưng chờ disk sync vẫn miss deadline; ưu tiên không biến disk thành bounded device. Cần end-to-end workload và stress, worst observed không phải mathematical WCET. Model dùng scheduler mặc định, các outlier phản ánh host contention và timing overhead.",
+    "related": "A/B reproducibility và quyết định",
+    "lesson": "t46"
+  },
+  {
+    "term": "A/B reproducibility và quyết định",
+    "vi": "Đổi đúng một yếu tố, bảo toàn đầu ra, và chấp nhận kết quả chưa đủ chứng cứ.",
+    "definition": "Cố định build flags, data pattern, N, environment và measurement definition. Randomize hoặc alternate thứ tự, warmup có protocol, chạy nhiều pairs, report variance/median/range, outliers có lý do nhưng không xóa tùy ý. Fixture chạy ba cặp AB/BA/AB; ba cặp đủ bài tập không đủ power thống kê cho conclusion rộng. Hash input FNV không xác thực, equal hash cộng count là sanity check, không chứng minh byte equality tuyệt đối. Giữ raw JSON, compare expected syscall count nếu không partial, không assert fast.",
+    "plain": "Đổi đúng một yếu tố, bảo toàn đầu ra, và chấp nhận kết quả chưa đủ chứng cứ.",
+    "example": "B giảm write count 16 lần nhưng p99 có thể cao hơn vì record đầu chờ build batch. Nếu wall giảm nhưng latency tăng quá budget, giữ A hoặc B có deadline flush. Nếu variance lớn hơn effect, thêm runs/target workload, có thể kết luận inconclusive. Quyết định ghi ADR cùng risk.",
+    "related": "Performance budget và bottleneck",
+    "lesson": "t46"
+  },
+  {
+    "term": "Reliability requirement và acceptance gate",
+    "vi": "Một requirement có tiêu chí pass/fail trước khi test, không quyết theo cảm giác.",
+    "definition": "Reliability cho defined workload/environment và thời gian; availability là phần thời gian phục vụ theo contract, không chỉ uptime PID. Recovery time, data loss (RPO) và known-good target phải đặt theo nhu cầu. Gate có trạng thái PASS/FAIL/NOT_RUN; NOT_RUN không phải FAIL implementation nhưng là missing evidence, chặn release nếu mandatory. Scope host, guest, board, signature, soak, rollback phải định nghĩa. Không dùng điểm tổng cao để bù safety/data integrity failure.",
+    "plain": "Một requirement có tiêu chí pass/fail trước khi test, không quyết theo cảm giác.",
+    "example": "Candidate đọc 10.000 frames PASS, nhưng chưa test soak và rollback: release gate false. Nếu chỉ phát hành bản học tập SIM, đặt scope teaching simulation và label rõ, không dùng mandatory HW gates thay đổi sau khi test. Với product, unresolved unexplained loss là blocker.",
+    "related": "Endurance và trend",
+    "lesson": "t47"
+  },
+  {
+    "term": "Endurance và trend",
+    "vi": "Soak đưa workload lặp lâu để bộc lộ leak, fragmentation, queue drift, log growth, thermal và error recovery.",
+    "definition": "8h là yêu cầu giáo trình, không phải universal reliability qualification. Chạy guest riêng có disk/memory budget, monitor interval, workload rate, start/stop time, expected records, dropped, invalid, latency, RSS và IO usage. Warm-up và retention tạo plateau khác leak; RSS high-water không giảm là semantics, không phải leak. Ghi counter reset theo restart/session, log rotation và disk cap. Watch process life và health separately. Không kéo dài test khi tài nguyên không kiểm soát.",
+    "plain": "Soak đưa workload lặp lâu để bộc lộ leak, fragmentation, queue drift, log growth, thermal và error recovery.",
+    "example": "10Hz × 28800s = 288000 expected arrivals trong 8h nếu nguồn chạy đều; record payload 6,912,000 bytes trước metadata/retention. Fixture Python tạo 9 hourly rows synthetic, RSS 2048+32*i KiB và unexplained_loss 0, chỉ kiểm predicate, không đợi 8h hay đo RSS. Thêm unexplained loss một mẫu fail.",
+    "related": "Fault matrix và kiểm phục hồi",
+    "lesson": "t47"
+  },
+  {
+    "term": "Fault matrix và kiểm phục hồi",
+    "vi": "Cần test fault khác nhau với expected safe state, thời gian và recovery.",
+    "definition": "Sensor disconnected/malformed, disk full/short write, process crash, reboot và config mismatch là 5 categories. Dùng adapter fault injection hoặc file-system guest riêng, process test riêng, VM snapshot. Không fill host disk, không kill process hệ thống, không power cycle board chưa có procedure. Oracle kiểm state, counter, non-corruption, recovery and rollback; isolate one variable, record before/after. NACK hoặc timeout không phải root cause ngay.",
+    "plain": "Cần test fault khác nhau với expected safe state, thời gian và recovery.",
+    "example": "Five fault scenarios model đều không confirm candidate: sensor health false, disk persisted false, process/reboot no confirmation, config identity false. Sau 3 attempt về stable A. Điều này kiểm trial policy, chưa inject OS/sensor thật. Actual guest test malformed config cần log error và restore known-good, không chỉ exit code.",
+    "related": "Power loss, persistence và filesystem",
+    "lesson": "t47"
+  },
+  {
+    "term": "Power loss, persistence và filesystem",
+    "vi": "Atomicity, visibility và durability là ba việc riêng.",
+    "definition": "write return báo bytes accepted bởi kernel, có thể chỉ page cache; fdatasync/fsync yêu cầu sync data và metadata tùy mục tiêu. rename trong một filesystem cung cấp namespace atomic replacement theo semantics nhưng không tự durably commit directory entry; fsync file + rename + fsync dir là sequence thường dùng, phải handle errors/FS semantics. Đĩa có volatile caches, controller/FTL và power-loss protection ảnh hưởng guarantee. Crash giữa operations tạo old/new/torn; scan prefix và reconcile T43–44. Không gọi fsync trên fixture rồi claim power cut proof.",
+    "plain": "Atomicity, visibility và durability là ba việc riêng.",
+    "example": "Update config temp→sync→rename→dir sync; process crash ở bước trước rename thấy old, sau rename có thể thấy new ở runtime, còn power failure durability phụ thuộc sync và storage. Journal FS có consistency metadata không tự đảm bảo mọi application data. Recovery reader validate version, CRC và sequence.",
+    "related": "A/B slot, bootcount và health confirmation",
+    "lesson": "t47"
+  },
+  {
+    "term": "A/B slot, bootcount và health confirmation",
+    "vi": "Update có thể fail; stable slot chỉ đổi sau khi candidate được chứng minh hoạt động.",
+    "definition": "Model giữ stable=A, candidate=B, trial=true, attempts=3, mỗi choose debit một attempt trước boot; nếu 0 quay A. Confirmation cần identity đúng, health và persistence. Production cần durable metadata atomic/redundant phù hợp bootloader; attempt debit trước entering trial giúp crash không reset retry vô hạn. U-Boot CONFIG_BOOTCOUNT_LIMIT dùng bootcount, bootlimit và altbootcmd; nếu count vượt limit thì alternate action, không tự cung cấp A/B image verification. Cần define altbootcmd thực, recovery và update system. fs bootcount có upgrade_available semantics theo config.",
+    "plain": "Update có thể fail; stable slot chỉ đổi sau khi candidate được chứng minh hoạt động.",
+    "example": "3 attempts B: count 3→2→1→0, lần chọn thứ tư A; confirm đúng trong lần 1 làm B stable. Nếu userspace chỉ confirm vì process alive, bad config hoặc missing persistence được promote. Model không giữ durable state across actual reboot, không truy cập env U-Boot.",
+    "related": "Artifact identity, signature và licensing",
+    "lesson": "t47"
+  },
+  {
+    "term": "Artifact identity, signature và licensing",
+    "vi": "Hash kiểm bytes với expected digest đã tin; không tự nói ai tạo artifact.",
+    "definition": "SHA-256 content digest dùng manifest của exact build; nếu attacker thay cả image và unsigned manifest, verification hash đơn thuần vẫn pass. Authenticity cần signature trusted public key/certificate và trust policy/quy trình key management, version rollback policy riêng. Kernel module signing facility xác minh signed module theo keys/config, không tự verify rootfs/app; enforcement tùy kernel. Không paste private signing key; CI secret policy. Buildroot legal-info và Yocto manifest/SBOM giúp thu license/source obligations, cần người có trách nhiệm review.",
+    "plain": "Hash kiểm bytes với expected digest đã tin; không tự nói ai tạo artifact.",
+    "example": "release.py hashes file temporary candidate version1, thay bytes version2 digest khác; nó không sign hoặc verify key. /lib/modules version, image artifacts, commit, toolchain and config hashes, license files được đóng gói. Release notes phải ghi required board revision và known issues.",
+    "related": "Resource, wear và hardening",
+    "lesson": "t47"
+  },
+  {
+    "term": "Resource, wear và hardening",
+    "vi": "Long-run reliability gồm cả giới hạn tài nguyên, privilege và storage wear.",
+    "definition": "Log rotation cap, bounded queue, retention và disk reserve bảo vệ hệ thống. Estimate flash write amplification = physical bytes / logical bytes, không suy trực tiếp từ payload; FTL, erase blocks, wear leveling và journal khác nhau. Endurance rating vendor TBW/program-erase cycles theo workload và temperature. Service user minimal capabilities, file ownership, secure config and update policy; service sandbox theo compatibility, không đổi permissions production vô căn cứ.",
+    "plain": "Long-run reliability gồm cả giới hạn tài nguyên, privilege và storage wear.",
+    "example": "Payload 6.9MB trong 8h không bằng physical flash writes. Đo real block stats nếu platform cung cấp, giữ fsync frequency và log bytes; nếu wear metric không có, chỉ báo estimate và limitation. Tách dropped due retention khỏi unexplained data loss, monitor log growth.",
+    "related": "Release notes và regression",
+    "lesson": "t47"
+  },
+  {
+    "term": "Release notes và regression",
+    "vi": "Giao hàng là quy trình kiểm bằng chứng, known-good recovery và khả năng tái lập.",
+    "definition": "Release manifest: version, source hash, config/toolchain, artifacts+digest, target matrix, licenses, test reports, limitations, known issues, required gates và rollback instructions. Tests unit/model, guest integration, HIL có boundary; flaky result không bỏ vì chạy lại xanh. Negative and regression test giúp bảo vệ fixes. Gate kiểm đầy đủ required set, status exact PASS; reviewer kiểm evidence thực, script không chứng thực data.",
+    "plain": "Giao hàng là quy trình kiểm bằng chứng, known-good recovery và khả năng tái lập.",
+    "example": "Python gate records host PASS, guest/HW/soak/signature/rollback NOT_RUN → false. Dict all PASS fabricated chỉ unit-test positive branch, không phải release status. Sau thay soak_8h FAIL đúng gate false. Tag candidate là khác release approved, không publish qualified product nếu mandatory pending.",
+    "related": "Reliability requirement và acceptance gate",
+    "lesson": "t47"
+  },
+  {
+    "term": "Requirements traceability",
+    "vi": "Mỗi quyết định và test phải nối về một yêu cầu cụ thể.",
+    "definition": "Traceability matrix nối ID yêu cầu→design component→implementation/module/version→test case và result→evidence artifact. Functional requirement khác non-functional (deadline, memory, data integrity) và assumption (sensor rate, board, storage). Test positive, boundary, negative và failure/recovery riêng. Giữ requirement revisions; khi thay freshness 500ms thành 200ms, test exact boundary và queue budget phải update đồng thời. Không dùng test ID thay cho bằng chứng run.",
+    "plain": "Mỗi quyết định và test phải nối về một yêu cầu cụ thể.",
+    "example": "R-FRESH-01: report stale khi no fresh sample >=500ms. T44 advance fake test 529/530, unit PASS. Guest integration phải kiểm age dưới load và actual clock domain, HW nếu yêu cầu. R-LOSS-01: produced=persisted+queued+dropped theo session, T43 replay và T47 soak; actual soak NOT RUN chưa release.",
+    "related": "End-to-end data path và ABI",
+    "lesson": "t48"
+  },
+  {
+    "term": "End-to-end data path và ABI",
+    "vi": "Giải thích một sample từ physical input đến persistent record, chỉ ra boundary và owner.",
+    "definition": "T45 I2C controller tạo transaction, client driver hwmon exposes temp*_input; bus data có encoding/endianness/units. Kernel VFS/sysfs read vào user buffer với text ABI; adapter parse range, timestamp/session và sequence; T43 wire explicit little-endian 24B + checksum; parser validate và bounded FIFO; writer write_all/sync/rotation, persist counter và scanner; consumer query health T44. API function interface khác ABI binary/text contract. Hardware driver context/lifetime, IRQ/DMA, error, userspace scheduling và fsync durability khác nhau.",
+    "plain": "Giải thích một sample từ physical input đến persistent record, chỉ ra boundary và owner.",
+    "example": "Sample 22000 milli°C từ đúng hwmon device; user conversion không dùng float representation tùy tiện; seq=42, boot session S, timestamp t. Nếu sensor stale, health mark, không gửi last-good như valid. Nếu disk fail after partial, counter uncertain và reconcile. Bảo vệ từng edge: ai sở hữu bytes, khi nào valid, lỗi chuyển state nào.",
+    "related": "Architecture decision record (ADR)",
+    "lesson": "t48"
+  },
+  {
+    "term": "Architecture decision record (ADR)",
+    "vi": "ADR ghi tại sao chọn phương án, không chỉ mô tả code hiện tại.",
+    "definition": "Mẫu ADR: ID/title/status/date/context và requirements, options với trade-offs, decision, consequences/risk, validation plan, revisit triggers. Decision có thể superseded bởi measurement mới; giữ lịch sử, không sửa quá khứ để hợp claim. ADR1 lựa chọn queue drop vs block, ADR2 batch size/durability hoặc service deployment. Quan trọng tiêu chí đo và alternative rejected with reasons.",
+    "plain": "ADR ghi tại sao chọn phương án, không chỉ mô tả code hiện tại.",
+    "example": "ADR-001 bounded queue64 drop-new vs block: protect acquisition thread/memory nhưng dữ liệu mới mất khi overload; counter and health expose drops; nếu requirement latest-wins thì drop-old hoặc coalesce phải xem lại. ADR-002 batch16 giảm syscall nhưng T46 p99 tăng có thể giữ A; quyết định pending real storage evidence, không chọn vì trend fixture.",
+    "related": "Root cause analysis (RCA) và regression",
+    "lesson": "t48"
+  },
+  {
+    "term": "Root cause analysis (RCA) và regression",
+    "vi": "Debug theo hypothesis và evidence; sửa symptom chưa đủ.",
+    "definition": "RCA ghi timeframe/run ID/environment, expected vs actual, severity/impact, observed evidence, hypothesis tree, discriminating tests, root cause confirmed vs suspected, corrective change và regression, preventive actions. Distinguish trigger from underlying design defect. Preserve logs trước restart, giảm input reproducer. Không đổ lỗi board/compiler khi chưa chứng minh. Nếu root cause unknown, report unknown và plan tiếp.",
+    "plain": "Debug theo hypothesis và evidence; sửa symptom chưa đủ.",
+    "example": "Lỗi duplicate seq được đếm như recovery tốt: T44 scenario seq4 duplicate. Reproducer valid seq4 rồi repeat; expected DEGRADED và streak0, actual RUNNING nếu bỏ sequence guard. Test fail trước patch, pass sau sửa; kiểm valid seq5–7 không regression. Nguyên nhân giả định policy update watermark/streak sai, không phải hardware lỗi.",
+    "related": "Reproducible build và handoff",
+    "lesson": "t48"
+  },
+  {
+    "term": "Reproducible build và handoff",
+    "vi": "Người khác làm theo README từ guest sạch và cùng version, không cần bạn ngồi cạnh.",
+    "definition": "Handoff cần repository/tag/commit, host prerequisites, dependency versions, toolchain target triple, kernel config, build commands, artifact manifest, how to run/test, expected outputs, troubleshooting/recovery, license and known issues. Reproducible build byte-for-byte khác reproducible behavior; timestamps/toolchain paths có thể ảnh hưởng. Buildroot/Yocto pin inputs và cache policy; không claim identical outputs nếu chưa compare. Onboarding không dùng absolute paths máy riêng hoặc secret.",
+    "plain": "Người khác làm theo README từ guest sạch và cùng version, không cần bạn ngồi cạnh.",
+    "example": "Trong fresh VM, clone đúng tag và verify source, make check lab, build image chỉ khi deps/config artifact available, run QEMU đúng machine. Ghi command return status và actual logs. Handoff validator checks five file names, SHA256 and tier; không thực hiện fresh VM. README nên ghi NOT RUN các thao tác thiếu environment.",
+    "related": "Review code do AI tạo và upstream workflow",
+    "lesson": "t48"
+  },
+  {
+    "term": "Review code do AI tạo và upstream workflow",
+    "vi": "AI có thể viết code plausible nhưng chưa hiểu API version, context và invariant.",
+    "definition": "Review diff nhỏ theo requirements; đọc caller/actual source đúng tag thay vì trust summary; check bounds, lifetime, locking, sleep context, uaccess/ABI, error cleanup, ordering/DMA, security and licensing. Test negative trước fix. Với upstream Linux, MAINTAINERS và scripts/get_maintainer.pl định hướng subsystem; submitting-patches/checklist, commit message problem+why+test, split independent changes, each commit buildable. git format-patch tạo mail-ready patches, không tự gửi; DCO Signed-off-by chỉ thêm nếu có quyền và đồng ý, không giả chữ ký.",
+    "plain": "AI có thể viết code plausible nhưng chưa hiểu API version, context và invariant.",
+    "example": "AI đề xuất bỏ checksum/order vì UART thường tin cậy hoặc xóa persisted gate để demo xanh. Review tìm contract T43/T44, mutation cho checksum, duplicate và storage fail; giữ evidence. git diff --check, git show, git log, git format-patch --stdout -1 > local.patch trong repo của bạn; không gửi private source lên AI.",
+    "related": "Demo và bảo vệ kỹ thuật",
+    "lesson": "t48"
+  },
+  {
+    "term": "Demo và bảo vệ kỹ thuật",
+    "vi": "Demo có lỗi và phục hồi, trình bày honest result chứ không chỉ video happy path.",
+    "definition": "Demo 5 phút: 0–1 requirement/scope; 1–2 normal data path; 2–3 fault injection mock/guest; 3–4 recovery and counters; 4–5 evidence and limitations. Bảo vệ 20 phút: 4 architecture, 4 source walk, 4 debugging/negative case, 4 performance/rollback, 4 questions/next steps. Dùng deck/README và actual logs có tag; nếu live fail, show saved actual run và explain environment, không pretend live. Không yêu cầu board nếu tier SIM, nhưng không claim HW.",
+    "plain": "Demo có lỗi và phục hồi, trình bày honest result chứ không chỉ video happy path.",
+    "example": "Trình bày sample 0x48 -> hwmon -> record -> file, inject torn tail trên temp, scanner prefix, state machine recovery. Cho reviewer đổi GOOD=4 hoặc deadline, bạn tự update tests và chỉ ra related requirement, không hỏi AI. Nếu còn HW/soak pending, nói thiếu điều kiện và chọn phép đo tiếp theo.",
+    "related": "Rubric, mandatory gates và career plan",
+    "lesson": "t48"
+  },
+  {
+    "term": "Rubric, mandatory gates và career plan",
+    "vi": "Điểm là phản hồi kỹ năng, không phải giấy chứng nhận và không bù evidence giả.",
+    "definition": "Rubric 100: architecture20, implementation25, tests25, debug15, handoff15. Pass >=80 và mandatory traceability, no silent loss, honest measurements, reproducibility và no secrets. Score per category có anchors: full points nếu requirement/correct mechanism/test evidence độc lập; partial nếu explanation và tests incomplete; zero nếu không biết hoặc fabricated. Missing HW/soak ghi pending, product release gate T47 giữ nguyên. Model pass checks numeric and booleans, không tự xác định competence.",
+    "plain": "Điểm là phản hồi kỹ năng, không phải giấy chứng nhận và không bù evidence giả.",
+    "example": "Example 16+20+20+12+12=80, all mandatory true → pass rubric policy; handoff11=79 fail. Full100 nhưng honest=false hoặc silent loss=false vẫn fail. Reviewer có thể chấm actual, không lấy fixture scores làm điểm bạn. Sau đó chọn 1 gap driver/lifetime, build BSP hoặc hardware debug, lập dự án 2 tuần đo outcome.",
+    "related": "Requirements traceability",
+    "lesson": "t48"
   }
 ]

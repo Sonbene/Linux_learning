@@ -1,0 +1,635 @@
+{
+  "id": "t45",
+  "summary": "Bring-up theo lớp, DT live, driver binding và evidence I²C trên board.",
+  "objectives": [
+    "Board revision, power/serial setup and recovery image",
+    "Bootloader, kernel, DTB, module and rootfs verification",
+    "Pinmux, GPIO/I2C/SPI/UART enablement and driver binding",
+    "Incremental bring-up with checkpoints and logs"
+  ],
+  "diagram": [
+    [
+      "Board identity và nguồn",
+      "Cần biết đang thử chính xác board nào trước khi debug phần mềm."
+    ],
+    [
+      "Boot chain và artifact identity",
+      "Console có chữ không chứng minh kernel rootfs và DTB đúng bản thử."
+    ],
+    [
+      "Device Tree live và pin ownership",
+      "DT mô tả topology; enabled không nghĩa driver đã bind hay pin mux đúng."
+    ],
+    [
+      "I2C điện học và framing",
+      "I2C truyền bằng SDA/SCL, open-drain và pull-up; ACK không phải byte dữ liệu."
+    ],
+    [
+      "Adapter, client, driver và hwmon",
+      "Linux tách controller I2C, device client và driver chức năng."
+    ],
+    [
+      "UART/SPI/GPIO và kiểm theo lớp",
+      "Từng bus có contract khác nhau, không lấy dấu hiệu của I2C áp sang mọi giao tiếp."
+    ]
+  ],
+  "interviews": [
+    "Giải thích Board identity và nguồn; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Boot chain và artifact identity; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Device Tree live và pin ownership; cơ chế, giới hạn và ví dụ?",
+    "Giải thích I2C điện học và framing; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Adapter, client, driver và hwmon; cơ chế, giới hạn và ví dụ?",
+    "Giải thích UART/SPI/GPIO và kiểm theo lớp; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Incremental checkpoints và QEMU; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Rollback và evidence package; cơ chế, giới hạn và ví dụ?"
+  ],
+  "check": [
+    "Board identity và nguồn — giải thích cơ chế và kiểm",
+    "Boot chain và artifact identity — giải thích cơ chế và kiểm",
+    "Device Tree live và pin ownership — giải thích cơ chế và kiểm",
+    "I2C điện học và framing — giải thích cơ chế và kiểm",
+    "Adapter, client, driver và hwmon — giải thích cơ chế và kiểm",
+    "UART/SPI/GPIO và kiểm theo lớp — giải thích cơ chế và kiểm"
+  ],
+  "ai": "Nhận định AI cần review: Nhìn thấy tên model giống nhau là có thể dùng mọi sơ đồ online. Kiểm bằng source đúng tag, model âm và independent oracle. Ghi ảnh/ID revision, sơ đồ đúng revision, nguồn/voltage requirement và console config đã xác nhận; giữ baseline khi chưa sửa.",
+  "resources": [
+    [
+      "Linux I2C protocol",
+      "https://docs.kernel.org/i2c/i2c-protocol.html"
+    ],
+    [
+      "Linux I2C fault codes",
+      "https://docs.kernel.org/i2c/fault-codes.html"
+    ],
+    [
+      "TMP102 driver v6.12",
+      "https://github.com/torvalds/linux/blob/v6.12/drivers/hwmon/tmp102.c"
+    ],
+    [
+      "Device Tree usage",
+      "https://docs.kernel.org/6.12/devicetree/usage-model.html"
+    ],
+    [
+      "Pin control",
+      "https://docs.kernel.org/6.12/driver-api/pin-control.html"
+    ],
+    [
+      "Hwmon sysfs interface",
+      "https://docs.kernel.org/6.12/hwmon/sysfs-interface.html"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t45-l1",
+      "title": "Kiểm model: P5 • bring-up có kiểm soát",
+      "goal": "Đưa từng lớp lên board hoặc thực hiện diễn tập tương đương trên VM.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python 3.11 trở lên. Dùng bản copy; không root, không tác động board.",
+      "tools": "GCC, Make, notebook",
+      "minutes": 60,
+      "commands": "cd labs/t45\nmake check",
+      "steps": [
+        "Dự đoán các assertion/output, ghi state trước/sau.",
+        "Chạy make check ghi actual.",
+        "Thử mutation trong bản sao, sửa và kiểm lại."
+      ],
+      "expected": "PASS: 0x90 write, 0x91 read, 0x92 NACK fixture; invalid level rejected; PASS: three synthetic runs; missing layer, identity and duplicate rejected; HW not qualified",
+      "why": "decode() validate mọi bit 0/1, shift 8 bit MSB trước, bit 0 là read, bit 9 low ACK. C fixture không có điện áp hay clock; không decode transaction nhiều byte. evidence.py kiểm ba run và boot IDs duy nhất, board/image identity, năm layer fields, tier và actual_capture nếu HW. Nó chỉ validate shape và không đọc log; không thể chứng thực board bằng một string. Test missing sample, image mismatch, duplicate. Trong thực tế identity fields phải được thu và liên kết hash file theo T42; reviewer phải kiểm source evidence. fixture-v1 và fixture-revA không phải board thật.",
+      "pitfall": "Nối theo sơ đồ board tương tự.",
+      "debug": "Xác nhận schematic, revision và adapter level trước khi bật nguồn.",
+      "criteria": [
+        "Prediction khớp oracle",
+        "Có một negative và repaired PASS"
+      ],
+      "extra": "Lập bring-up worksheet một board thật hoặc virtual machine cụ thể: board ID, image/DTB hash, console, live node, binding, sample, rollback. Thêm capture synthetic register read và test repeated START/missing ACK. Nếu thiếu board, ghi physical layer pending, không điền log fake.",
+      "hints": [
+        "Cần biết đang thử chính xác board nào trước khi debug phần mềm.",
+        "Xác nhận schematic, revision và adapter level trước khi bật nguồn."
+      ],
+      "solution": "PASS: 0x90 write, 0x91 read, 0x92 NACK fixture; invalid level rejected; PASS: three synthetic runs; missing layer, identity and duplicate rejected; HW not qualified Đổi byte >> 1 thành byte, test address fail; đảo ack polarity fail. Bỏ duplicate boot check trong evidence.py, test duplicate phải fail; dừng nếu oracle không bắt."
+    },
+    {
+      "id": "t45-l2",
+      "title": "Source walk và phản ví dụ: I2C điện học và framing",
+      "goal": "Lần theo contract thật và giới hạn.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python 3.11 trở lên. Dùng bản copy; không root, không tác động board.",
+      "tools": "Source upstream, tài liệu chính thức, notebook",
+      "minutes": 60,
+      "commands": "# Đọc source đúng tag; xem link ở phần tài liệu\ncd labs/t45\nmake check",
+      "steps": [
+        "Tra hai reference và tìm caller/config.",
+        "So tình huống 3/4 với source, xác định nơi update state.",
+        "Viết table assumptions/evidence/limit."
+      ],
+      "expected": "NACK cho address 0x49 write",
+      "why": "Address byte = (addr << 1) + R/W; bit thứ chín high.",
+      "pitfall": "NACK chứng minh chip hỏng.",
+      "debug": "Decode bit fixture, đối chiếu strap/controller; board measurement riêng.",
+      "criteria": [
+        "Có ít nhất hai nguồn",
+        "Nêu đúng assumption và phản ví dụ"
+      ],
+      "extra": "Tự lập bảng thời gian một giao dịch I²C trên capture",
+      "hints": [
+        "I2C truyền bằng SDA/SCL, open-drain và pull-up; ACK không phải byte dữ liệu.",
+        "Decode bit fixture, đối chiếu strap/controller; board measurement riêng."
+      ],
+      "solution": "Address byte = (addr << 1) + R/W; bit thứ chín high. Decode bit fixture, đối chiếu strap/controller; board measurement riêng."
+    },
+    {
+      "id": "t45-l4",
+      "title": "Kiểm chứng tích hợp: Rollback và evidence package",
+      "goal": "Bộ evidence 5 lớp, 3 boot liên tiếp và sample thật nếu xếp HW. Thiếu board phải nêu rõ giới hạn",
+      "env": "Guest Linux/board riêng nếu có; không có thì offline/source review, ghi PENDING.",
+      "tools": "Notebook, tool theo tài liệu",
+      "minutes": 90,
+      "commands": "# Xem lệnh và điều kiện tại phần lab 2/3 của bài\ncd labs/t45\nmake check",
+      "steps": [
+        "Lập baseline với version/config, giữ hash.",
+        "Thực hiện thao tác được phép trong môi trường lab hoặc vẽ plan nếu thiếu.",
+        "So evidence và nêu recovery/limitation."
+      ],
+      "expected": "Không qualify HW",
+      "why": "Shape validation không đo nguồn hay tín hiệu.",
+      "pitfall": "Rename SIM thành HW là đạt.",
+      "debug": "Validator reject, yêu cầu actual physical capture, log và người review.",
+      "criteria": [
+        "Evidence table có version",
+        "Không bịa guest/board result"
+      ],
+      "extra": "Thử lại với ảnh đã biết tốt, ghi điểm khác biệt",
+      "hints": [
+        "Giữ đường về image đã biết tốt trước khi thay cấu hình.",
+        "Validator reject, yêu cầu actual physical capture, log và người review."
+      ],
+      "solution": "Shape validation không đo nguồn hay tín hiệu. Lab 2: đọc Linux I2C protocol, fault codes, source drivers/hwmon/tmp102.c v6.12, binding và datasheet vendor nếu có board. Tự vẽ START, address write, ACK, pointer, repeated START, address read, ACK, data, NACK, STOP; tính 0x48. Custody: không chạy i2cdetect/i2cset hay thay pinmux trên hệ thống chưa xác định. Lab 3: trên guest/board lab được phép và đã có known-good, dùng uname -r; cat /proc/cmdline; cat /proc/sys/kernel/random/boot_id; ls -l /sys/bus/i2c/devices; ls -l /sys/class/hwmon; đọc name và temp*_input chỉ khi đã xác minh đúng device qua symlink. Nếu /sys/firmware/devicetree/base có, đọc compatible bằng tr -d '\\0' < /sys/firmware/devicetree/base/compatible. Thu dmesg nếu user có quyền. Không thay hardware hoặc boot image khi chưa có procedure và backup. Với board thật chỉ ghi physical measurements theo datasheet/an toàn, ghi HW NOT RUN nếu thiếu. Ba boot thực do bạn chuẩn bị và lặp trên guest/board riêng, không reboot host."
+    }
+  ],
+  "challenge": {
+    "id": "t45-l3",
+    "title": "Thử thách độc lập: P5 • bring-up có kiểm soát",
+    "goal": "Lập bring-up worksheet một board thật hoặc virtual machine cụ thể: board ID, image/DTB hash, console, live node, binding, sample, rollback. Thêm capture synthetic register read và test repeated START/missing ACK. Nếu thiếu board, ghi physical layer pending, không điền log fake.",
+    "env": "Linux/WSL2/VM, GCC, Make, Python 3.11 trở lên. Dùng bản copy; không root, không tác động board.",
+    "tools": "GCC, Make, notebook",
+    "minutes": 80,
+    "commands": "cd labs/t45\nmake check",
+    "steps": [
+      "Viết prediction và test thêm trước khi xem hint.",
+      "Tái hiện mutation trong copy, ghi failure.",
+      "Sửa, chạy lại; viết RCA và giới hạn."
+    ],
+    "expected": "PASS: 0x90 write, 0x91 read, 0x92 NACK fixture; invalid level rejected; PASS: three synthetic runs; missing layer, identity and duplicate rejected; HW not qualified; test bổ sung phải bắt lỗi.",
+    "why": "decode() validate mọi bit 0/1, shift 8 bit MSB trước, bit 0 là read, bit 9 low ACK. C fixture không có điện áp hay clock; không decode transaction nhiều byte. evidence.py kiểm ba run và boot IDs duy nhất, board/image identity, năm layer fields, tier và actual_capture nếu HW. Nó chỉ validate shape và không đọc log; không thể chứng thực board bằng một string. Test missing sample, image mismatch, duplicate. Trong thực tế identity fields phải được thu và liên kết hash file theo T42; reviewer phải kiểm source evidence. fixture-v1 và fixture-revA không phải board thật.",
+    "pitfall": "Rename SIM thành HW là đạt.",
+    "debug": "Validator reject, yêu cầu actual physical capture, log và người review.",
+    "criteria": [
+      "Test thêm có independent oracle",
+      "Negative/repaired logs"
+    ],
+    "extra": "Thử lại với ảnh đã biết tốt, ghi điểm khác biệt",
+    "hints": [
+      "Giữ đường về image đã biết tốt trước khi thay cấu hình.",
+      "Đổi byte >> 1 thành byte, test address fail; đảo ack polarity fail. Bỏ duplicate boot check trong evidence.py, test duplicate phải fail; dừng nếu oracle không bắt."
+    ],
+    "solution": "Đổi byte >> 1 thành byte, test address fail; đảo ack polarity fail. Bỏ duplicate boot check trong evidence.py, test duplicate phải fail; dừng nếu oracle không bắt."
+  },
+  "quiz": [
+    {
+      "id": "t45-q1",
+      "type": "Chọn một",
+      "topic": "Board identity và nguồn",
+      "prompt": "Nhận định chính xác về Board identity và nguồn trong chương này?",
+      "options": [
+        "Cần biết đang thử chính xác board nào trước khi debug phần mềm.",
+        "Nhìn thấy tên model giống nhau là có thể dùng mọi sơ đồ online.",
+        "Console có chữ không chứng minh kernel rootfs và DTB đúng bản thử."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Revision quyết định pin routing, regulator, strap, oscillator và peripheral population; SoC TRM không thay schematic board. Khi tắt nguồn, kiểm tên connector, GND, polarity, level và direction. USB serial adapter phải đúng electrical standard: UART TTL logic không phải RS-232 điện áp hai cực; level mismatch có thể gây hỏng, không nối VCC tùy ý. I2C pull-up vào rail tương thích, không mặc định 3.3 V hay 5 V. Datasheet và schematic xác định max ratings; kiểm nguồn và cable theo procedure an toàn của nhà sản xuất. Board revA pin có thể khác revB dù silkscreen gần giống. Lập checklist board/revision, supply, console adapter, baud/parity/stop bits, source image hash; nếu thiếu sơ đồ chỉ làm offline. Không đoán pin từ board khác. Ghi ảnh/ID revision, sơ đồ đúng revision, nguồn/voltage requirement và console config đã xác nhận; giữ baseline khi chưa sửa."
+    },
+    {
+      "id": "t45-q2",
+      "type": "Chọn một",
+      "topic": "Boot chain và artifact identity",
+      "prompt": "Nhận định chính xác về Boot chain và artifact identity trong chương này?",
+      "options": [
+        "Uname -r đúng là chứng minh toàn bộ image chính xác.",
+        "DT mô tả topology; enabled không nghĩa driver đã bind hay pin mux đúng.",
+        "Console có chữ không chứng minh kernel rootfs và DTB đúng bản thử."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "ROM/xPL khởi tạo theo SoC, U-Boot proper chọn image, kernel decompress/init, DT handoff, rootfs mount, PID1 start. Mỗi lớp có identity riêng: bootloader version, kernel uname/build ID/config, DTB chosen/compatible, rootfs release manifest và app commit. Live DT có fixup hoặc overlay, không bằng byte-for-byte artifact DTB; log chỉ thuộc boot ID/run đã thu. Boot failure trước console có thể do power, clock, init hoặc console config. Thu toàn bộ serial log từ boot known-good, không thay nhiều biến. Khi image mới không đến login, so last shared marker, bootargs root=, console=, rootfs partition mapping, kernel version. Không chọn kernel sai ABI với modules khác. Hash artifacts từ build, capture serial có run ID, uname, /proc/cmdline và /proc/sys/kernel/random/boot_id trên guest; manifest rootfs/app riêng."
+    },
+    {
+      "id": "t45-q3",
+      "type": "Chọn một",
+      "topic": "Device Tree live và pin ownership",
+      "prompt": "Nhận định chính xác về Device Tree live và pin ownership trong chương này?",
+      "options": [
+        "I2C truyền bằng SDA/SCL, open-drain và pull-up; ACK không phải byte dữ liệu.",
+        "DT mô tả topology; enabled không nghĩa driver đã bind hay pin mux đúng.",
+        "DT status okay đồng nghĩa có giao dịch bus thành công."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Kernel unflatten FDT thành device tree; bus tạo device theo binding, compatible match driver, probe gọi resource acquisition; status absent hoặc okay thường available, disabled bị bỏ. Pinctrl provider và named state quyết định function và pad config, GPIO line có owner; resource bị claim hoặc regulator deferred có thể làm probe fail/defer. Alias có thể ảnh hưởng numbering nhưng adapter number runtime không được giả định từ tên controller. /sys/firmware/devicetree/base chứa property binary, đọc string bằng tr -d '\\0', cells cần big-endian decode. DTS có sensor@48 nhưng live tree thiếu vì bootloader nạp DTB cũ. Hoặc status okay nhưng missing compatible/clock/regulator làm driver không bind. Nếu pinmux I2C không đúng, software có thể thấy adapter mà bus không hoạt động. Không dùng GPIO export hoặc i2cset khi driver sở hữu. So live compatible/reg/status, driver symlink, adapter/name, dmesg probe, pinctrl debug nếu được phép; không thay owner."
+    },
+    {
+      "id": "t45-q4",
+      "type": "Chọn một",
+      "topic": "I2C điện học và framing",
+      "prompt": "Nhận định chính xác về I2C điện học và framing trong chương này?",
+      "options": [
+        "I2C truyền bằng SDA/SCL, open-drain và pull-up; ACK không phải byte dữ liệu.",
+        "0x90 là địa chỉ 7-bit cần cấu hình DT.",
+        "Linux tách controller I2C, device client và driver chức năng."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Idle cả hai high khi kéo lên; START là SDA high→low trong khi SCL high, STOP ngược lại. Trong transfer thông thường SDA ổn định khi SCL high, MSB trước, mỗi byte 8 bit + bit thứ chín ACK (receiver kéo SDA low) hoặc NACK (high). 7-bit address được shift 1 và ghép R/W; một giao dịch register read thường write register pointer rồi repeated START và read data; host NACK byte cuối trước STOP tùy protocol. Clock stretch và arbitration cần controller/target support. Fixture chỉ có 9 sampled bits, không đo rise-time hoặc START/STOP. Address 0x48 write=0x90, read=0x91; 0x49 write=0x92. Capture 1 0 0 1 0 0 0 0 0 nghĩa 0x48/write/ACK. Capture 0x92 và bit9 high là NACK ở address phase; không chứng minh thiết bị vắng hay sai power, có thể wrong address/bus/reset/level. Đối chiếu datasheet address strap, sample SDA tại SCL high, decode first byte/ACK, giữ timebase và capture ID; xác nhận layer physical thật riêng."
+    },
+    {
+      "id": "t45-q5",
+      "type": "Chọn một",
+      "topic": "Adapter, client, driver và hwmon",
+      "prompt": "Nhận định chính xác về Adapter, client, driver và hwmon trong chương này?",
+      "options": [
+        "Có hwmon0 là có TMP102 đúng bus.",
+        "Từng bus có contract khác nhau, không lấy dấu hiệu của I2C áp sang mọi giao tiếp.",
+        "Linux tách controller I2C, device client và driver chức năng."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Controller driver register adapter; child nodes có reg address và compatible tạo i2c_client. Driver bind matching ID/OF table; probe xác minh giao tiếp, register hwmon class device. tmp102.c dùng regmap/I2C và conversion signed temperature; hwmon sysfs temp*_input theo milli-degree Celsius (driver ABI cụ thể). /sys/class/hwmon/hwmonN numbering có thể đổi qua reboot, tìm name và symlink device. Dữ liệu đọc có thể cache hoặc update interval; read success không đồng nghĩa fresh mỗi lần. Trong guest đã có sensor hợp lệ, liệt kê /sys/class/hwmon/*/name, sau đó đọc temp1_input của đúng device nếu file tồn tại. 22000 nghĩa 22 °C theo hwmon ABI. 0x48 NACK là transaction-layer symptom, đo wrong adapter trước khi gán lỗi driver. Không probe bằng scan khi không biết targets. So hwmon name + realpath device + driver symlink + adapter name, timestamp sample và datasheet; ghi error nếu file không tồn tại."
+    },
+    {
+      "id": "t45-q6",
+      "type": "Chọn một",
+      "topic": "UART/SPI/GPIO và kiểm theo lớp",
+      "prompt": "Nhận định chính xác về UART/SPI/GPIO và kiểm theo lớp trong chương này?",
+      "options": [
+        "Kiểm từng lớp bằng một change, VM dùng cho software không thay phần cứng.",
+        "Từng bus có contract khác nhau, không lấy dấu hiệu của I2C áp sang mọi giao tiếp.",
+        "Các bus đều có ACK và scan được như I2C."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "UART async cần baud, parity, data/stop bits và voltage levels, không có clock line. SPI cần CPOL/CPHA, CS polarity/select, bit order và timing; không có standard ACK như I2C. GPIO direction/active-low logical vs physical, pin multiplexing và owner phải kiểm. Controller clock/reset, regulator và DMA/IRQ có thể tạo lỗi giống protocol. Logic analyzer digital chỉ thể hiện threshold/time; oscilloscope dùng kiểm analog swing/rise/noise bởi người được đào tạo. UART gibberish có thể mismatched baud/clock; SPI read all FF có thể idle MISO hoặc sai CS, không đủ kết luận device mất nguồn. GPIO LED không sáng có thể active-low hoặc path provider; không thử toggle khi pin chức năng khác. Tách expected protocol theo từng transaction. Lập bảng config/clock/frame/owner và một phép đo phân biệt; không drive output tự phát."
+    },
+    {
+      "id": "t45-q7",
+      "type": "Chọn một",
+      "topic": "Incremental checkpoints và QEMU",
+      "prompt": "Nhận định chính xác về Incremental checkpoints và QEMU trong chương này?",
+      "options": [
+        "Kiểm từng lớp bằng một change, VM dùng cho software không thay phần cứng.",
+        "QEMU boot ba lần chứng minh thiết bị board hoạt động ba lần.",
+        "Giữ đường về image đã biết tốt trước khi thay cấu hình."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Baseline: power/console → image boot → live DT → driver binding → sensor sample. Một checkpoint thất bại dừng thao tác tầng cao, thu evidence và rollback. QEMU emulates board/device tùy machine; guest có kernel/rootfs và virtual hardware nhưng không xác nhận pin, rail, signal timing của board vật lý. Synthetic fixture còn thấp hơn QEMU. Không trộn boot logs từ nhiều run làm bộ evidence giả. Ba synthetic boot IDs model có đủ năm trường, nhưng tier SIM không thể qualify HW. Thử sửa image identity hoặc bỏ sample, validator fail. Khi có QEMU đúng machine, thay tier thành guest chỉ với actual guest logs, không gọi HW. Gắn tier, boot ID, build hash, UTC và monotonic timestamp; thu cùng run, chỉ nâng tier khi đã test thật."
+    },
+    {
+      "id": "t45-q8",
+      "type": "Chọn một",
+      "topic": "Rollback và evidence package",
+      "prompt": "Nhận định chính xác về Rollback và evidence package trong chương này?",
+      "options": [
+        "Quay lại image cũ thành công chứng minh lỗi nằm chính xác ở driver.",
+        "Cần biết đang thử chính xác board nào trước khi debug phần mềm.",
+        "Giữ đường về image đã biết tốt trước khi thay cấu hình."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Handoff cần known-good kernel/DTB/rootfs, exact image identity và phương thức recovery chính thức cho board. Không overwrite bootloader hoặc storage tùy tiện; thử trên VM snapshot hoặc device lab được phép và backup. Nếu failure sau change, so known-good trên cùng board/config, giữ log trước rollback, tránh reboot làm mất volatile evidence. Evidence 5 lớp gồm identity/power, console, live DT, bind, sample. Three boots là ba lần thực, không phải ba lần cat một log. Test A known-good, B candidate với một DT overlay thay đổi, rollback A trong lab theo procedure nhà sản xuất. Ghi time tới readiness, lỗi và evidence; nếu không có board, giữ SIM demo và checklist pending, không cung cấp claim deploy. So diff artifact và configuration, chạy smoke A/B/A, cô lập một thay đổi và ghi unresolved risks."
+    },
+    {
+      "id": "t45-q9",
+      "type": "Dự đoán",
+      "topic": "Board identity và nguồn",
+      "prompt": "Board revision chưa rõ. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Dừng wiring và xác nhận tài liệu",
+        "Nối theo sơ đồ board tương tự.",
+        "Chưa pass identity"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Điện áp và pin route không suy từ tên SoC. Xác nhận schematic, revision và adapter level trước khi bật nguồn. Không được suy: Nối theo sơ đồ board tương tự."
+    },
+    {
+      "id": "t45-q10",
+      "type": "Debug",
+      "topic": "Boot chain và artifact identity",
+      "prompt": "Boot log mới nhưng DT cũ. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Uname khớp là đủ.",
+        "Investigate match/resources/defer",
+        "Chưa pass identity"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Bootloader có thể load DTB khác kernel artifact; live chosen khác file dự kiến. So manifest, serial, live compatible và node. Không được suy: Uname khớp là đủ."
+    },
+    {
+      "id": "t45-q11",
+      "type": "Tình huống",
+      "topic": "Device Tree live và pin ownership",
+      "prompt": "Node enabled, không bind. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "NACK cho address 0x49 write",
+        "Investigate match/resources/defer",
+        "Viết register thử cho nhanh."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Probe có thể fail dù device đã tạo. Driver symlink, probe log và pin ownership trước. Không được suy: Viết register thử cho nhanh."
+    },
+    {
+      "id": "t45-q12",
+      "type": "Đọc code",
+      "topic": "I2C điện học và framing",
+      "prompt": "Byte 0x92, ACK high. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "NACK cho address 0x49 write",
+        "NACK chứng minh chip hỏng.",
+        "Resolve name và device"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Address byte = (addr << 1) + R/W; bit thứ chín high. Decode bit fixture, đối chiếu strap/controller; board measurement riêng. Không được suy: NACK chứng minh chip hỏng."
+    },
+    {
+      "id": "t45-q13",
+      "type": "Dự đoán",
+      "topic": "Adapter, client, driver và hwmon",
+      "prompt": "hwmon numbering đổi. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Cố định hwmon0 xuyên boot.",
+        "Chưa đủ root cause",
+        "Resolve name và device"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Enumeration runtime không ổn định, link tới client mới là identity. So name và realpath, đọc sample chỉ khi đúng driver. Không được suy: Cố định hwmon0 xuyên boot."
+    },
+    {
+      "id": "t45-q14",
+      "type": "Debug",
+      "topic": "UART/SPI/GPIO và kiểm theo lớp",
+      "prompt": "SPI read FF. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Không đủ ba boot",
+        "Chưa đủ root cause",
+        "I2C scan tìm SPI device."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Không có ACK standard, idle/pin/CS/mode có thể cùng symptom. So protocol expected, physical evidence khi có quyền. Không được suy: I2C scan tìm SPI device."
+    },
+    {
+      "id": "t45-q15",
+      "type": "Tình huống",
+      "topic": "Incremental checkpoints và QEMU",
+      "prompt": "Ba log cùng boot ID. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Không đủ ba boot",
+        "Ba bản copy log thay ba boot.",
+        "Không qualify HW"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Run identity phải độc lập; validator reject duplicate. Check unique boot ID và timestamp. Không được suy: Ba bản copy log thay ba boot."
+    },
+    {
+      "id": "t45-q16",
+      "type": "Dự đoán",
+      "topic": "Rollback và evidence package",
+      "prompt": "Fixture đủ trường nhưng gắn HW. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Rename SIM thành HW là đạt.",
+        "Dừng wiring và xác nhận tài liệu",
+        "Không qualify HW"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Shape validation không đo nguồn hay tín hiệu. Validator reject, yêu cầu actual physical capture, log và người review. Không được suy: Rename SIM thành HW là đạt."
+    },
+    {
+      "id": "t45-q17",
+      "type": "Đúng / Sai",
+      "topic": "Evidence",
+      "prompt": "Có thể dùng kết quả model host để kết luận board thật có hành vi giống hệt.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t45-q18",
+      "type": "Chọn nhiều",
+      "topic": "Evidence",
+      "prompt": "Để kiểm kết luận trong tình huống đầu, chọn các bằng chứng phù hợp.",
+      "options": [
+        "Xác nhận schematic, revision và adapter level trước khi bật nguồn.",
+        "Ghi ảnh/ID revision, sơ đồ đúng revision, nguồn/voltage requirement và console config đã xác nhận; giữ baseline khi chưa sửa.",
+        "Nối theo sơ đồ board tương tự."
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Điện áp và pin route không suy từ tên SoC. Ghi ảnh/ID revision, sơ đồ đúng revision, nguồn/voltage requirement và console config đã xác nhận; giữ baseline khi chưa sửa."
+    },
+    {
+      "id": "t45-q19",
+      "type": "Tự luận",
+      "topic": "Engineering",
+      "prompt": "Giải thích cơ chế và thiết kế test âm: Lập bring-up worksheet một board thật hoặc virtual machine cụ thể: board ID, image/DTB hash, console, live node, binding, sample, rollback. Thêm capture synthetic register read và test repeated START/missing ACK. Nếu thiếu board, ghi physical layer pending, không điền log fake.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Đổi byte >> 1 thành byte, test address fail; đảo ack polarity fail. Bỏ duplicate boot check trong evidence.py, test duplicate phải fail; dừng nếu oracle không bắt."
+    },
+    {
+      "id": "t45-q20",
+      "type": "Đọc code",
+      "topic": "Model",
+      "prompt": "Khi chạy model, oracle chính là gì?",
+      "options": [
+        "PASS: 0x90 write, 0x91 read, 0x92 NACK fixture; invalid level rejected; PASS: three synthetic runs; missing layer, identity and duplicate rejected; HW not qualified",
+        "Mọi output đều chứng minh hardware.",
+        "Không cần kiểm return/state."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "decode() validate mọi bit 0/1, shift 8 bit MSB trước, bit 0 là read, bit 9 low ACK. C fixture không có điện áp hay clock; không decode transaction nhiều byte. evidence.py kiểm ba run và boot IDs duy nhất, board/image identity, năm layer fields, tier và actual_capture nếu HW. Nó chỉ validate shape và không đọc log; không thể chứng thực board bằng một string. Test missing sample, image mismatch, duplicate. Trong thực tế identity fields phải được thu và liên kết hash file theo T42; reviewer phải kiểm source evidence. fixture-v1 và fixture-revA không phải board thật. PASS: 0x90 write, 0x91 read, 0x92 NACK fixture; invalid level rejected; PASS: three synthetic runs; missing layer, identity and duplicate rejected; HW not qualified"
+    },
+    {
+      "id": "t45-q21",
+      "type": "Chọn nhiều",
+      "topic": "Engineering",
+      "prompt": "Chọn hai thao tác đúng khi sửa một lỗi trong model.",
+      "options": [
+        "Giữ baseline và predicted result",
+        "Thay một điều kiện, chạy negative và regression",
+        "Chỉnh assertion chỉ để báo PASS"
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Đổi byte >> 1 thành byte, test address fail; đảo ack polarity fail. Bỏ duplicate boot check trong evidence.py, test duplicate phải fail; dừng nếu oracle không bắt."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t45-c1",
+      "topic": "Board identity và nguồn",
+      "front": "Board identity và nguồn: giải thích cơ chế, ví dụ và biên?",
+      "back": "Revision quyết định pin routing, regulator, strap, oscillator và peripheral population; SoC TRM không thay schematic board. Khi tắt nguồn, kiểm tên connector, GND, polarity, level và direction. USB serial adapter phải đúng electrical standard: UART TTL logic không phải RS-232 điện áp hai cực; level mismatch có thể gây hỏng, không nối VCC tùy ý. I2C pull-up vào rail tương thích, không mặc định 3.3 V hay 5 V. Datasheet và schematic xác định max ratings; kiểm nguồn và cable theo procedure an toàn của nhà sản xuất. Board revA pin có thể khác revB dù silkscreen gần giống. Lập checklist board/revision, supply, console adapter, baud/parity/stop bits, source image hash; nếu thiếu sơ đồ chỉ làm offline. Không đoán pin từ board khác. Ghi ảnh/ID revision, sơ đồ đúng revision, nguồn/voltage requirement và console config đã xác nhận; giữ baseline khi chưa sửa."
+    },
+    {
+      "id": "t45-c2",
+      "topic": "Boot chain và artifact identity",
+      "front": "Boot chain và artifact identity: giải thích cơ chế, ví dụ và biên?",
+      "back": "ROM/xPL khởi tạo theo SoC, U-Boot proper chọn image, kernel decompress/init, DT handoff, rootfs mount, PID1 start. Mỗi lớp có identity riêng: bootloader version, kernel uname/build ID/config, DTB chosen/compatible, rootfs release manifest và app commit. Live DT có fixup hoặc overlay, không bằng byte-for-byte artifact DTB; log chỉ thuộc boot ID/run đã thu. Boot failure trước console có thể do power, clock, init hoặc console config. Thu toàn bộ serial log từ boot known-good, không thay nhiều biến. Khi image mới không đến login, so last shared marker, bootargs root=, console=, rootfs partition mapping, kernel version. Không chọn kernel sai ABI với modules khác. Hash artifacts từ build, capture serial có run ID, uname, /proc/cmdline và /proc/sys/kernel/random/boot_id trên guest; manifest rootfs/app riêng."
+    },
+    {
+      "id": "t45-c3",
+      "topic": "Device Tree live và pin ownership",
+      "front": "Device Tree live và pin ownership: giải thích cơ chế, ví dụ và biên?",
+      "back": "Kernel unflatten FDT thành device tree; bus tạo device theo binding, compatible match driver, probe gọi resource acquisition; status absent hoặc okay thường available, disabled bị bỏ. Pinctrl provider và named state quyết định function và pad config, GPIO line có owner; resource bị claim hoặc regulator deferred có thể làm probe fail/defer. Alias có thể ảnh hưởng numbering nhưng adapter number runtime không được giả định từ tên controller. /sys/firmware/devicetree/base chứa property binary, đọc string bằng tr -d '\\0', cells cần big-endian decode. DTS có sensor@48 nhưng live tree thiếu vì bootloader nạp DTB cũ. Hoặc status okay nhưng missing compatible/clock/regulator làm driver không bind. Nếu pinmux I2C không đúng, software có thể thấy adapter mà bus không hoạt động. Không dùng GPIO export hoặc i2cset khi driver sở hữu. So live compatible/reg/status, driver symlink, adapter/name, dmesg probe, pinctrl debug nếu được phép; không thay owner."
+    },
+    {
+      "id": "t45-c4",
+      "topic": "I2C điện học và framing",
+      "front": "I2C điện học và framing: giải thích cơ chế, ví dụ và biên?",
+      "back": "Idle cả hai high khi kéo lên; START là SDA high→low trong khi SCL high, STOP ngược lại. Trong transfer thông thường SDA ổn định khi SCL high, MSB trước, mỗi byte 8 bit + bit thứ chín ACK (receiver kéo SDA low) hoặc NACK (high). 7-bit address được shift 1 và ghép R/W; một giao dịch register read thường write register pointer rồi repeated START và read data; host NACK byte cuối trước STOP tùy protocol. Clock stretch và arbitration cần controller/target support. Fixture chỉ có 9 sampled bits, không đo rise-time hoặc START/STOP. Address 0x48 write=0x90, read=0x91; 0x49 write=0x92. Capture 1 0 0 1 0 0 0 0 0 nghĩa 0x48/write/ACK. Capture 0x92 và bit9 high là NACK ở address phase; không chứng minh thiết bị vắng hay sai power, có thể wrong address/bus/reset/level. Đối chiếu datasheet address strap, sample SDA tại SCL high, decode first byte/ACK, giữ timebase và capture ID; xác nhận layer physical thật riêng."
+    },
+    {
+      "id": "t45-c5",
+      "topic": "Adapter, client, driver và hwmon",
+      "front": "Adapter, client, driver và hwmon: giải thích cơ chế, ví dụ và biên?",
+      "back": "Controller driver register adapter; child nodes có reg address và compatible tạo i2c_client. Driver bind matching ID/OF table; probe xác minh giao tiếp, register hwmon class device. tmp102.c dùng regmap/I2C và conversion signed temperature; hwmon sysfs temp*_input theo milli-degree Celsius (driver ABI cụ thể). /sys/class/hwmon/hwmonN numbering có thể đổi qua reboot, tìm name và symlink device. Dữ liệu đọc có thể cache hoặc update interval; read success không đồng nghĩa fresh mỗi lần. Trong guest đã có sensor hợp lệ, liệt kê /sys/class/hwmon/*/name, sau đó đọc temp1_input của đúng device nếu file tồn tại. 22000 nghĩa 22 °C theo hwmon ABI. 0x48 NACK là transaction-layer symptom, đo wrong adapter trước khi gán lỗi driver. Không probe bằng scan khi không biết targets. So hwmon name + realpath device + driver symlink + adapter name, timestamp sample và datasheet; ghi error nếu file không tồn tại."
+    },
+    {
+      "id": "t45-c6",
+      "topic": "UART/SPI/GPIO và kiểm theo lớp",
+      "front": "UART/SPI/GPIO và kiểm theo lớp: giải thích cơ chế, ví dụ và biên?",
+      "back": "UART async cần baud, parity, data/stop bits và voltage levels, không có clock line. SPI cần CPOL/CPHA, CS polarity/select, bit order và timing; không có standard ACK như I2C. GPIO direction/active-low logical vs physical, pin multiplexing và owner phải kiểm. Controller clock/reset, regulator và DMA/IRQ có thể tạo lỗi giống protocol. Logic analyzer digital chỉ thể hiện threshold/time; oscilloscope dùng kiểm analog swing/rise/noise bởi người được đào tạo. UART gibberish có thể mismatched baud/clock; SPI read all FF có thể idle MISO hoặc sai CS, không đủ kết luận device mất nguồn. GPIO LED không sáng có thể active-low hoặc path provider; không thử toggle khi pin chức năng khác. Tách expected protocol theo từng transaction. Lập bảng config/clock/frame/owner và một phép đo phân biệt; không drive output tự phát."
+    },
+    {
+      "id": "t45-c7",
+      "topic": "Incremental checkpoints và QEMU",
+      "front": "Incremental checkpoints và QEMU: giải thích cơ chế, ví dụ và biên?",
+      "back": "Baseline: power/console → image boot → live DT → driver binding → sensor sample. Một checkpoint thất bại dừng thao tác tầng cao, thu evidence và rollback. QEMU emulates board/device tùy machine; guest có kernel/rootfs và virtual hardware nhưng không xác nhận pin, rail, signal timing của board vật lý. Synthetic fixture còn thấp hơn QEMU. Không trộn boot logs từ nhiều run làm bộ evidence giả. Ba synthetic boot IDs model có đủ năm trường, nhưng tier SIM không thể qualify HW. Thử sửa image identity hoặc bỏ sample, validator fail. Khi có QEMU đúng machine, thay tier thành guest chỉ với actual guest logs, không gọi HW. Gắn tier, boot ID, build hash, UTC và monotonic timestamp; thu cùng run, chỉ nâng tier khi đã test thật."
+    },
+    {
+      "id": "t45-c8",
+      "topic": "Rollback và evidence package",
+      "front": "Rollback và evidence package: giải thích cơ chế, ví dụ và biên?",
+      "back": "Handoff cần known-good kernel/DTB/rootfs, exact image identity và phương thức recovery chính thức cho board. Không overwrite bootloader hoặc storage tùy tiện; thử trên VM snapshot hoặc device lab được phép và backup. Nếu failure sau change, so known-good trên cùng board/config, giữ log trước rollback, tránh reboot làm mất volatile evidence. Evidence 5 lớp gồm identity/power, console, live DT, bind, sample. Three boots là ba lần thực, không phải ba lần cat một log. Test A known-good, B candidate với một DT overlay thay đổi, rollback A trong lab theo procedure nhà sản xuất. Ghi time tới readiness, lỗi và evidence; nếu không có board, giữ SIM demo và checklist pending, không cung cấp claim deploy. So diff artifact và configuration, chạy smoke A/B/A, cô lập một thay đổi và ghi unresolved risks."
+    },
+    {
+      "id": "t45-c9",
+      "topic": "Board identity và nguồn",
+      "front": "Dự đoán / debug: Board revision chưa rõ",
+      "back": "Điện áp và pin route không suy từ tên SoC. Xác nhận schematic, revision và adapter level trước khi bật nguồn. Không được suy: Nối theo sơ đồ board tương tự."
+    },
+    {
+      "id": "t45-c10",
+      "topic": "Boot chain và artifact identity",
+      "front": "Dự đoán / debug: Boot log mới nhưng DT cũ",
+      "back": "Bootloader có thể load DTB khác kernel artifact; live chosen khác file dự kiến. So manifest, serial, live compatible và node. Không được suy: Uname khớp là đủ."
+    },
+    {
+      "id": "t45-c11",
+      "topic": "Device Tree live và pin ownership",
+      "front": "Dự đoán / debug: Node enabled, không bind",
+      "back": "Probe có thể fail dù device đã tạo. Driver symlink, probe log và pin ownership trước. Không được suy: Viết register thử cho nhanh."
+    },
+    {
+      "id": "t45-c12",
+      "topic": "I2C điện học và framing",
+      "front": "Dự đoán / debug: Byte 0x92, ACK high",
+      "back": "Address byte = (addr << 1) + R/W; bit thứ chín high. Decode bit fixture, đối chiếu strap/controller; board measurement riêng. Không được suy: NACK chứng minh chip hỏng."
+    },
+    {
+      "id": "t45-c13",
+      "topic": "Adapter, client, driver và hwmon",
+      "front": "Dự đoán / debug: hwmon numbering đổi",
+      "back": "Enumeration runtime không ổn định, link tới client mới là identity. So name và realpath, đọc sample chỉ khi đúng driver. Không được suy: Cố định hwmon0 xuyên boot."
+    },
+    {
+      "id": "t45-c14",
+      "topic": "UART/SPI/GPIO và kiểm theo lớp",
+      "front": "Dự đoán / debug: SPI read FF",
+      "back": "Không có ACK standard, idle/pin/CS/mode có thể cùng symptom. So protocol expected, physical evidence khi có quyền. Không được suy: I2C scan tìm SPI device."
+    },
+    {
+      "id": "t45-c15",
+      "topic": "Incremental checkpoints và QEMU",
+      "front": "Dự đoán / debug: Ba log cùng boot ID",
+      "back": "Run identity phải độc lập; validator reject duplicate. Check unique boot ID và timestamp. Không được suy: Ba bản copy log thay ba boot."
+    },
+    {
+      "id": "t45-c16",
+      "topic": "Rollback và evidence package",
+      "front": "Dự đoán / debug: Fixture đủ trường nhưng gắn HW",
+      "back": "Shape validation không đo nguồn hay tín hiệu. Validator reject, yêu cầu actual physical capture, log và người review. Không được suy: Rename SIM thành HW là đạt."
+    },
+    {
+      "id": "t45-c17",
+      "topic": "Evidence",
+      "front": "Host model chứng minh tới đâu?",
+      "back": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t45-c18",
+      "topic": "Evidence",
+      "front": "Cần kiểm gì trước khi chấp nhận case 1?",
+      "back": "Điện áp và pin route không suy từ tên SoC. Ghi ảnh/ID revision, sơ đồ đúng revision, nguồn/voltage requirement và console config đã xác nhận; giữ baseline khi chưa sửa."
+    },
+    {
+      "id": "t45-c19",
+      "topic": "Engineering",
+      "front": "Quy trình independent challenge?",
+      "back": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Đổi byte >> 1 thành byte, test address fail; đảo ack polarity fail. Bỏ duplicate boot check trong evidence.py, test duplicate phải fail; dừng nếu oracle không bắt."
+    },
+    {
+      "id": "t45-c20",
+      "topic": "Model",
+      "front": "Bất biến trong mã model?",
+      "back": "decode() validate mọi bit 0/1, shift 8 bit MSB trước, bit 0 là read, bit 9 low ACK. C fixture không có điện áp hay clock; không decode transaction nhiều byte. evidence.py kiểm ba run và boot IDs duy nhất, board/image identity, năm layer fields, tier và actual_capture nếu HW. Nó chỉ validate shape và không đọc log; không thể chứng thực board bằng một string. Test missing sample, image mismatch, duplicate. Trong thực tế identity fields phải được thu và liên kết hash file theo T42; reviewer phải kiểm source evidence. fixture-v1 và fixture-revA không phải board thật. PASS: 0x90 write, 0x91 read, 0x92 NACK fixture; invalid level rejected; PASS: three synthetic runs; missing layer, identity and duplicate rejected; HW not qualified"
+    },
+    {
+      "id": "t45-c21",
+      "topic": "Engineering",
+      "front": "Vì sao negative và regression cần tách?",
+      "back": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Đổi byte >> 1 thành byte, test address fail; đảo ack polarity fail. Bỏ duplicate boot check trong evidence.py, test duplicate phải fail; dừng nếu oracle không bắt."
+    }
+  ]
+}

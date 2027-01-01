@@ -1,0 +1,635 @@
+{
+  "id": "t47",
+  "summary": "Endurance, fault matrix, A/B rollback, artifact integrity và release gate.",
+  "objectives": [
+    "Endurance workload, resource trends and fault scenarios",
+    "Power-loss assumptions, crash/restart and data integrity",
+    "Update/rollback, versioning, build manifest and licenses",
+    "Regression suite, hardware-in-loop vs simulated coverage"
+  ],
+  "diagram": [
+    [
+      "Reliability requirement và acceptance gate",
+      "Một requirement có tiêu chí pass/fail trước khi test, không quyết theo cảm giác."
+    ],
+    [
+      "Endurance và trend",
+      "Soak đưa workload lặp lâu để bộc lộ leak, fragmentation, queue drift, log growth, thermal và error recovery."
+    ],
+    [
+      "Fault matrix và kiểm phục hồi",
+      "Cần test fault khác nhau với expected safe state, thời gian và recovery."
+    ],
+    [
+      "Power loss, persistence và filesystem",
+      "Atomicity, visibility và durability là ba việc riêng."
+    ],
+    [
+      "A/B slot, bootcount và health confirmation",
+      "Update có thể fail; stable slot chỉ đổi sau khi candidate được chứng minh hoạt động."
+    ],
+    [
+      "Artifact identity, signature và licensing",
+      "Hash kiểm bytes với expected digest đã tin; không tự nói ai tạo artifact."
+    ]
+  ],
+  "interviews": [
+    "Giải thích Reliability requirement và acceptance gate; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Endurance và trend; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Fault matrix và kiểm phục hồi; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Power loss, persistence và filesystem; cơ chế, giới hạn và ví dụ?",
+    "Giải thích A/B slot, bootcount và health confirmation; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Artifact identity, signature và licensing; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Resource, wear và hardening; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Release notes và regression; cơ chế, giới hạn và ví dụ?"
+  ],
+  "check": [
+    "Reliability requirement và acceptance gate — giải thích cơ chế và kiểm",
+    "Endurance và trend — giải thích cơ chế và kiểm",
+    "Fault matrix và kiểm phục hồi — giải thích cơ chế và kiểm",
+    "Power loss, persistence và filesystem — giải thích cơ chế và kiểm",
+    "A/B slot, bootcount và health confirmation — giải thích cơ chế và kiểm",
+    "Artifact identity, signature và licensing — giải thích cơ chế và kiểm"
+  ],
+  "ai": "Nhận định AI cần review: Thiếu test được coi là pass nếu chưa thấy lỗi. Kiểm bằng source đúng tag, model âm và independent oracle. Lập required gate trước release, có owner, test ID, environment, result, artifact link, unresolved risks.",
+  "resources": [
+    [
+      "U-Boot Boot Count Limit v2025.01",
+      "https://docs.u-boot.org/en/v2025.01/api/bootcount.html"
+    ],
+    [
+      "Linux module signing",
+      "https://docs.kernel.org/admin-guide/module-signing.html"
+    ],
+    [
+      "fsync(2)",
+      "https://man7.org/linux/man-pages/man2/fsync.2.html"
+    ],
+    [
+      "rename(2)",
+      "https://man7.org/linux/man-pages/man2/rename.2.html"
+    ],
+    [
+      "Buildroot legal-info",
+      "https://buildroot.org/downloads/manual/manual.html"
+    ],
+    [
+      "Linux sync source v6.12",
+      "https://github.com/torvalds/linux/blob/v6.12/fs/sync.c"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t47-l1",
+      "title": "Kiểm model: P5 • độ tin cậy và phát hành",
+      "goal": "Chạy endurance, kiểm tra phục hồi và gói bằng chứng phát hành.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python 3.11 trở lên. Dùng bản copy; không root, không tác động board.",
+      "tools": "GCC, Make, notebook",
+      "minutes": 60,
+      "commands": "cd labs/t47\nmake check",
+      "steps": [
+        "Dự đoán các assertion/output, ghi state trước/sau.",
+        "Chạy make check ghi actual.",
+        "Thử mutation trong bản sao, sửa và kiểm lại."
+      ],
+      "expected": "PASS fixture: sensor/disk/process/reboot/config -> stable A; PASS: confirmation commits B; five fault fixtures remain A; PASS: tamper, unexplained loss, missing and failed gate detected; release NOT qualified",
+      "why": "choose() nếu không trial thì stable; nếu attempts=0 bỏ trial, trả stable; nếu còn debit rồi trả candidate. confirm() chỉ promote khi trial && identity && healthy && persisted. Main for five events, three choices B, confirmation false hoặc absent, thứ tư A; positive confirm B. Đây là RAM state, không atomic write metadata, không actual bootcount/rollback. release.py hashlib.file_digest requires Python3.11, temp file byte change; trend uses fixed example loss=0 and RSS<=8192 KiB, not slope or endurance; fixture rows 0..8 synthetic. Gate all statuses exact PASS; missing fail. Positive synthetic dict chỉ test function. Không dùng production artifact hoặc secret. Để thành integration real cần boot slot data durable, verified image, service confirmation và recovery tested.",
+      "pitfall": "Host PASS thay toàn bộ gate.",
+      "debug": "Check required status, test manifest.",
+      "criteria": [
+        "Prediction khớp oracle",
+        "Có một negative và repaired PASS"
+      ],
+      "extra": "Thêm trạng thái trial metadata hai bản có checksum/sequence update ordering bằng file tạm và cut-point fixture; inject interrupted metadata write nhưng không power-cycle host. Lập release evidence matrix năm fault categories, 8h workload thực trên VM nếu có, rollback guide, known issues, signed manifest design và mandatory checks.",
+      "hints": [
+        "Một requirement có tiêu chí pass/fail trước khi test, không quyết theo cảm giác.",
+        "Check required status, test manifest."
+      ],
+      "solution": "PASS fixture: sensor/disk/process/reboot/config -> stable A; PASS: confirmation commits B; five fault fixtures remain A; PASS: tamper, unexplained loss, missing and failed gate detected; release NOT qualified Bỏ persisted condition trong confirm: disk test fail vì promote B. Bỏ identity test: config fail. Gate đổi all thành any: thiếu mandatory không còn chặn, assertion negative fail. Trend xóa unexplained_loss: fault fail detection. Chỉ sửa trên copy rồi restore."
+    },
+    {
+      "id": "t47-l2",
+      "title": "Source walk và phản ví dụ: Power loss, persistence và filesystem",
+      "goal": "Lần theo contract thật và giới hạn.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python 3.11 trở lên. Dùng bản copy; không root, không tác động board.",
+      "tools": "Source upstream, tài liệu chính thức, notebook",
+      "minutes": 60,
+      "commands": "# Đọc source đúng tag; xem link ở phần tài liệu\ncd labs/t47\nmake check",
+      "steps": [
+        "Tra hai reference và tìm caller/config.",
+        "So tình huống 3/4 với source, xác định nơi update state.",
+        "Viết table assumptions/evidence/limit."
+      ],
+      "expected": "Namespace và durability tách",
+      "why": "fsync file, rename, dir sync và failure cut points.",
+      "pitfall": "Atomic rename bảo đảm power-loss durability.",
+      "debug": "Kiểm source FS và VM/mock cut points.",
+      "criteria": [
+        "Có ít nhất hai nguồn",
+        "Nêu đúng assumption và phản ví dụ"
+      ],
+      "extra": "Bắt đầu soak 8 giờ trên VM, thu dữ liệu không cần ngồi chờ",
+      "hints": [
+        "Atomicity, visibility và durability là ba việc riêng.",
+        "Kiểm source FS và VM/mock cut points."
+      ],
+      "solution": "fsync file, rename, dir sync và failure cut points. Kiểm source FS và VM/mock cut points."
+    },
+    {
+      "id": "t47-l4",
+      "title": "Kiểm chứng tích hợp: Release notes và regression",
+      "goal": "Soak 8 giờ, 5 ca lỗi, phục hồi về bản tốt và liệt kê rủi ro. Không xếp đạt nếu còn lỗi mất mẫu không giải thích",
+      "env": "Guest Linux/board riêng nếu có; không có thì offline/source review, ghi PENDING.",
+      "tools": "Notebook, tool theo tài liệu",
+      "minutes": 90,
+      "commands": "# Xem lệnh và điều kiện tại phần lab 2/3 của bài\ncd labs/t47\nmake check",
+      "steps": [
+        "Lập baseline với version/config, giữ hash.",
+        "Thực hiện thao tác được phép trong môi trường lab hoặc vẽ plan nếu thiếu.",
+        "So evidence và nêu recovery/limitation."
+      ],
+      "expected": "Hold release, investigate",
+      "why": "No-silent-loss là gate, không chọn report đẹp hơn.",
+      "pitfall": "Bỏ sample khỏi denominator.",
+      "debug": "Reconcile sequence/counters, preserve logs, test negative.",
+      "criteria": [
+        "Evidence table có version",
+        "Không bịa guest/board result"
+      ],
+      "extra": "Diễn tập rollback sau bản cấu hình sai, ghi thời gian",
+      "hints": [
+        "Giao hàng là quy trình kiểm bằng chứng, known-good recovery và khả năng tái lập.",
+        "Reconcile sequence/counters, preserve logs, test negative."
+      ],
+      "solution": "No-silent-loss là gate, không chọn report đẹp hơn. Lab 2: đọc U-Boot Boot Count Limit v2025.01 và Linux module signing, fsync(2), rename(2). Lập table cut points cho metadata A/B, test bootlimit/altbootcmd configuration trên paper hoặc sandbox riêng đã chuẩn bị T33, không ghi env thật. Lab 3: tạo soak plan 8h trong disposable VM đủ disk quota với runner riêng. Ghi start UTC và monotonic, expected rate và health, thu sample/log at fixed interval, RSS, queue, sequence, restarts; giữ output và time limit. Chỉ khi có chương trình gateway phù hợp mới chạy timeout --signal=TERM 8h ./<gateway-runner-lab> (đây là placeholder, không có trong model); kiểm cleanup và log cap. Không chạy trên máy sản xuất, không fill disk hệ thống; dùng mocks lỗi trong lab. Sau soak reconcile counters/records và verify rollback trên VM snapshot. Nếu chưa chạy đủ 8h ghi NOT RUN hoặc INCOMPLETE. Chuẩn bị release manifest, artifact SHA256 và actual signature verification nếu scheme đã chọn. Không đưa private key vào repo; chưa test signature ghi NOT RUN. Release educational fixture không phải product."
+    }
+  ],
+  "challenge": {
+    "id": "t47-l3",
+    "title": "Thử thách độc lập: P5 • độ tin cậy và phát hành",
+    "goal": "Thêm trạng thái trial metadata hai bản có checksum/sequence update ordering bằng file tạm và cut-point fixture; inject interrupted metadata write nhưng không power-cycle host. Lập release evidence matrix năm fault categories, 8h workload thực trên VM nếu có, rollback guide, known issues, signed manifest design và mandatory checks.",
+    "env": "Linux/WSL2/VM, GCC, Make, Python 3.11 trở lên. Dùng bản copy; không root, không tác động board.",
+    "tools": "GCC, Make, notebook",
+    "minutes": 80,
+    "commands": "cd labs/t47\nmake check",
+    "steps": [
+      "Viết prediction và test thêm trước khi xem hint.",
+      "Tái hiện mutation trong copy, ghi failure.",
+      "Sửa, chạy lại; viết RCA và giới hạn."
+    ],
+    "expected": "PASS fixture: sensor/disk/process/reboot/config -> stable A; PASS: confirmation commits B; five fault fixtures remain A; PASS: tamper, unexplained loss, missing and failed gate detected; release NOT qualified; test bổ sung phải bắt lỗi.",
+    "why": "choose() nếu không trial thì stable; nếu attempts=0 bỏ trial, trả stable; nếu còn debit rồi trả candidate. confirm() chỉ promote khi trial && identity && healthy && persisted. Main for five events, three choices B, confirmation false hoặc absent, thứ tư A; positive confirm B. Đây là RAM state, không atomic write metadata, không actual bootcount/rollback. release.py hashlib.file_digest requires Python3.11, temp file byte change; trend uses fixed example loss=0 and RSS<=8192 KiB, not slope or endurance; fixture rows 0..8 synthetic. Gate all statuses exact PASS; missing fail. Positive synthetic dict chỉ test function. Không dùng production artifact hoặc secret. Để thành integration real cần boot slot data durable, verified image, service confirmation và recovery tested.",
+    "pitfall": "Bỏ sample khỏi denominator.",
+    "debug": "Reconcile sequence/counters, preserve logs, test negative.",
+    "criteria": [
+      "Test thêm có independent oracle",
+      "Negative/repaired logs"
+    ],
+    "extra": "Diễn tập rollback sau bản cấu hình sai, ghi thời gian",
+    "hints": [
+      "Giao hàng là quy trình kiểm bằng chứng, known-good recovery và khả năng tái lập.",
+      "Bỏ persisted condition trong confirm: disk test fail vì promote B. Bỏ identity test: config fail. Gate đổi all thành any: thiếu mandatory không còn chặn, assertion negative fail. Trend xóa unexplained_loss: fault fail detection. Chỉ sửa trên copy rồi restore."
+    ],
+    "solution": "Bỏ persisted condition trong confirm: disk test fail vì promote B. Bỏ identity test: config fail. Gate đổi all thành any: thiếu mandatory không còn chặn, assertion negative fail. Trend xóa unexplained_loss: fault fail detection. Chỉ sửa trên copy rồi restore."
+  },
+  "quiz": [
+    {
+      "id": "t47-q1",
+      "type": "Chọn một",
+      "topic": "Reliability requirement và acceptance gate",
+      "prompt": "Nhận định chính xác về Reliability requirement và acceptance gate trong chương này?",
+      "options": [
+        "Một requirement có tiêu chí pass/fail trước khi test, không quyết theo cảm giác.",
+        "Thiếu test được coi là pass nếu chưa thấy lỗi.",
+        "Soak đưa workload lặp lâu để bộc lộ leak, fragmentation, queue drift, log growth, thermal và error recovery."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Reliability cho defined workload/environment và thời gian; availability là phần thời gian phục vụ theo contract, không chỉ uptime PID. Recovery time, data loss (RPO) và known-good target phải đặt theo nhu cầu. Gate có trạng thái PASS/FAIL/NOT_RUN; NOT_RUN không phải FAIL implementation nhưng là missing evidence, chặn release nếu mandatory. Scope host, guest, board, signature, soak, rollback phải định nghĩa. Không dùng điểm tổng cao để bù safety/data integrity failure. Candidate đọc 10.000 frames PASS, nhưng chưa test soak và rollback: release gate false. Nếu chỉ phát hành bản học tập SIM, đặt scope teaching simulation và label rõ, không dùng mandatory HW gates thay đổi sau khi test. Với product, unresolved unexplained loss là blocker. Lập required gate trước release, có owner, test ID, environment, result, artifact link, unresolved risks."
+    },
+    {
+      "id": "t47-q2",
+      "type": "Chọn một",
+      "topic": "Endurance và trend",
+      "prompt": "Nhận định chính xác về Endurance và trend trong chương này?",
+      "options": [
+        "Có chín dòng giờ trong CSV là đã chạy soak 8 giờ.",
+        "Cần test fault khác nhau với expected safe state, thời gian và recovery.",
+        "Soak đưa workload lặp lâu để bộc lộ leak, fragmentation, queue drift, log growth, thermal và error recovery."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "8h là yêu cầu giáo trình, không phải universal reliability qualification. Chạy guest riêng có disk/memory budget, monitor interval, workload rate, start/stop time, expected records, dropped, invalid, latency, RSS và IO usage. Warm-up và retention tạo plateau khác leak; RSS high-water không giảm là semantics, không phải leak. Ghi counter reset theo restart/session, log rotation và disk cap. Watch process life và health separately. Không kéo dài test khi tài nguyên không kiểm soát. 10Hz × 28800s = 288000 expected arrivals trong 8h nếu nguồn chạy đều; record payload 6,912,000 bytes trước metadata/retention. Fixture Python tạo 9 hourly rows synthetic, RSS 2048+32*i KiB và unexplained_loss 0, chỉ kiểm predicate, không đợi 8h hay đo RSS. Thêm unexplained loss một mẫu fail. Lưu actual start/end timestamps, source run IDs, raw logs, resource/sequence trend và summary; nếu interval thiếu, mark incomplete."
+    },
+    {
+      "id": "t47-q3",
+      "type": "Chọn một",
+      "topic": "Fault matrix và kiểm phục hồi",
+      "prompt": "Nhận định chính xác về Fault matrix và kiểm phục hồi trong chương này?",
+      "options": [
+        "Atomicity, visibility và durability là ba việc riêng.",
+        "Cần test fault khác nhau với expected safe state, thời gian và recovery.",
+        "Five branch unit tests chứng minh sản phẩm phục hồi đủ năm fault thực tế."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Sensor disconnected/malformed, disk full/short write, process crash, reboot và config mismatch là 5 categories. Dùng adapter fault injection hoặc file-system guest riêng, process test riêng, VM snapshot. Không fill host disk, không kill process hệ thống, không power cycle board chưa có procedure. Oracle kiểm state, counter, non-corruption, recovery and rollback; isolate one variable, record before/after. NACK hoặc timeout không phải root cause ngay. Five fault scenarios model đều không confirm candidate: sensor health false, disk persisted false, process/reboot no confirmation, config identity false. Sau 3 attempt về stable A. Điều này kiểm trial policy, chưa inject OS/sensor thật. Actual guest test malformed config cần log error và restore known-good, không chỉ exit code. Bảng fault→injection layer→expected→actual→restore, run health/loss checks và giữ logs; đánh dấu sim/guest/HW riêng."
+    },
+    {
+      "id": "t47-q4",
+      "type": "Chọn một",
+      "topic": "Power loss, persistence và filesystem",
+      "prompt": "Nhận định chính xác về Power loss, persistence và filesystem trong chương này?",
+      "options": [
+        "Atomicity, visibility và durability là ba việc riêng.",
+        "rename hoặc journaled FS đồng nghĩa không mất dữ liệu khi mất điện.",
+        "Update có thể fail; stable slot chỉ đổi sau khi candidate được chứng minh hoạt động."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "write return báo bytes accepted bởi kernel, có thể chỉ page cache; fdatasync/fsync yêu cầu sync data và metadata tùy mục tiêu. rename trong một filesystem cung cấp namespace atomic replacement theo semantics nhưng không tự durably commit directory entry; fsync file + rename + fsync dir là sequence thường dùng, phải handle errors/FS semantics. Đĩa có volatile caches, controller/FTL và power-loss protection ảnh hưởng guarantee. Crash giữa operations tạo old/new/torn; scan prefix và reconcile T43–44. Không gọi fsync trên fixture rồi claim power cut proof. Update config temp→sync→rename→dir sync; process crash ở bước trước rename thấy old, sau rename có thể thấy new ở runtime, còn power failure durability phụ thuộc sync và storage. Journal FS có consistency metadata không tự đảm bảo mọi application data. Recovery reader validate version, CRC và sequence. Test cut points trong mock/guest file copies; actual abrupt power loss test chỉ board lab có storage backup và safety procedure, mark NOT RUN nếu thiếu."
+    },
+    {
+      "id": "t47-q5",
+      "type": "Chọn một",
+      "topic": "A/B slot, bootcount và health confirmation",
+      "prompt": "Nhận định chính xác về A/B slot, bootcount và health confirmation trong chương này?",
+      "options": [
+        "U-Boot bootcount tự tạo update A/B an toàn hoàn chỉnh.",
+        "Hash kiểm bytes với expected digest đã tin; không tự nói ai tạo artifact.",
+        "Update có thể fail; stable slot chỉ đổi sau khi candidate được chứng minh hoạt động."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Model giữ stable=A, candidate=B, trial=true, attempts=3, mỗi choose debit một attempt trước boot; nếu 0 quay A. Confirmation cần identity đúng, health và persistence. Production cần durable metadata atomic/redundant phù hợp bootloader; attempt debit trước entering trial giúp crash không reset retry vô hạn. U-Boot CONFIG_BOOTCOUNT_LIMIT dùng bootcount, bootlimit và altbootcmd; nếu count vượt limit thì alternate action, không tự cung cấp A/B image verification. Cần define altbootcmd thực, recovery và update system. fs bootcount có upgrade_available semantics theo config. 3 attempts B: count 3→2→1→0, lần chọn thứ tư A; confirm đúng trong lần 1 làm B stable. Nếu userspace chỉ confirm vì process alive, bad config hoặc missing persistence được promote. Model không giữ durable state across actual reboot, không truy cập env U-Boot. Vẽ persistent metadata/commit points và source config, verify boot identity health; safe rollback simulation và guest integration separate."
+    },
+    {
+      "id": "t47-q6",
+      "type": "Chọn một",
+      "topic": "Artifact identity, signature và licensing",
+      "prompt": "Nhận định chính xác về Artifact identity, signature và licensing trong chương này?",
+      "options": [
+        "Long-run reliability gồm cả giới hạn tài nguyên, privilege và storage wear.",
+        "Hash kiểm bytes với expected digest đã tin; không tự nói ai tạo artifact.",
+        "File có SHA256 bên cạnh nghĩa artifact chắc chắn từ vendor."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "SHA-256 content digest dùng manifest của exact build; nếu attacker thay cả image và unsigned manifest, verification hash đơn thuần vẫn pass. Authenticity cần signature trusted public key/certificate và trust policy/quy trình key management, version rollback policy riêng. Kernel module signing facility xác minh signed module theo keys/config, không tự verify rootfs/app; enforcement tùy kernel. Không paste private signing key; CI secret policy. Buildroot legal-info và Yocto manifest/SBOM giúp thu license/source obligations, cần người có trách nhiệm review. release.py hashes file temporary candidate version1, thay bytes version2 digest khác; nó không sign hoặc verify key. /lib/modules version, image artifacts, commit, toolchain and config hashes, license files được đóng gói. Release notes phải ghi required board revision và known issues. Compare trusted manifest, source commit, toolchain/config, signature verification logs ở môi trường đúng; giữ key ngoài repository."
+    },
+    {
+      "id": "t47-q7",
+      "type": "Chọn một",
+      "topic": "Resource, wear và hardening",
+      "prompt": "Nhận định chính xác về Resource, wear và hardening trong chương này?",
+      "options": [
+        "Long-run reliability gồm cả giới hạn tài nguyên, privilege và storage wear.",
+        "Byte count từ write là chính xác số cell NAND đã program.",
+        "Giao hàng là quy trình kiểm bằng chứng, known-good recovery và khả năng tái lập."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Log rotation cap, bounded queue, retention và disk reserve bảo vệ hệ thống. Estimate flash write amplification = physical bytes / logical bytes, không suy trực tiếp từ payload; FTL, erase blocks, wear leveling và journal khác nhau. Endurance rating vendor TBW/program-erase cycles theo workload và temperature. Service user minimal capabilities, file ownership, secure config and update policy; service sandbox theo compatibility, không đổi permissions production vô căn cứ. Payload 6.9MB trong 8h không bằng physical flash writes. Đo real block stats nếu platform cung cấp, giữ fsync frequency và log bytes; nếu wear metric không có, chỉ báo estimate và limitation. Tách dropped due retention khỏi unexplained data loss, monitor log growth. Scope permission, log cap và actual device docs/telemetry; do not claim lifespan từ synthetic benchmark."
+    },
+    {
+      "id": "t47-q8",
+      "type": "Chọn một",
+      "topic": "Release notes và regression",
+      "prompt": "Nhận định chính xác về Release notes và regression trong chương này?",
+      "options": [
+        "Tất cả unit tests xanh là đủ phát hành firmware.",
+        "Một requirement có tiêu chí pass/fail trước khi test, không quyết theo cảm giác.",
+        "Giao hàng là quy trình kiểm bằng chứng, known-good recovery và khả năng tái lập."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Release manifest: version, source hash, config/toolchain, artifacts+digest, target matrix, licenses, test reports, limitations, known issues, required gates và rollback instructions. Tests unit/model, guest integration, HIL có boundary; flaky result không bỏ vì chạy lại xanh. Negative and regression test giúp bảo vệ fixes. Gate kiểm đầy đủ required set, status exact PASS; reviewer kiểm evidence thực, script không chứng thực data. Python gate records host PASS, guest/HW/soak/signature/rollback NOT_RUN → false. Dict all PASS fabricated chỉ unit-test positive branch, không phải release status. Sau thay soak_8h FAIL đúng gate false. Tag candidate là khác release approved, không publish qualified product nếu mandatory pending. Checklist review independent, sign-off theo team, test report và known issues; release gate có proof cho từng PASS."
+    },
+    {
+      "id": "t47-q9",
+      "type": "Dự đoán",
+      "topic": "Reliability requirement và acceptance gate",
+      "prompt": "Guest và soak NOT_RUN. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Release blocked nếu mandatory",
+        "Host PASS thay toàn bộ gate.",
+        "Chỉ test trend predicate"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Gate requires exact PASS, missing evidence khác failed behavior. Check required status, test manifest. Không được suy: Host PASS thay toàn bộ gate."
+    },
+    {
+      "id": "t47-q10",
+      "type": "Debug",
+      "topic": "Endurance và trend",
+      "prompt": "Chín hourly rows synthetic. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Bảng thời gian đẹp là evidence soak.",
+        "Không confirm, rollback qua budget",
+        "Chỉ test trend predicate"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Không có elapsed 8h, source proof hoặc actual sample. So start/end, run logs, actual metrics. Không được suy: Bảng thời gian đẹp là evidence soak."
+    },
+    {
+      "id": "t47-q11",
+      "type": "Tình huống",
+      "topic": "Fault matrix và kiểm phục hồi",
+      "prompt": "Sensor fault trong trial. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Namespace và durability tách",
+        "Không confirm, rollback qua budget",
+        "Coi app alive là confirm."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Health false, attempts giới hạn, stable không đổi. Test choose/confirm và identity/health. Không được suy: Coi app alive là confirm."
+    },
+    {
+      "id": "t47-q12",
+      "type": "Đọc code",
+      "topic": "Power loss, persistence và filesystem",
+      "prompt": "Crash lúc rename. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Namespace và durability tách",
+        "Atomic rename bảo đảm power-loss durability.",
+        "Choose stable A"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "fsync file, rename, dir sync và failure cut points. Kiểm source FS và VM/mock cut points. Không được suy: Atomic rename bảo đảm power-loss durability."
+    },
+    {
+      "id": "t47-q13",
+      "type": "Dự đoán",
+      "topic": "A/B slot, bootcount và health confirmation",
+      "prompt": "Trial attempts=0. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Boot B vô hạn tới khi thành công.",
+        "Digest match chưa authentication",
+        "Choose stable A"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Debit trước thử B, không còn budget. Assert 3 B rồi A, confirm healthy B. Không được suy: Boot B vô hạn tới khi thành công."
+    },
+    {
+      "id": "t47-q14",
+      "type": "Debug",
+      "topic": "Artifact identity, signature và licensing",
+      "prompt": "Image và unsigned hash cùng bị thay. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Kiểm trend và budget",
+        "Digest match chưa authentication",
+        "File SHA256 đủ chứng minh vendor."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Expected digest phải trusted, signature policy riêng. Validate trusted signature/toolchain identity, hash sanity. Không được suy: File SHA256 đủ chứng minh vendor."
+    },
+    {
+      "id": "t47-q15",
+      "type": "Tình huống",
+      "topic": "Resource, wear và hardening",
+      "prompt": "Log/flash bytes tăng. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Kiểm trend và budget",
+        "Nhân payload với tuổi thọ đo flash.",
+        "Hold release, investigate"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Logical bytes không phải physical write amp, retention may cap. Actual device stats và datasheet; scope estimate. Không được suy: Nhân payload với tuổi thọ đo flash."
+    },
+    {
+      "id": "t47-q16",
+      "type": "Dự đoán",
+      "topic": "Release notes và regression",
+      "prompt": "Một record mất không giải thích. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Bỏ sample khỏi denominator.",
+        "Release blocked nếu mandatory",
+        "Hold release, investigate"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "No-silent-loss là gate, không chọn report đẹp hơn. Reconcile sequence/counters, preserve logs, test negative. Không được suy: Bỏ sample khỏi denominator."
+    },
+    {
+      "id": "t47-q17",
+      "type": "Đúng / Sai",
+      "topic": "Evidence",
+      "prompt": "Có thể dùng kết quả model host để kết luận board thật có hành vi giống hệt.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t47-q18",
+      "type": "Chọn nhiều",
+      "topic": "Evidence",
+      "prompt": "Để kiểm kết luận trong tình huống đầu, chọn các bằng chứng phù hợp.",
+      "options": [
+        "Check required status, test manifest.",
+        "Lập required gate trước release, có owner, test ID, environment, result, artifact link, unresolved risks.",
+        "Host PASS thay toàn bộ gate."
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Gate requires exact PASS, missing evidence khác failed behavior. Lập required gate trước release, có owner, test ID, environment, result, artifact link, unresolved risks."
+    },
+    {
+      "id": "t47-q19",
+      "type": "Tự luận",
+      "topic": "Engineering",
+      "prompt": "Giải thích cơ chế và thiết kế test âm: Thêm trạng thái trial metadata hai bản có checksum/sequence update ordering bằng file tạm và cut-point fixture; inject interrupted metadata write nhưng không power-cycle host. Lập release evidence matrix năm fault categories, 8h workload thực trên VM nếu có, rollback guide, known issues, signed manifest design và mandatory checks.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Bỏ persisted condition trong confirm: disk test fail vì promote B. Bỏ identity test: config fail. Gate đổi all thành any: thiếu mandatory không còn chặn, assertion negative fail. Trend xóa unexplained_loss: fault fail detection. Chỉ sửa trên copy rồi restore."
+    },
+    {
+      "id": "t47-q20",
+      "type": "Đọc code",
+      "topic": "Model",
+      "prompt": "Khi chạy model, oracle chính là gì?",
+      "options": [
+        "PASS fixture: sensor/disk/process/reboot/config -> stable A; PASS: confirmation commits B; five fault fixtures remain A; PASS: tamper, unexplained loss, missing and failed gate detected; release NOT qualified",
+        "Mọi output đều chứng minh hardware.",
+        "Không cần kiểm return/state."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "choose() nếu không trial thì stable; nếu attempts=0 bỏ trial, trả stable; nếu còn debit rồi trả candidate. confirm() chỉ promote khi trial && identity && healthy && persisted. Main for five events, three choices B, confirmation false hoặc absent, thứ tư A; positive confirm B. Đây là RAM state, không atomic write metadata, không actual bootcount/rollback. release.py hashlib.file_digest requires Python3.11, temp file byte change; trend uses fixed example loss=0 and RSS<=8192 KiB, not slope or endurance; fixture rows 0..8 synthetic. Gate all statuses exact PASS; missing fail. Positive synthetic dict chỉ test function. Không dùng production artifact hoặc secret. Để thành integration real cần boot slot data durable, verified image, service confirmation và recovery tested. PASS fixture: sensor/disk/process/reboot/config -> stable A; PASS: confirmation commits B; five fault fixtures remain A; PASS: tamper, unexplained loss, missing and failed gate detected; release NOT qualified"
+    },
+    {
+      "id": "t47-q21",
+      "type": "Chọn nhiều",
+      "topic": "Engineering",
+      "prompt": "Chọn hai thao tác đúng khi sửa một lỗi trong model.",
+      "options": [
+        "Giữ baseline và predicted result",
+        "Thay một điều kiện, chạy negative và regression",
+        "Chỉnh assertion chỉ để báo PASS"
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Bỏ persisted condition trong confirm: disk test fail vì promote B. Bỏ identity test: config fail. Gate đổi all thành any: thiếu mandatory không còn chặn, assertion negative fail. Trend xóa unexplained_loss: fault fail detection. Chỉ sửa trên copy rồi restore."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t47-c1",
+      "topic": "Reliability requirement và acceptance gate",
+      "front": "Reliability requirement và acceptance gate: giải thích cơ chế, ví dụ và biên?",
+      "back": "Reliability cho defined workload/environment và thời gian; availability là phần thời gian phục vụ theo contract, không chỉ uptime PID. Recovery time, data loss (RPO) và known-good target phải đặt theo nhu cầu. Gate có trạng thái PASS/FAIL/NOT_RUN; NOT_RUN không phải FAIL implementation nhưng là missing evidence, chặn release nếu mandatory. Scope host, guest, board, signature, soak, rollback phải định nghĩa. Không dùng điểm tổng cao để bù safety/data integrity failure. Candidate đọc 10.000 frames PASS, nhưng chưa test soak và rollback: release gate false. Nếu chỉ phát hành bản học tập SIM, đặt scope teaching simulation và label rõ, không dùng mandatory HW gates thay đổi sau khi test. Với product, unresolved unexplained loss là blocker. Lập required gate trước release, có owner, test ID, environment, result, artifact link, unresolved risks."
+    },
+    {
+      "id": "t47-c2",
+      "topic": "Endurance và trend",
+      "front": "Endurance và trend: giải thích cơ chế, ví dụ và biên?",
+      "back": "8h là yêu cầu giáo trình, không phải universal reliability qualification. Chạy guest riêng có disk/memory budget, monitor interval, workload rate, start/stop time, expected records, dropped, invalid, latency, RSS và IO usage. Warm-up và retention tạo plateau khác leak; RSS high-water không giảm là semantics, không phải leak. Ghi counter reset theo restart/session, log rotation và disk cap. Watch process life và health separately. Không kéo dài test khi tài nguyên không kiểm soát. 10Hz × 28800s = 288000 expected arrivals trong 8h nếu nguồn chạy đều; record payload 6,912,000 bytes trước metadata/retention. Fixture Python tạo 9 hourly rows synthetic, RSS 2048+32*i KiB và unexplained_loss 0, chỉ kiểm predicate, không đợi 8h hay đo RSS. Thêm unexplained loss một mẫu fail. Lưu actual start/end timestamps, source run IDs, raw logs, resource/sequence trend và summary; nếu interval thiếu, mark incomplete."
+    },
+    {
+      "id": "t47-c3",
+      "topic": "Fault matrix và kiểm phục hồi",
+      "front": "Fault matrix và kiểm phục hồi: giải thích cơ chế, ví dụ và biên?",
+      "back": "Sensor disconnected/malformed, disk full/short write, process crash, reboot và config mismatch là 5 categories. Dùng adapter fault injection hoặc file-system guest riêng, process test riêng, VM snapshot. Không fill host disk, không kill process hệ thống, không power cycle board chưa có procedure. Oracle kiểm state, counter, non-corruption, recovery and rollback; isolate one variable, record before/after. NACK hoặc timeout không phải root cause ngay. Five fault scenarios model đều không confirm candidate: sensor health false, disk persisted false, process/reboot no confirmation, config identity false. Sau 3 attempt về stable A. Điều này kiểm trial policy, chưa inject OS/sensor thật. Actual guest test malformed config cần log error và restore known-good, không chỉ exit code. Bảng fault→injection layer→expected→actual→restore, run health/loss checks và giữ logs; đánh dấu sim/guest/HW riêng."
+    },
+    {
+      "id": "t47-c4",
+      "topic": "Power loss, persistence và filesystem",
+      "front": "Power loss, persistence và filesystem: giải thích cơ chế, ví dụ và biên?",
+      "back": "write return báo bytes accepted bởi kernel, có thể chỉ page cache; fdatasync/fsync yêu cầu sync data và metadata tùy mục tiêu. rename trong một filesystem cung cấp namespace atomic replacement theo semantics nhưng không tự durably commit directory entry; fsync file + rename + fsync dir là sequence thường dùng, phải handle errors/FS semantics. Đĩa có volatile caches, controller/FTL và power-loss protection ảnh hưởng guarantee. Crash giữa operations tạo old/new/torn; scan prefix và reconcile T43–44. Không gọi fsync trên fixture rồi claim power cut proof. Update config temp→sync→rename→dir sync; process crash ở bước trước rename thấy old, sau rename có thể thấy new ở runtime, còn power failure durability phụ thuộc sync và storage. Journal FS có consistency metadata không tự đảm bảo mọi application data. Recovery reader validate version, CRC và sequence. Test cut points trong mock/guest file copies; actual abrupt power loss test chỉ board lab có storage backup và safety procedure, mark NOT RUN nếu thiếu."
+    },
+    {
+      "id": "t47-c5",
+      "topic": "A/B slot, bootcount và health confirmation",
+      "front": "A/B slot, bootcount và health confirmation: giải thích cơ chế, ví dụ và biên?",
+      "back": "Model giữ stable=A, candidate=B, trial=true, attempts=3, mỗi choose debit một attempt trước boot; nếu 0 quay A. Confirmation cần identity đúng, health và persistence. Production cần durable metadata atomic/redundant phù hợp bootloader; attempt debit trước entering trial giúp crash không reset retry vô hạn. U-Boot CONFIG_BOOTCOUNT_LIMIT dùng bootcount, bootlimit và altbootcmd; nếu count vượt limit thì alternate action, không tự cung cấp A/B image verification. Cần define altbootcmd thực, recovery và update system. fs bootcount có upgrade_available semantics theo config. 3 attempts B: count 3→2→1→0, lần chọn thứ tư A; confirm đúng trong lần 1 làm B stable. Nếu userspace chỉ confirm vì process alive, bad config hoặc missing persistence được promote. Model không giữ durable state across actual reboot, không truy cập env U-Boot. Vẽ persistent metadata/commit points và source config, verify boot identity health; safe rollback simulation và guest integration separate."
+    },
+    {
+      "id": "t47-c6",
+      "topic": "Artifact identity, signature và licensing",
+      "front": "Artifact identity, signature và licensing: giải thích cơ chế, ví dụ và biên?",
+      "back": "SHA-256 content digest dùng manifest của exact build; nếu attacker thay cả image và unsigned manifest, verification hash đơn thuần vẫn pass. Authenticity cần signature trusted public key/certificate và trust policy/quy trình key management, version rollback policy riêng. Kernel module signing facility xác minh signed module theo keys/config, không tự verify rootfs/app; enforcement tùy kernel. Không paste private signing key; CI secret policy. Buildroot legal-info và Yocto manifest/SBOM giúp thu license/source obligations, cần người có trách nhiệm review. release.py hashes file temporary candidate version1, thay bytes version2 digest khác; nó không sign hoặc verify key. /lib/modules version, image artifacts, commit, toolchain and config hashes, license files được đóng gói. Release notes phải ghi required board revision và known issues. Compare trusted manifest, source commit, toolchain/config, signature verification logs ở môi trường đúng; giữ key ngoài repository."
+    },
+    {
+      "id": "t47-c7",
+      "topic": "Resource, wear và hardening",
+      "front": "Resource, wear và hardening: giải thích cơ chế, ví dụ và biên?",
+      "back": "Log rotation cap, bounded queue, retention và disk reserve bảo vệ hệ thống. Estimate flash write amplification = physical bytes / logical bytes, không suy trực tiếp từ payload; FTL, erase blocks, wear leveling và journal khác nhau. Endurance rating vendor TBW/program-erase cycles theo workload và temperature. Service user minimal capabilities, file ownership, secure config and update policy; service sandbox theo compatibility, không đổi permissions production vô căn cứ. Payload 6.9MB trong 8h không bằng physical flash writes. Đo real block stats nếu platform cung cấp, giữ fsync frequency và log bytes; nếu wear metric không có, chỉ báo estimate và limitation. Tách dropped due retention khỏi unexplained data loss, monitor log growth. Scope permission, log cap và actual device docs/telemetry; do not claim lifespan từ synthetic benchmark."
+    },
+    {
+      "id": "t47-c8",
+      "topic": "Release notes và regression",
+      "front": "Release notes và regression: giải thích cơ chế, ví dụ và biên?",
+      "back": "Release manifest: version, source hash, config/toolchain, artifacts+digest, target matrix, licenses, test reports, limitations, known issues, required gates và rollback instructions. Tests unit/model, guest integration, HIL có boundary; flaky result không bỏ vì chạy lại xanh. Negative and regression test giúp bảo vệ fixes. Gate kiểm đầy đủ required set, status exact PASS; reviewer kiểm evidence thực, script không chứng thực data. Python gate records host PASS, guest/HW/soak/signature/rollback NOT_RUN → false. Dict all PASS fabricated chỉ unit-test positive branch, không phải release status. Sau thay soak_8h FAIL đúng gate false. Tag candidate là khác release approved, không publish qualified product nếu mandatory pending. Checklist review independent, sign-off theo team, test report và known issues; release gate có proof cho từng PASS."
+    },
+    {
+      "id": "t47-c9",
+      "topic": "Reliability requirement và acceptance gate",
+      "front": "Dự đoán / debug: Guest và soak NOT_RUN",
+      "back": "Gate requires exact PASS, missing evidence khác failed behavior. Check required status, test manifest. Không được suy: Host PASS thay toàn bộ gate."
+    },
+    {
+      "id": "t47-c10",
+      "topic": "Endurance và trend",
+      "front": "Dự đoán / debug: Chín hourly rows synthetic",
+      "back": "Không có elapsed 8h, source proof hoặc actual sample. So start/end, run logs, actual metrics. Không được suy: Bảng thời gian đẹp là evidence soak."
+    },
+    {
+      "id": "t47-c11",
+      "topic": "Fault matrix và kiểm phục hồi",
+      "front": "Dự đoán / debug: Sensor fault trong trial",
+      "back": "Health false, attempts giới hạn, stable không đổi. Test choose/confirm và identity/health. Không được suy: Coi app alive là confirm."
+    },
+    {
+      "id": "t47-c12",
+      "topic": "Power loss, persistence và filesystem",
+      "front": "Dự đoán / debug: Crash lúc rename",
+      "back": "fsync file, rename, dir sync và failure cut points. Kiểm source FS và VM/mock cut points. Không được suy: Atomic rename bảo đảm power-loss durability."
+    },
+    {
+      "id": "t47-c13",
+      "topic": "A/B slot, bootcount và health confirmation",
+      "front": "Dự đoán / debug: Trial attempts=0",
+      "back": "Debit trước thử B, không còn budget. Assert 3 B rồi A, confirm healthy B. Không được suy: Boot B vô hạn tới khi thành công."
+    },
+    {
+      "id": "t47-c14",
+      "topic": "Artifact identity, signature và licensing",
+      "front": "Dự đoán / debug: Image và unsigned hash cùng bị thay",
+      "back": "Expected digest phải trusted, signature policy riêng. Validate trusted signature/toolchain identity, hash sanity. Không được suy: File SHA256 đủ chứng minh vendor."
+    },
+    {
+      "id": "t47-c15",
+      "topic": "Resource, wear và hardening",
+      "front": "Dự đoán / debug: Log/flash bytes tăng",
+      "back": "Logical bytes không phải physical write amp, retention may cap. Actual device stats và datasheet; scope estimate. Không được suy: Nhân payload với tuổi thọ đo flash."
+    },
+    {
+      "id": "t47-c16",
+      "topic": "Release notes và regression",
+      "front": "Dự đoán / debug: Một record mất không giải thích",
+      "back": "No-silent-loss là gate, không chọn report đẹp hơn. Reconcile sequence/counters, preserve logs, test negative. Không được suy: Bỏ sample khỏi denominator."
+    },
+    {
+      "id": "t47-c17",
+      "topic": "Evidence",
+      "front": "Host model chứng minh tới đâu?",
+      "back": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t47-c18",
+      "topic": "Evidence",
+      "front": "Cần kiểm gì trước khi chấp nhận case 1?",
+      "back": "Gate requires exact PASS, missing evidence khác failed behavior. Lập required gate trước release, có owner, test ID, environment, result, artifact link, unresolved risks."
+    },
+    {
+      "id": "t47-c19",
+      "topic": "Engineering",
+      "front": "Quy trình independent challenge?",
+      "back": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Bỏ persisted condition trong confirm: disk test fail vì promote B. Bỏ identity test: config fail. Gate đổi all thành any: thiếu mandatory không còn chặn, assertion negative fail. Trend xóa unexplained_loss: fault fail detection. Chỉ sửa trên copy rồi restore."
+    },
+    {
+      "id": "t47-c20",
+      "topic": "Model",
+      "front": "Bất biến trong mã model?",
+      "back": "choose() nếu không trial thì stable; nếu attempts=0 bỏ trial, trả stable; nếu còn debit rồi trả candidate. confirm() chỉ promote khi trial && identity && healthy && persisted. Main for five events, three choices B, confirmation false hoặc absent, thứ tư A; positive confirm B. Đây là RAM state, không atomic write metadata, không actual bootcount/rollback. release.py hashlib.file_digest requires Python3.11, temp file byte change; trend uses fixed example loss=0 and RSS<=8192 KiB, not slope or endurance; fixture rows 0..8 synthetic. Gate all statuses exact PASS; missing fail. Positive synthetic dict chỉ test function. Không dùng production artifact hoặc secret. Để thành integration real cần boot slot data durable, verified image, service confirmation và recovery tested. PASS fixture: sensor/disk/process/reboot/config -> stable A; PASS: confirmation commits B; five fault fixtures remain A; PASS: tamper, unexplained loss, missing and failed gate detected; release NOT qualified"
+    },
+    {
+      "id": "t47-c21",
+      "topic": "Engineering",
+      "front": "Vì sao negative và regression cần tách?",
+      "back": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Bỏ persisted condition trong confirm: disk test fail vì promote B. Bỏ identity test: config fail. Gate đổi all thành any: thiếu mandatory không còn chặn, assertion negative fail. Trend xóa unexplained_loss: fault fail detection. Chỉ sửa trên copy rồi restore."
+    }
+  ]
+}

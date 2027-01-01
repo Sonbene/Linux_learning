@@ -371,3 +371,27 @@ it('publishes T43 telemetry collector and exact downloadable source', () => {
   expect(m.markdown.match(/^\x60{3}formula$/gm)!.length).toBeGreaterThanOrEqual(2)
   expect(glossary.filter((term) => term.lesson === id).length).toBeGreaterThanOrEqual(6)
 })
+
+it('publishes all 48 chapters and exact T44–48 capstone sources', () => {
+  expect(ready.map((w) => w.id)).toEqual(
+    Array.from({ length: 48 }, (_, i) => 't' + String(i + 1).padStart(2, '0')),
+  )
+  for (const [index, script] of ['recover.py', 'evidence.py', 'ab.py', 'release.py', 'handoff.py'].entries()) {
+    const id = 't' + (44 + index)
+    const m = modules[id]!
+    expect(m.markdown.match(/^## /gm)).toHaveLength(26)
+    expect(m.markdown.split(/\s+/).length).toBeGreaterThanOrEqual(5000)
+    const blocks = [...m.markdown.matchAll(/^\x60{3}(?:c|python|makefile)\n([\s\S]*?)^\x60{3}/gm)].map(
+      ([, body]) => body.trim(),
+    )
+    for (const file of ['model.c', script, 'Makefile'])
+      expect(blocks, id + '/' + file).toContain(readFileSync('labs/' + id + '/' + file, 'utf8').trim())
+    expect(m.labs).toHaveLength(3)
+    expect(m.quiz).toHaveLength(21)
+    expect(m.cards).toHaveLength(21)
+    expect(m.interviews).toHaveLength(8)
+    expect(m.markdown.match(/^\x60{3}flow$/gm)!.length).toBeGreaterThanOrEqual(3)
+    expect(m.markdown.match(/^\x60{3}formula$/gm)!.length).toBeGreaterThanOrEqual(2)
+    expect(glossary.filter((term) => term.lesson === id).length).toBeGreaterThanOrEqual(6)
+  }
+})

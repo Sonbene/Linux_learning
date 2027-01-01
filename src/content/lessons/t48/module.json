@@ -1,0 +1,635 @@
+{
+  "id": "t48",
+  "summary": "Bảo vệ P5: trace data path, evidence, ADR/RCA, patch review và handoff tái lập.",
+  "objectives": [
+    "Technical presentation: requirements, architecture and trade-offs",
+    "Trace one data path from sensor to stored record",
+    "Read source, explain API/ABI and hardware boundary",
+    "Demo failure, debug method, test and reproducible environment"
+  ],
+  "diagram": [
+    [
+      "Requirements traceability",
+      "Mỗi quyết định và test phải nối về một yêu cầu cụ thể."
+    ],
+    [
+      "End-to-end data path và ABI",
+      "Giải thích một sample từ physical input đến persistent record, chỉ ra boundary và owner."
+    ],
+    [
+      "Architecture decision record (ADR)",
+      "ADR ghi tại sao chọn phương án, không chỉ mô tả code hiện tại."
+    ],
+    [
+      "Root cause analysis (RCA) và regression",
+      "Debug theo hypothesis và evidence; sửa symptom chưa đủ."
+    ],
+    [
+      "Reproducible build và handoff",
+      "Người khác làm theo README từ guest sạch và cùng version, không cần bạn ngồi cạnh."
+    ],
+    [
+      "Review code do AI tạo và upstream workflow",
+      "AI có thể viết code plausible nhưng chưa hiểu API version, context và invariant."
+    ]
+  ],
+  "interviews": [
+    "Giải thích Requirements traceability; cơ chế, giới hạn và ví dụ?",
+    "Giải thích End-to-end data path và ABI; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Architecture decision record (ADR); cơ chế, giới hạn và ví dụ?",
+    "Giải thích Root cause analysis (RCA) và regression; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Reproducible build và handoff; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Review code do AI tạo và upstream workflow; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Demo và bảo vệ kỹ thuật; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Rubric, mandatory gates và career plan; cơ chế, giới hạn và ví dụ?"
+  ],
+  "check": [
+    "Requirements traceability — giải thích cơ chế và kiểm",
+    "End-to-end data path và ABI — giải thích cơ chế và kiểm",
+    "Architecture decision record (ADR) — giải thích cơ chế và kiểm",
+    "Root cause analysis (RCA) và regression — giải thích cơ chế và kiểm",
+    "Reproducible build và handoff — giải thích cơ chế và kiểm",
+    "Review code do AI tạo và upstream workflow — giải thích cơ chế và kiểm"
+  ],
+  "ai": "Nhận định AI cần review: Requirement có link code là coi như đã verify. Kiểm bằng source đúng tag, model âm và independent oracle. Tạo table requirement, assumption, test, tier, expected, actual, status, evidence hash và unresolved; kiểm missing links.",
+  "resources": [
+    [
+      "Linux submitting patches v6.12",
+      "https://docs.kernel.org/6.12/process/submitting-patches.html"
+    ],
+    [
+      "Linux patch submission checklist",
+      "https://docs.kernel.org/6.12/process/submit-checklist.html"
+    ],
+    [
+      "Linux MAINTAINERS v6.12",
+      "https://github.com/torvalds/linux/blob/v6.12/MAINTAINERS"
+    ],
+    [
+      "Git format-patch",
+      "https://git-scm.com/docs/git-format-patch"
+    ],
+    [
+      "Buildroot manual",
+      "https://buildroot.org/downloads/manual/manual.html"
+    ],
+    [
+      "Reproducible Builds",
+      "https://reproducible-builds.org/docs/"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t48-l1",
+      "title": "Kiểm model: P5 • bảo vệ kỹ thuật",
+      "goal": "Chứng minh người khác có thể tái lập và bản thân chịu trách nhiệm kỹ thuật.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python 3.11 trở lên. Dùng bản copy; không root, không tác động board.",
+      "tools": "GCC, Make, notebook",
+      "minutes": 60,
+      "commands": "cd labs/t48\nmake check",
+      "steps": [
+        "Dự đoán các assertion/output, ghi state trước/sau.",
+        "Chạy make check ghi actual.",
+        "Thử mutation trong bản sao, sửa và kiểm lại."
+      ],
+      "expected": "PASS: 80/100 threshold; mandatory gates dominate score; PASS: handoff shape, tier mismatch, missing and tampered evidence; qualification NOT RUN",
+      "why": "model.c struct defense gồm five scores và mandatory booleans; pass rejects out-of-range trước sum (unsigned safe vì ranges), >=80, AND all flags. Test 80/79, 100/honesty false, loss false, architecture21. Không auto-grade chứng cứ thật. handoff.py REQUIRED exact filenames two ADR, RCA, tests, reproduce; read temp fixture text, hash, validate tier and file existence, same digest. Negative missing manifest, missing file, tampered, tier mismatch. Fixture writes \"Synthetic template only; actual evidence NOT RUN\". Tier strings có thể forged nếu author không trung thực; validator chỉ shape/integrity, không authentication hoặc review nội dung. Production evidence manifest cần trusted storage/signature và actual reviewer. Per artifact thực tế có tier riêng, fixture dùng một claimed tier cho toàn bundle để minh họa mismatch.",
+      "pitfall": "Link code đủ verify.",
+      "debug": "Kiểm R ID→case→result và actual artifact.",
+      "criteria": [
+        "Prediction khớp oracle",
+        "Có một negative và repaired PASS"
+      ],
+      "extra": "Chọn một requirement T43–47, tạo mini portfolio gồm architecture diagram, exact source/caller, reproducible command, negative regression, two ADRs và one RCA. Tự bảo vệ 20 phút trước người review; yêu cầu đổi một assumption, sửa test trong 15 phút. Ghi 3 gaps và plan 2 tuần tiếp theo, không chấm thay nếu chưa thực hiện.",
+      "hints": [
+        "Mỗi quyết định và test phải nối về một yêu cầu cụ thể.",
+        "Kiểm R ID→case→result và actual artifact."
+      ],
+      "solution": "PASS: 80/100 threshold; mandatory gates dominate score; PASS: handoff shape, tier mismatch, missing and tampered evidence; qualification NOT RUN Bỏ honest hoặc no_silent_loss khỏi pass(), high score negative fail. Bỏ SHA check trong Python, tamper test fail. Bỏ required set check, missing RCA negative fail. Không cung cấp giả evidence để đạt rubric."
+    },
+    {
+      "id": "t48-l2",
+      "title": "Source walk và phản ví dụ: Root cause analysis (RCA) và regression",
+      "goal": "Lần theo contract thật và giới hạn.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python 3.11 trở lên. Dùng bản copy; không root, không tác động board.",
+      "tools": "Source upstream, tài liệu chính thức, notebook",
+      "minutes": 60,
+      "commands": "# Đọc source đúng tag; xem link ở phần tài liệu\ncd labs/t48\nmake check",
+      "steps": [
+        "Tra hai reference và tìm caller/config.",
+        "So tình huống 3/4 với source, xác định nơi update state.",
+        "Viết table assumptions/evidence/limit."
+      ],
+      "expected": "RCA có repro và regression",
+      "why": "Watermark/order guard trước streak.",
+      "pitfall": "Reboot xong là sửa root cause.",
+      "debug": "Test seq4 lặp, then GOOD samples; source diff.",
+      "criteria": [
+        "Có ít nhất hai nguồn",
+        "Nêu đúng assumption và phản ví dụ"
+      ],
+      "extra": "Tự review toàn bộ diff có AI và giải thích thay đổi",
+      "hints": [
+        "Debug theo hypothesis và evidence; sửa symptom chưa đủ.",
+        "Test seq4 lặp, then GOOD samples; source diff."
+      ],
+      "solution": "Watermark/order guard trước streak. Test seq4 lặp, then GOOD samples; source diff."
+    },
+    {
+      "id": "t48-l4",
+      "title": "Kiểm chứng tích hợp: Rubric, mandatory gates và career plan",
+      "goal": "Release, demo, test report, 2 ADR, RCA và rubric đạt 80/100, không vi phạm điều kiện bắt buộc",
+      "env": "Guest Linux/board riêng nếu có; không có thì offline/source review, ghi PENDING.",
+      "tools": "Notebook, tool theo tài liệu",
+      "minutes": 90,
+      "commands": "# Xem lệnh và điều kiện tại phần lab 2/3 của bài\ncd labs/t48\nmake check",
+      "steps": [
+        "Lập baseline với version/config, giữ hash.",
+        "Thực hiện thao tác được phép trong môi trường lab hoặc vẽ plan nếu thiếu.",
+        "So evidence và nêu recovery/limitation."
+      ],
+      "expected": "Defense fail",
+      "why": "Mandatory condition vượt điểm tổng.",
+      "pitfall": "Bù điểm implementation.",
+      "debug": "Gate test high score/no_silent_loss false, report unresolved.",
+      "criteria": [
+        "Evidence table có version",
+        "Không bịa guest/board result"
+      ],
+      "extra": "Thi tháng 12, bảo vệ 20 phút không AI, gắn tag nếu đạt",
+      "hints": [
+        "Điểm là phản hồi kỹ năng, không phải giấy chứng nhận và không bù evidence giả.",
+        "Gate test high score/no_silent_loss false, report unresolved."
+      ],
+      "solution": "Mandatory condition vượt điểm tổng. Lab 2: viết adr1.md, adr2.md, rca.md, tests.md, reproduce.md theo section trên; thêm artifact manifest (sha256sum file), status và tier cho từng evidence. Dùng bản copy, không đưa private logs, account/passwords, signing keys, device IDs nhạy cảm vào portfolio. Review Linux v6.12 MAINTAINERS, submitting-patches và submit-checklist; git diff --check, git show --stat; git format-patch --stdout -1 > /tmp/elm-review.patch trong repo của chính bạn nếu cần local patch, không send, không ký thay người khác. Lab 3: từ guest sạch thực sự chạy README, ghi uname/compiler/dependencies/tag, make check hoặc guest boot chỉ khi artifact đúng; xem T42–47 các gates chưa run. Chuẩn bị demo 5 phút và bảo vệ 20 phút không AI, reviewer hỏi một fault variation. Nếu chưa có board/8h soak, gắn NOT_RUN rõ và không tag qualified release. Nếu chỉ có SIM, có thể tag teaching demo scope riêng theo quyết định người học."
+    }
+  ],
+  "challenge": {
+    "id": "t48-l3",
+    "title": "Thử thách độc lập: P5 • bảo vệ kỹ thuật",
+    "goal": "Chọn một requirement T43–47, tạo mini portfolio gồm architecture diagram, exact source/caller, reproducible command, negative regression, two ADRs và one RCA. Tự bảo vệ 20 phút trước người review; yêu cầu đổi một assumption, sửa test trong 15 phút. Ghi 3 gaps và plan 2 tuần tiếp theo, không chấm thay nếu chưa thực hiện.",
+    "env": "Linux/WSL2/VM, GCC, Make, Python 3.11 trở lên. Dùng bản copy; không root, không tác động board.",
+    "tools": "GCC, Make, notebook",
+    "minutes": 80,
+    "commands": "cd labs/t48\nmake check",
+    "steps": [
+      "Viết prediction và test thêm trước khi xem hint.",
+      "Tái hiện mutation trong copy, ghi failure.",
+      "Sửa, chạy lại; viết RCA và giới hạn."
+    ],
+    "expected": "PASS: 80/100 threshold; mandatory gates dominate score; PASS: handoff shape, tier mismatch, missing and tampered evidence; qualification NOT RUN; test bổ sung phải bắt lỗi.",
+    "why": "model.c struct defense gồm five scores và mandatory booleans; pass rejects out-of-range trước sum (unsigned safe vì ranges), >=80, AND all flags. Test 80/79, 100/honesty false, loss false, architecture21. Không auto-grade chứng cứ thật. handoff.py REQUIRED exact filenames two ADR, RCA, tests, reproduce; read temp fixture text, hash, validate tier and file existence, same digest. Negative missing manifest, missing file, tampered, tier mismatch. Fixture writes \"Synthetic template only; actual evidence NOT RUN\". Tier strings có thể forged nếu author không trung thực; validator chỉ shape/integrity, không authentication hoặc review nội dung. Production evidence manifest cần trusted storage/signature và actual reviewer. Per artifact thực tế có tier riêng, fixture dùng một claimed tier cho toàn bundle để minh họa mismatch.",
+    "pitfall": "Bù điểm implementation.",
+    "debug": "Gate test high score/no_silent_loss false, report unresolved.",
+    "criteria": [
+      "Test thêm có independent oracle",
+      "Negative/repaired logs"
+    ],
+    "extra": "Thi tháng 12, bảo vệ 20 phút không AI, gắn tag nếu đạt",
+    "hints": [
+      "Điểm là phản hồi kỹ năng, không phải giấy chứng nhận và không bù evidence giả.",
+      "Bỏ honest hoặc no_silent_loss khỏi pass(), high score negative fail. Bỏ SHA check trong Python, tamper test fail. Bỏ required set check, missing RCA negative fail. Không cung cấp giả evidence để đạt rubric."
+    ],
+    "solution": "Bỏ honest hoặc no_silent_loss khỏi pass(), high score negative fail. Bỏ SHA check trong Python, tamper test fail. Bỏ required set check, missing RCA negative fail. Không cung cấp giả evidence để đạt rubric."
+  },
+  "quiz": [
+    {
+      "id": "t48-q1",
+      "type": "Chọn một",
+      "topic": "Requirements traceability",
+      "prompt": "Nhận định chính xác về Requirements traceability trong chương này?",
+      "options": [
+        "Mỗi quyết định và test phải nối về một yêu cầu cụ thể.",
+        "Requirement có link code là coi như đã verify.",
+        "Giải thích một sample từ physical input đến persistent record, chỉ ra boundary và owner."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Traceability matrix nối ID yêu cầu→design component→implementation/module/version→test case và result→evidence artifact. Functional requirement khác non-functional (deadline, memory, data integrity) và assumption (sensor rate, board, storage). Test positive, boundary, negative và failure/recovery riêng. Giữ requirement revisions; khi thay freshness 500ms thành 200ms, test exact boundary và queue budget phải update đồng thời. Không dùng test ID thay cho bằng chứng run. R-FRESH-01: report stale khi no fresh sample >=500ms. T44 advance fake test 529/530, unit PASS. Guest integration phải kiểm age dưới load và actual clock domain, HW nếu yêu cầu. R-LOSS-01: produced=persisted+queued+dropped theo session, T43 replay và T47 soak; actual soak NOT RUN chưa release. Tạo table requirement, assumption, test, tier, expected, actual, status, evidence hash và unresolved; kiểm missing links."
+    },
+    {
+      "id": "t48-q2",
+      "type": "Chọn một",
+      "topic": "End-to-end data path và ABI",
+      "prompt": "Nhận định chính xác về End-to-end data path và ABI trong chương này?",
+      "options": [
+        "Driver đọc trả 22°C thành công chứng minh record đã bền vững trên flash.",
+        "ADR ghi tại sao chọn phương án, không chỉ mô tả code hiện tại.",
+        "Giải thích một sample từ physical input đến persistent record, chỉ ra boundary và owner."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "T45 I2C controller tạo transaction, client driver hwmon exposes temp*_input; bus data có encoding/endianness/units. Kernel VFS/sysfs read vào user buffer với text ABI; adapter parse range, timestamp/session và sequence; T43 wire explicit little-endian 24B + checksum; parser validate và bounded FIFO; writer write_all/sync/rotation, persist counter và scanner; consumer query health T44. API function interface khác ABI binary/text contract. Hardware driver context/lifetime, IRQ/DMA, error, userspace scheduling và fsync durability khác nhau. Sample 22000 milli°C từ đúng hwmon device; user conversion không dùng float representation tùy tiện; seq=42, boot session S, timestamp t. Nếu sensor stale, health mark, không gửi last-good như valid. Nếu disk fail after partial, counter uncertain và reconcile. Bảo vệ từng edge: ai sở hữu bytes, khi nào valid, lỗi chuyển state nào. Vẽ path và error branches; trace exact source tag/caller, unit/guest/board evidence tại mỗi boundary."
+    },
+    {
+      "id": "t48-q3",
+      "type": "Chọn một",
+      "topic": "Architecture decision record (ADR)",
+      "prompt": "Nhận định chính xác về Architecture decision record (ADR) trong chương này?",
+      "options": [
+        "Debug theo hypothesis và evidence; sửa symptom chưa đủ.",
+        "ADR ghi tại sao chọn phương án, không chỉ mô tả code hiện tại.",
+        "ADR chỉ là tài liệu hợp thức hóa lựa chọn sau khi code xong."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Mẫu ADR: ID/title/status/date/context và requirements, options với trade-offs, decision, consequences/risk, validation plan, revisit triggers. Decision có thể superseded bởi measurement mới; giữ lịch sử, không sửa quá khứ để hợp claim. ADR1 lựa chọn queue drop vs block, ADR2 batch size/durability hoặc service deployment. Quan trọng tiêu chí đo và alternative rejected with reasons. ADR-001 bounded queue64 drop-new vs block: protect acquisition thread/memory nhưng dữ liệu mới mất khi overload; counter and health expose drops; nếu requirement latest-wins thì drop-old hoặc coalesce phải xem lại. ADR-002 batch16 giảm syscall nhưng T46 p99 tăng có thể giữ A; quyết định pending real storage evidence, không chọn vì trend fixture. Có ít nhất 2 options, explicit downside, evidence, revisit condition và requirement link."
+    },
+    {
+      "id": "t48-q4",
+      "type": "Chọn một",
+      "topic": "Root cause analysis (RCA) và regression",
+      "prompt": "Nhận định chính xác về Root cause analysis (RCA) và regression trong chương này?",
+      "options": [
+        "Debug theo hypothesis và evidence; sửa symptom chưa đủ.",
+        "Sau reboot hết symptom nên root cause đã giải quyết.",
+        "Người khác làm theo README từ guest sạch và cùng version, không cần bạn ngồi cạnh."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "RCA ghi timeframe/run ID/environment, expected vs actual, severity/impact, observed evidence, hypothesis tree, discriminating tests, root cause confirmed vs suspected, corrective change và regression, preventive actions. Distinguish trigger from underlying design defect. Preserve logs trước restart, giảm input reproducer. Không đổ lỗi board/compiler khi chưa chứng minh. Nếu root cause unknown, report unknown và plan tiếp. Lỗi duplicate seq được đếm như recovery tốt: T44 scenario seq4 duplicate. Reproducer valid seq4 rồi repeat; expected DEGRADED và streak0, actual RUNNING nếu bỏ sequence guard. Test fail trước patch, pass sau sửa; kiểm valid seq5–7 không regression. Nguyên nhân giả định policy update watermark/streak sai, không phải hardware lỗi. Minimal repro, before/after assertion/log, source diff, counterexample và regression; không tự viết log fake."
+    },
+    {
+      "id": "t48-q5",
+      "type": "Chọn một",
+      "topic": "Reproducible build và handoff",
+      "prompt": "Nhận định chính xác về Reproducible build và handoff trong chương này?",
+      "options": [
+        "README có command và expected output đủ để chứng nhận reproducibility.",
+        "AI có thể viết code plausible nhưng chưa hiểu API version, context và invariant.",
+        "Người khác làm theo README từ guest sạch và cùng version, không cần bạn ngồi cạnh."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Handoff cần repository/tag/commit, host prerequisites, dependency versions, toolchain target triple, kernel config, build commands, artifact manifest, how to run/test, expected outputs, troubleshooting/recovery, license and known issues. Reproducible build byte-for-byte khác reproducible behavior; timestamps/toolchain paths có thể ảnh hưởng. Buildroot/Yocto pin inputs và cache policy; không claim identical outputs nếu chưa compare. Onboarding không dùng absolute paths máy riêng hoặc secret. Trong fresh VM, clone đúng tag và verify source, make check lab, build image chỉ khi deps/config artifact available, run QEMU đúng machine. Ghi command return status và actual logs. Handoff validator checks five file names, SHA256 and tier; không thực hiện fresh VM. README nên ghi NOT RUN các thao tác thiếu environment. Người thứ hai hoặc clean guest chạy, lưu versions/hash/exit codes, compare output hợp đồng; fail nếu missing dependency."
+    },
+    {
+      "id": "t48-q6",
+      "type": "Chọn một",
+      "topic": "Review code do AI tạo và upstream workflow",
+      "prompt": "Nhận định chính xác về Review code do AI tạo và upstream workflow trong chương này?",
+      "options": [
+        "Demo có lỗi và phục hồi, trình bày honest result chứ không chỉ video happy path.",
+        "AI có thể viết code plausible nhưng chưa hiểu API version, context và invariant.",
+        "AI nói compile được thì code phù hợp Linux kernel và upstream."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Review diff nhỏ theo requirements; đọc caller/actual source đúng tag thay vì trust summary; check bounds, lifetime, locking, sleep context, uaccess/ABI, error cleanup, ordering/DMA, security and licensing. Test negative trước fix. Với upstream Linux, MAINTAINERS và scripts/get_maintainer.pl định hướng subsystem; submitting-patches/checklist, commit message problem+why+test, split independent changes, each commit buildable. git format-patch tạo mail-ready patches, không tự gửi; DCO Signed-off-by chỉ thêm nếu có quyền và đồng ý, không giả chữ ký. AI đề xuất bỏ checksum/order vì UART thường tin cậy hoặc xóa persisted gate để demo xanh. Review tìm contract T43/T44, mutation cho checksum, duplicate và storage fail; giữ evidence. git diff --check, git show, git log, git format-patch --stdout -1 > local.patch trong repo của bạn; không gửi private source lên AI. Kiểm source version, test build/runtime bounds, negative/repair, license and diff; reviewer giải thích từng hunk không nhìn AI."
+    },
+    {
+      "id": "t48-q7",
+      "type": "Chọn một",
+      "topic": "Demo và bảo vệ kỹ thuật",
+      "prompt": "Nhận định chính xác về Demo và bảo vệ kỹ thuật trong chương này?",
+      "options": [
+        "Demo có lỗi và phục hồi, trình bày honest result chứ không chỉ video happy path.",
+        "Demo hoàn hảo trong SIM nên có thể ghi CV đã bring-up board thật.",
+        "Điểm là phản hồi kỹ năng, không phải giấy chứng nhận và không bù evidence giả."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Demo 5 phút: 0–1 requirement/scope; 1–2 normal data path; 2–3 fault injection mock/guest; 3–4 recovery and counters; 4–5 evidence and limitations. Bảo vệ 20 phút: 4 architecture, 4 source walk, 4 debugging/negative case, 4 performance/rollback, 4 questions/next steps. Dùng deck/README và actual logs có tag; nếu live fail, show saved actual run và explain environment, không pretend live. Không yêu cầu board nếu tier SIM, nhưng không claim HW. Trình bày sample 0x48 -> hwmon -> record -> file, inject torn tail trên temp, scanner prefix, state machine recovery. Cho reviewer đổi GOOD=4 hoặc deadline, bạn tự update tests và chỉ ra related requirement, không hỏi AI. Nếu còn HW/soak pending, nói thiếu điều kiện và chọn phép đo tiếp theo. Chuẩn bị timeline, evidence tiers, live commands in copy và fallback log đã thực sự thu, rubric independent review."
+    },
+    {
+      "id": "t48-q8",
+      "type": "Chọn một",
+      "topic": "Rubric, mandatory gates và career plan",
+      "prompt": "Nhận định chính xác về Rubric, mandatory gates và career plan trong chương này?",
+      "options": [
+        "Điểm 100 tự chấm hoặc quiz streak chứng minh đủ năng lực release.",
+        "Mỗi quyết định và test phải nối về một yêu cầu cụ thể.",
+        "Điểm là phản hồi kỹ năng, không phải giấy chứng nhận và không bù evidence giả."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Rubric 100: architecture20, implementation25, tests25, debug15, handoff15. Pass >=80 và mandatory traceability, no silent loss, honest measurements, reproducibility và no secrets. Score per category có anchors: full points nếu requirement/correct mechanism/test evidence độc lập; partial nếu explanation và tests incomplete; zero nếu không biết hoặc fabricated. Missing HW/soak ghi pending, product release gate T47 giữ nguyên. Model pass checks numeric and booleans, không tự xác định competence. Example 16+20+20+12+12=80, all mandatory true → pass rubric policy; handoff11=79 fail. Full100 nhưng honest=false hoặc silent loss=false vẫn fail. Reviewer có thể chấm actual, không lấy fixture scores làm điểm bạn. Sau đó chọn 1 gap driver/lifetime, build BSP hoặc hardware debug, lập dự án 2 tuần đo outcome. Kiểm evidence và reviewer sign-off, ghi gaps và plan; tag release chỉ khi gate đủ, giữ progress learning tách product qualification."
+    },
+    {
+      "id": "t48-q9",
+      "type": "Dự đoán",
+      "topic": "Requirements traceability",
+      "prompt": "Requirement thiếu test link. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Traceability fail",
+        "Link code đủ verify.",
+        "Không chứng minh durable record"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Có implementation không nối với test evidence. Kiểm R ID→case→result và actual artifact. Không được suy: Link code đủ verify."
+    },
+    {
+      "id": "t48-q10",
+      "type": "Debug",
+      "topic": "End-to-end data path và ABI",
+      "prompt": "Source sample đọc được, disk fail. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Read success nghĩa end-to-end persisted.",
+        "ADR cần trade-off",
+        "Không chứng minh durable record"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Boundary bus, sysfs, queue, writer và sync khác nhau. Trace sequence và persistence counters. Không được suy: Read success nghĩa end-to-end persisted."
+    },
+    {
+      "id": "t48-q11",
+      "type": "Tình huống",
+      "topic": "Architecture decision record (ADR)",
+      "prompt": "Batch nhanh nhưng p99 xấu. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "RCA có repro và regression",
+        "ADR cần trade-off",
+        "Giữ B vì syscall giảm."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "T46 measurement scope và deadline quyết thay đổi. Ghi options, p99/max/loss, revisit criteria. Không được suy: Giữ B vì syscall giảm."
+    },
+    {
+      "id": "t48-q12",
+      "type": "Đọc code",
+      "topic": "Root cause analysis (RCA) và regression",
+      "prompt": "Duplicate recovery bug. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "RCA có repro và regression",
+        "Reboot xong là sửa root cause.",
+        "Clean guest chưa reproducible"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Watermark/order guard trước streak. Test seq4 lặp, then GOOD samples; source diff. Không được suy: Reboot xong là sửa root cause."
+    },
+    {
+      "id": "t48-q13",
+      "type": "Dự đoán",
+      "topic": "Reproducible build và handoff",
+      "prompt": "Thiếu README dependency. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Expected output là actual run.",
+        "Reject và review",
+        "Clean guest chưa reproducible"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Artifact/build procedure phải độc lập máy tác giả. Chạy trong guest sạch, log versions/command outcomes. Không được suy: Expected output là actual run."
+    },
+    {
+      "id": "t48-q14",
+      "type": "Debug",
+      "topic": "Review code do AI tạo và upstream workflow",
+      "prompt": "Patch AI bỏ checksum. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Mandatory honesty fail",
+        "Reject và review",
+        "AI compile là đủ."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Integrity requirement, negative corrupt fixture. Mutate checksum guard, test failure, restore and test. Không được suy: AI compile là đủ."
+    },
+    {
+      "id": "t48-q15",
+      "type": "Tình huống",
+      "topic": "Demo và bảo vệ kỹ thuật",
+      "prompt": "Demo SIM nhưng claim HW. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Mandatory honesty fail",
+        "Đổi nhãn SIM thành hardware.",
+        "Defense fail"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Tier mismatch và evidence không thay thế. Check manifest labels, actual logs, physical evidence. Không được suy: Đổi nhãn SIM thành hardware."
+    },
+    {
+      "id": "t48-q16",
+      "type": "Dự đoán",
+      "topic": "Rubric, mandatory gates và career plan",
+      "prompt": "Score 100 nhưng silent loss. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Bù điểm implementation.",
+        "Traceability fail",
+        "Defense fail"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Mandatory condition vượt điểm tổng. Gate test high score/no_silent_loss false, report unresolved. Không được suy: Bù điểm implementation."
+    },
+    {
+      "id": "t48-q17",
+      "type": "Đúng / Sai",
+      "topic": "Evidence",
+      "prompt": "Có thể dùng kết quả model host để kết luận board thật có hành vi giống hệt.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t48-q18",
+      "type": "Chọn nhiều",
+      "topic": "Evidence",
+      "prompt": "Để kiểm kết luận trong tình huống đầu, chọn các bằng chứng phù hợp.",
+      "options": [
+        "Kiểm R ID→case→result và actual artifact.",
+        "Tạo table requirement, assumption, test, tier, expected, actual, status, evidence hash và unresolved; kiểm missing links.",
+        "Link code đủ verify."
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Có implementation không nối với test evidence. Tạo table requirement, assumption, test, tier, expected, actual, status, evidence hash và unresolved; kiểm missing links."
+    },
+    {
+      "id": "t48-q19",
+      "type": "Tự luận",
+      "topic": "Engineering",
+      "prompt": "Giải thích cơ chế và thiết kế test âm: Chọn một requirement T43–47, tạo mini portfolio gồm architecture diagram, exact source/caller, reproducible command, negative regression, two ADRs và one RCA. Tự bảo vệ 20 phút trước người review; yêu cầu đổi một assumption, sửa test trong 15 phút. Ghi 3 gaps và plan 2 tuần tiếp theo, không chấm thay nếu chưa thực hiện.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Bỏ honest hoặc no_silent_loss khỏi pass(), high score negative fail. Bỏ SHA check trong Python, tamper test fail. Bỏ required set check, missing RCA negative fail. Không cung cấp giả evidence để đạt rubric."
+    },
+    {
+      "id": "t48-q20",
+      "type": "Đọc code",
+      "topic": "Model",
+      "prompt": "Khi chạy model, oracle chính là gì?",
+      "options": [
+        "PASS: 80/100 threshold; mandatory gates dominate score; PASS: handoff shape, tier mismatch, missing and tampered evidence; qualification NOT RUN",
+        "Mọi output đều chứng minh hardware.",
+        "Không cần kiểm return/state."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "model.c struct defense gồm five scores và mandatory booleans; pass rejects out-of-range trước sum (unsigned safe vì ranges), >=80, AND all flags. Test 80/79, 100/honesty false, loss false, architecture21. Không auto-grade chứng cứ thật. handoff.py REQUIRED exact filenames two ADR, RCA, tests, reproduce; read temp fixture text, hash, validate tier and file existence, same digest. Negative missing manifest, missing file, tampered, tier mismatch. Fixture writes \"Synthetic template only; actual evidence NOT RUN\". Tier strings có thể forged nếu author không trung thực; validator chỉ shape/integrity, không authentication hoặc review nội dung. Production evidence manifest cần trusted storage/signature và actual reviewer. Per artifact thực tế có tier riêng, fixture dùng một claimed tier cho toàn bundle để minh họa mismatch. PASS: 80/100 threshold; mandatory gates dominate score; PASS: handoff shape, tier mismatch, missing and tampered evidence; qualification NOT RUN"
+    },
+    {
+      "id": "t48-q21",
+      "type": "Chọn nhiều",
+      "topic": "Engineering",
+      "prompt": "Chọn hai thao tác đúng khi sửa một lỗi trong model.",
+      "options": [
+        "Giữ baseline và predicted result",
+        "Thay một điều kiện, chạy negative và regression",
+        "Chỉnh assertion chỉ để báo PASS"
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Bỏ honest hoặc no_silent_loss khỏi pass(), high score negative fail. Bỏ SHA check trong Python, tamper test fail. Bỏ required set check, missing RCA negative fail. Không cung cấp giả evidence để đạt rubric."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t48-c1",
+      "topic": "Requirements traceability",
+      "front": "Requirements traceability: giải thích cơ chế, ví dụ và biên?",
+      "back": "Traceability matrix nối ID yêu cầu→design component→implementation/module/version→test case và result→evidence artifact. Functional requirement khác non-functional (deadline, memory, data integrity) và assumption (sensor rate, board, storage). Test positive, boundary, negative và failure/recovery riêng. Giữ requirement revisions; khi thay freshness 500ms thành 200ms, test exact boundary và queue budget phải update đồng thời. Không dùng test ID thay cho bằng chứng run. R-FRESH-01: report stale khi no fresh sample >=500ms. T44 advance fake test 529/530, unit PASS. Guest integration phải kiểm age dưới load và actual clock domain, HW nếu yêu cầu. R-LOSS-01: produced=persisted+queued+dropped theo session, T43 replay và T47 soak; actual soak NOT RUN chưa release. Tạo table requirement, assumption, test, tier, expected, actual, status, evidence hash và unresolved; kiểm missing links."
+    },
+    {
+      "id": "t48-c2",
+      "topic": "End-to-end data path và ABI",
+      "front": "End-to-end data path và ABI: giải thích cơ chế, ví dụ và biên?",
+      "back": "T45 I2C controller tạo transaction, client driver hwmon exposes temp*_input; bus data có encoding/endianness/units. Kernel VFS/sysfs read vào user buffer với text ABI; adapter parse range, timestamp/session và sequence; T43 wire explicit little-endian 24B + checksum; parser validate và bounded FIFO; writer write_all/sync/rotation, persist counter và scanner; consumer query health T44. API function interface khác ABI binary/text contract. Hardware driver context/lifetime, IRQ/DMA, error, userspace scheduling và fsync durability khác nhau. Sample 22000 milli°C từ đúng hwmon device; user conversion không dùng float representation tùy tiện; seq=42, boot session S, timestamp t. Nếu sensor stale, health mark, không gửi last-good như valid. Nếu disk fail after partial, counter uncertain và reconcile. Bảo vệ từng edge: ai sở hữu bytes, khi nào valid, lỗi chuyển state nào. Vẽ path và error branches; trace exact source tag/caller, unit/guest/board evidence tại mỗi boundary."
+    },
+    {
+      "id": "t48-c3",
+      "topic": "Architecture decision record (ADR)",
+      "front": "Architecture decision record (ADR): giải thích cơ chế, ví dụ và biên?",
+      "back": "Mẫu ADR: ID/title/status/date/context và requirements, options với trade-offs, decision, consequences/risk, validation plan, revisit triggers. Decision có thể superseded bởi measurement mới; giữ lịch sử, không sửa quá khứ để hợp claim. ADR1 lựa chọn queue drop vs block, ADR2 batch size/durability hoặc service deployment. Quan trọng tiêu chí đo và alternative rejected with reasons. ADR-001 bounded queue64 drop-new vs block: protect acquisition thread/memory nhưng dữ liệu mới mất khi overload; counter and health expose drops; nếu requirement latest-wins thì drop-old hoặc coalesce phải xem lại. ADR-002 batch16 giảm syscall nhưng T46 p99 tăng có thể giữ A; quyết định pending real storage evidence, không chọn vì trend fixture. Có ít nhất 2 options, explicit downside, evidence, revisit condition và requirement link."
+    },
+    {
+      "id": "t48-c4",
+      "topic": "Root cause analysis (RCA) và regression",
+      "front": "Root cause analysis (RCA) và regression: giải thích cơ chế, ví dụ và biên?",
+      "back": "RCA ghi timeframe/run ID/environment, expected vs actual, severity/impact, observed evidence, hypothesis tree, discriminating tests, root cause confirmed vs suspected, corrective change và regression, preventive actions. Distinguish trigger from underlying design defect. Preserve logs trước restart, giảm input reproducer. Không đổ lỗi board/compiler khi chưa chứng minh. Nếu root cause unknown, report unknown và plan tiếp. Lỗi duplicate seq được đếm như recovery tốt: T44 scenario seq4 duplicate. Reproducer valid seq4 rồi repeat; expected DEGRADED và streak0, actual RUNNING nếu bỏ sequence guard. Test fail trước patch, pass sau sửa; kiểm valid seq5–7 không regression. Nguyên nhân giả định policy update watermark/streak sai, không phải hardware lỗi. Minimal repro, before/after assertion/log, source diff, counterexample và regression; không tự viết log fake."
+    },
+    {
+      "id": "t48-c5",
+      "topic": "Reproducible build và handoff",
+      "front": "Reproducible build và handoff: giải thích cơ chế, ví dụ và biên?",
+      "back": "Handoff cần repository/tag/commit, host prerequisites, dependency versions, toolchain target triple, kernel config, build commands, artifact manifest, how to run/test, expected outputs, troubleshooting/recovery, license and known issues. Reproducible build byte-for-byte khác reproducible behavior; timestamps/toolchain paths có thể ảnh hưởng. Buildroot/Yocto pin inputs và cache policy; không claim identical outputs nếu chưa compare. Onboarding không dùng absolute paths máy riêng hoặc secret. Trong fresh VM, clone đúng tag và verify source, make check lab, build image chỉ khi deps/config artifact available, run QEMU đúng machine. Ghi command return status và actual logs. Handoff validator checks five file names, SHA256 and tier; không thực hiện fresh VM. README nên ghi NOT RUN các thao tác thiếu environment. Người thứ hai hoặc clean guest chạy, lưu versions/hash/exit codes, compare output hợp đồng; fail nếu missing dependency."
+    },
+    {
+      "id": "t48-c6",
+      "topic": "Review code do AI tạo và upstream workflow",
+      "front": "Review code do AI tạo và upstream workflow: giải thích cơ chế, ví dụ và biên?",
+      "back": "Review diff nhỏ theo requirements; đọc caller/actual source đúng tag thay vì trust summary; check bounds, lifetime, locking, sleep context, uaccess/ABI, error cleanup, ordering/DMA, security and licensing. Test negative trước fix. Với upstream Linux, MAINTAINERS và scripts/get_maintainer.pl định hướng subsystem; submitting-patches/checklist, commit message problem+why+test, split independent changes, each commit buildable. git format-patch tạo mail-ready patches, không tự gửi; DCO Signed-off-by chỉ thêm nếu có quyền và đồng ý, không giả chữ ký. AI đề xuất bỏ checksum/order vì UART thường tin cậy hoặc xóa persisted gate để demo xanh. Review tìm contract T43/T44, mutation cho checksum, duplicate và storage fail; giữ evidence. git diff --check, git show, git log, git format-patch --stdout -1 > local.patch trong repo của bạn; không gửi private source lên AI. Kiểm source version, test build/runtime bounds, negative/repair, license and diff; reviewer giải thích từng hunk không nhìn AI."
+    },
+    {
+      "id": "t48-c7",
+      "topic": "Demo và bảo vệ kỹ thuật",
+      "front": "Demo và bảo vệ kỹ thuật: giải thích cơ chế, ví dụ và biên?",
+      "back": "Demo 5 phút: 0–1 requirement/scope; 1–2 normal data path; 2–3 fault injection mock/guest; 3–4 recovery and counters; 4–5 evidence and limitations. Bảo vệ 20 phút: 4 architecture, 4 source walk, 4 debugging/negative case, 4 performance/rollback, 4 questions/next steps. Dùng deck/README và actual logs có tag; nếu live fail, show saved actual run và explain environment, không pretend live. Không yêu cầu board nếu tier SIM, nhưng không claim HW. Trình bày sample 0x48 -> hwmon -> record -> file, inject torn tail trên temp, scanner prefix, state machine recovery. Cho reviewer đổi GOOD=4 hoặc deadline, bạn tự update tests và chỉ ra related requirement, không hỏi AI. Nếu còn HW/soak pending, nói thiếu điều kiện và chọn phép đo tiếp theo. Chuẩn bị timeline, evidence tiers, live commands in copy và fallback log đã thực sự thu, rubric independent review."
+    },
+    {
+      "id": "t48-c8",
+      "topic": "Rubric, mandatory gates và career plan",
+      "front": "Rubric, mandatory gates và career plan: giải thích cơ chế, ví dụ và biên?",
+      "back": "Rubric 100: architecture20, implementation25, tests25, debug15, handoff15. Pass >=80 và mandatory traceability, no silent loss, honest measurements, reproducibility và no secrets. Score per category có anchors: full points nếu requirement/correct mechanism/test evidence độc lập; partial nếu explanation và tests incomplete; zero nếu không biết hoặc fabricated. Missing HW/soak ghi pending, product release gate T47 giữ nguyên. Model pass checks numeric and booleans, không tự xác định competence. Example 16+20+20+12+12=80, all mandatory true → pass rubric policy; handoff11=79 fail. Full100 nhưng honest=false hoặc silent loss=false vẫn fail. Reviewer có thể chấm actual, không lấy fixture scores làm điểm bạn. Sau đó chọn 1 gap driver/lifetime, build BSP hoặc hardware debug, lập dự án 2 tuần đo outcome. Kiểm evidence và reviewer sign-off, ghi gaps và plan; tag release chỉ khi gate đủ, giữ progress learning tách product qualification."
+    },
+    {
+      "id": "t48-c9",
+      "topic": "Requirements traceability",
+      "front": "Dự đoán / debug: Requirement thiếu test link",
+      "back": "Có implementation không nối với test evidence. Kiểm R ID→case→result và actual artifact. Không được suy: Link code đủ verify."
+    },
+    {
+      "id": "t48-c10",
+      "topic": "End-to-end data path và ABI",
+      "front": "Dự đoán / debug: Source sample đọc được, disk fail",
+      "back": "Boundary bus, sysfs, queue, writer và sync khác nhau. Trace sequence và persistence counters. Không được suy: Read success nghĩa end-to-end persisted."
+    },
+    {
+      "id": "t48-c11",
+      "topic": "Architecture decision record (ADR)",
+      "front": "Dự đoán / debug: Batch nhanh nhưng p99 xấu",
+      "back": "T46 measurement scope và deadline quyết thay đổi. Ghi options, p99/max/loss, revisit criteria. Không được suy: Giữ B vì syscall giảm."
+    },
+    {
+      "id": "t48-c12",
+      "topic": "Root cause analysis (RCA) và regression",
+      "front": "Dự đoán / debug: Duplicate recovery bug",
+      "back": "Watermark/order guard trước streak. Test seq4 lặp, then GOOD samples; source diff. Không được suy: Reboot xong là sửa root cause."
+    },
+    {
+      "id": "t48-c13",
+      "topic": "Reproducible build và handoff",
+      "front": "Dự đoán / debug: Thiếu README dependency",
+      "back": "Artifact/build procedure phải độc lập máy tác giả. Chạy trong guest sạch, log versions/command outcomes. Không được suy: Expected output là actual run."
+    },
+    {
+      "id": "t48-c14",
+      "topic": "Review code do AI tạo và upstream workflow",
+      "front": "Dự đoán / debug: Patch AI bỏ checksum",
+      "back": "Integrity requirement, negative corrupt fixture. Mutate checksum guard, test failure, restore and test. Không được suy: AI compile là đủ."
+    },
+    {
+      "id": "t48-c15",
+      "topic": "Demo và bảo vệ kỹ thuật",
+      "front": "Dự đoán / debug: Demo SIM nhưng claim HW",
+      "back": "Tier mismatch và evidence không thay thế. Check manifest labels, actual logs, physical evidence. Không được suy: Đổi nhãn SIM thành hardware."
+    },
+    {
+      "id": "t48-c16",
+      "topic": "Rubric, mandatory gates và career plan",
+      "front": "Dự đoán / debug: Score 100 nhưng silent loss",
+      "back": "Mandatory condition vượt điểm tổng. Gate test high score/no_silent_loss false, report unresolved. Không được suy: Bù điểm implementation."
+    },
+    {
+      "id": "t48-c17",
+      "topic": "Evidence",
+      "front": "Host model chứng minh tới đâu?",
+      "back": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t48-c18",
+      "topic": "Evidence",
+      "front": "Cần kiểm gì trước khi chấp nhận case 1?",
+      "back": "Có implementation không nối với test evidence. Tạo table requirement, assumption, test, tier, expected, actual, status, evidence hash và unresolved; kiểm missing links."
+    },
+    {
+      "id": "t48-c19",
+      "topic": "Engineering",
+      "front": "Quy trình independent challenge?",
+      "back": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Bỏ honest hoặc no_silent_loss khỏi pass(), high score negative fail. Bỏ SHA check trong Python, tamper test fail. Bỏ required set check, missing RCA negative fail. Không cung cấp giả evidence để đạt rubric."
+    },
+    {
+      "id": "t48-c20",
+      "topic": "Model",
+      "front": "Bất biến trong mã model?",
+      "back": "model.c struct defense gồm five scores và mandatory booleans; pass rejects out-of-range trước sum (unsigned safe vì ranges), >=80, AND all flags. Test 80/79, 100/honesty false, loss false, architecture21. Không auto-grade chứng cứ thật. handoff.py REQUIRED exact filenames two ADR, RCA, tests, reproduce; read temp fixture text, hash, validate tier and file existence, same digest. Negative missing manifest, missing file, tampered, tier mismatch. Fixture writes \"Synthetic template only; actual evidence NOT RUN\". Tier strings có thể forged nếu author không trung thực; validator chỉ shape/integrity, không authentication hoặc review nội dung. Production evidence manifest cần trusted storage/signature và actual reviewer. Per artifact thực tế có tier riêng, fixture dùng một claimed tier cho toàn bundle để minh họa mismatch. PASS: 80/100 threshold; mandatory gates dominate score; PASS: handoff shape, tier mismatch, missing and tampered evidence; qualification NOT RUN"
+    },
+    {
+      "id": "t48-c21",
+      "topic": "Engineering",
+      "front": "Vì sao negative và regression cần tách?",
+      "back": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Bỏ honest hoặc no_silent_loss khỏi pass(), high score negative fail. Bỏ SHA check trong Python, tamper test fail. Bỏ required set check, missing RCA negative fail. Không cung cấp giả evidence để đạt rubric."
+    }
+  ]
+}

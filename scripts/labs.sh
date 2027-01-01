@@ -278,3 +278,13 @@ cd ../t42
 make check
 cd ../t43
 make check
+cd ../t44
+make check
+cd ../t45
+make check
+cd ../t46
+make check
+cd ../t47
+make check
+cd ../t48
+make check

@@ -1,0 +1,635 @@
+{
+  "id": "t44",
+  "summary": "Error policy, freshness, bounded backoff, supervisor và recovery qua restart.",
+  "objectives": [
+    "Error taxonomy, timeout, retry/backoff and bounded queues",
+    "State machine: init/running/degraded/recovering/stopped",
+    "Watchdog, process supervisor and restart lifecycle",
+    "Crash-consistent storage, invalid record and recovery"
+  ],
+  "diagram": [
+    [
+      "Error taxonomy",
+      "Trước hết phân biệt lỗi có thể retry, lỗi cấu hình, dữ liệu lỗi và lỗi không thể giữ contract."
+    ],
+    [
+      "Freshness và identity",
+      "Giá trị giống nhau không có nghĩa là cùng mẫu; freshness cần thời điểm và identity."
+    ],
+    [
+      "State machine và safe state",
+      "Policy nên là bảng trạng thái và transition rõ, không một tập boolean mâu thuẫn."
+    ],
+    [
+      "Bounded exponential backoff",
+      "Khi subsystem hỏng, thử lại có lịch chứ không bận chờ."
+    ],
+    [
+      "Supervisor và watchdog",
+      "Supervisor quan sát process; watchdog quan sát progress ở phạm vi được thiết kế."
+    ],
+    [
+      "Crash-consistent segment",
+      "Sau restart, chỉ tin prefix đã validate; phần đuôi dở không được suy thành record."
+    ]
+  ],
+  "interviews": [
+    "Giải thích Error taxonomy; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Freshness và identity; cơ chế, giới hạn và ví dụ?",
+    "Giải thích State machine và safe state; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Bounded exponential backoff; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Supervisor và watchdog; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Crash-consistent segment; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Loss accounting và backpressure; cơ chế, giới hạn và ví dụ?",
+    "Giải thích Fault injection và deadline recovery; cơ chế, giới hạn và ví dụ?"
+  ],
+  "check": [
+    "Error taxonomy — giải thích cơ chế và kiểm",
+    "Freshness và identity — giải thích cơ chế và kiểm",
+    "State machine và safe state — giải thích cơ chế và kiểm",
+    "Bounded exponential backoff — giải thích cơ chế và kiểm",
+    "Supervisor và watchdog — giải thích cơ chế và kiểm",
+    "Crash-consistent segment — giải thích cơ chế và kiểm"
+  ],
+  "ai": "Nhận định AI cần review: Mọi lỗi đều có thể retry đến khi thành công. Kiểm bằng source đúng tag, model âm và independent oracle. Ghi errno, operation, số byte đã chuyển, thời điểm, retry attempt, disposition; mô phỏng transient và permanent với cùng return code ở hai context.",
+  "resources": [
+    [
+      "Linux watchdog API",
+      "https://docs.kernel.org/watchdog/watchdog-api.html"
+    ],
+    [
+      "clock_gettime(3)",
+      "https://man7.org/linux/man-pages/man3/clock_gettime.3.html"
+    ],
+    [
+      "systemd.service",
+      "https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html"
+    ],
+    [
+      "sd_notify",
+      "https://www.freedesktop.org/software/systemd/man/latest/sd_notify.html"
+    ],
+    [
+      "fsync(2)",
+      "https://man7.org/linux/man-pages/man2/fsync.2.html"
+    ],
+    [
+      "I2C fault codes",
+      "https://docs.kernel.org/i2c/fault-codes.html"
+    ]
+  ],
+  "labs": [
+    {
+      "id": "t44-l1",
+      "title": "Kiểm model: P5 • chính sách lỗi và phục hồi",
+      "goal": "Giữ hành vi xác định khi chậm, lỗi và restart.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python 3.11 trở lên. Dùng bản copy; không root, không tác động board.",
+      "tools": "GCC, Make, notebook",
+      "minutes": 60,
+      "commands": "cd labs/t44\nmake check",
+      "steps": [
+        "Dự đoán các assertion/output, ghi state trước/sau.",
+        "Chạy make check ghi actual.",
+        "Thử mutation trong bản sao, sửa và kiểm lại."
+      ],
+      "expected": "PASS: six states, expiry boundary, bounded retry, ordered recovery, safe stop; PASS: ten fresh scanner processes; torn tail, corruption and ordering",
+      "why": "advance() assert monotonic và giới hạn cộng deadline; STOPPED/FAULT không chuyển ngầm. storage_ok false vào FAULT; stale check theo last_ts nếu have sample; nếu chưa có mẫu, startup timeout tại fake time 500 (đồng hồ bắt đầu 0). sample() kiểm valid, future, age, seq và timestamp bằng OR short-circuit; reject không đổi watermark, reset streak. Chỉ accept làm update. retry() chỉ DEGRADED và now >= retry_at; delay nhân đôi tới LIMIT. health() không chỉ state mà còn storage/freshness. Test tại 529,530 và chuỗi seq4 lỗi minh họa biên. recover.py đọc bytes theo <2sBBIQiI, tính FNV-1a trên đúng 20 byte và mask 32 bit từng bước; subprocess đọc file tạm read-only không kế thừa state. Có checksum/range/order và EOF cases. Model không implement event loop, persistent session ID, safe actuator hay daemon supervisor thật; FAULT recovery cần thiết kế thêm.",
+      "pitfall": "Phải đợi thêm một sample để báo stale.",
+      "debug": "So 529 và 530, cùng last sample; kiểm health trước/sau.",
+      "criteria": [
+        "Prediction khớp oracle",
+        "Có một negative và repaired PASS"
+      ],
+      "extra": "Thiết kế policy freshness 200 ms và GOOD=4; thêm fake scenario boot/session rollover và storage recovery có operator authorization. Thêm oracle tổng retry count trong 10 giây, kiểm không lặp triệu chứng. Ghi giới hạn khi dữ liệu đến từ clock khác.",
+      "hints": [
+        "Trước hết phân biệt lỗi có thể retry, lỗi cấu hình, dữ liệu lỗi và lỗi không thể giữ contract.",
+        "So 529 và 530, cùng last sample; kiểm health trước/sau."
+      ],
+      "solution": "PASS: six states, expiry boundary, bounded retry, ordered recovery, safe stop; PASS: ten fresh scanner processes; torn tail, corruption and ordering Đổi STALE comparison thành > thay >= tại advance, assert state 530 phải fail; đổi GOOD thành 1 thì assert RECOVERING fail. Với Python bỏ checksum check, corrupt test fail. Không chỉnh expected theo bug."
+    },
+    {
+      "id": "t44-l2",
+      "title": "Source walk và phản ví dụ: Bounded exponential backoff",
+      "goal": "Lần theo contract thật và giới hạn.",
+      "env": "Linux/WSL2/VM, GCC, Make, Python 3.11 trở lên. Dùng bản copy; không root, không tác động board.",
+      "tools": "Source upstream, tài liệu chính thức, notebook",
+      "minutes": 60,
+      "commands": "# Đọc source đúng tag; xem link ở phần tài liệu\ncd labs/t44\nmake check",
+      "steps": [
+        "Tra hai reference và tìm caller/config.",
+        "So tình huống 3/4 với source, xác định nơi update state.",
+        "Viết table assumptions/evidence/limit."
+      ],
+      "expected": "Retry không trước retry_at, cap 800",
+      "why": "Backoff dùng monotonic và state DEGRADED; không loop chờ.",
+      "pitfall": "Retry càng nhanh recovery càng tốt.",
+      "debug": "Gọi hai lần với now=530, lần sau false; advance đúng deadline.",
+      "criteria": [
+        "Có ít nhất hai nguồn",
+        "Nêu đúng assumption và phản ví dụ"
+      ],
+      "extra": "Tự viết test restart với record cuối dở dang",
+      "hints": [
+        "Khi subsystem hỏng, thử lại có lịch chứ không bận chờ.",
+        "Gọi hai lần với now=530, lần sau false; advance đúng deadline."
+      ],
+      "solution": "Backoff dùng monotonic và state DEGRADED; không loop chờ. Gọi hai lần với now=530, lần sau false; advance đúng deadline."
+    },
+    {
+      "id": "t44-l4",
+      "title": "Kiểm chứng tích hợp: Fault injection và deadline recovery",
+      "goal": "6 chuyển trạng thái đúng, kiểm chứng outage và recovery trong deadline, 10 restart",
+      "env": "Guest Linux/board riêng nếu có; không có thì offline/source review, ghi PENDING.",
+      "tools": "Notebook, tool theo tài liệu",
+      "minutes": 90,
+      "commands": "# Xem lệnh và điều kiện tại phần lab 2/3 của bài\ncd labs/t44\nmake check",
+      "steps": [
+        "Lập baseline với version/config, giữ hash.",
+        "Thực hiện thao tác được phép trong môi trường lab hoặc vẽ plan nếu thiếu.",
+        "So evidence và nêu recovery/limitation."
+      ],
+      "expected": "Reject, vẫn giữ last good",
+      "why": "Integrity không đồng nghĩa sequence/freshness; fixture scanner order boundary.",
+      "pitfall": "Checksum đúng thì sample chắc chắn mới.",
+      "debug": "Dựng seq2 rồi seq1 và kiểm order; timestamp và boot domain riêng.",
+      "criteria": [
+        "Evidence table có version",
+        "Không bịa guest/board result"
+      ],
+      "extra": "Thi tháng 11, đổi yêu cầu số mẫu tốt để hồi phục",
+      "hints": [
+        "Một test lỗi tốt cô lập nguyên nhân, có oracle, kiểm phục hồi chứ không chỉ exit code.",
+        "Dựng seq2 rồi seq1 và kiểm order; timestamp và boot domain riêng."
+      ],
+      "solution": "Integrity không đồng nghĩa sequence/freshness; fixture scanner order boundary. Lab 2: đọc man clock_gettime, fsync, kernel watchdog-api; ghi bảng clock domain, suspend, wall adjustment và restart. Trong VM đã cài systemd, đọc systemctl show <service-thử-nghiệm> -p Restart -p WatchdogUSec -p NRestarts và journalctl -u <service-thử-nghiệm> --since today nếu service riêng của bạn có tồn tại; không dùng service hệ thống. Tạo timeline mock deadline khi wall-clock jump nhưng monotonic tăng bình thường. Lab 3: áp dụng scanner vào bản copy segment T43 do chính bạn tạo, python3 recover.py --scan /path/to/copy, so sha256sum trước/sau. Nếu thiết kế service riêng trong guest, inject adapter timeout và restart service lab trong VM snapshot, thu sequence, counters, health, boot ID; giữ known-good. Không dùng /dev/watchdog, không thử mất điện/dừng thiết bị thật. Nếu chưa có guest, lập plan và ghi NOT RUN."
+    }
+  ],
+  "challenge": {
+    "id": "t44-l3",
+    "title": "Thử thách độc lập: P5 • chính sách lỗi và phục hồi",
+    "goal": "Thiết kế policy freshness 200 ms và GOOD=4; thêm fake scenario boot/session rollover và storage recovery có operator authorization. Thêm oracle tổng retry count trong 10 giây, kiểm không lặp triệu chứng. Ghi giới hạn khi dữ liệu đến từ clock khác.",
+    "env": "Linux/WSL2/VM, GCC, Make, Python 3.11 trở lên. Dùng bản copy; không root, không tác động board.",
+    "tools": "GCC, Make, notebook",
+    "minutes": 80,
+    "commands": "cd labs/t44\nmake check",
+    "steps": [
+      "Viết prediction và test thêm trước khi xem hint.",
+      "Tái hiện mutation trong copy, ghi failure.",
+      "Sửa, chạy lại; viết RCA và giới hạn."
+    ],
+    "expected": "PASS: six states, expiry boundary, bounded retry, ordered recovery, safe stop; PASS: ten fresh scanner processes; torn tail, corruption and ordering; test bổ sung phải bắt lỗi.",
+    "why": "advance() assert monotonic và giới hạn cộng deadline; STOPPED/FAULT không chuyển ngầm. storage_ok false vào FAULT; stale check theo last_ts nếu have sample; nếu chưa có mẫu, startup timeout tại fake time 500 (đồng hồ bắt đầu 0). sample() kiểm valid, future, age, seq và timestamp bằng OR short-circuit; reject không đổi watermark, reset streak. Chỉ accept làm update. retry() chỉ DEGRADED và now >= retry_at; delay nhân đôi tới LIMIT. health() không chỉ state mà còn storage/freshness. Test tại 529,530 và chuỗi seq4 lỗi minh họa biên. recover.py đọc bytes theo <2sBBIQiI, tính FNV-1a trên đúng 20 byte và mask 32 bit từng bước; subprocess đọc file tạm read-only không kế thừa state. Có checksum/range/order và EOF cases. Model không implement event loop, persistent session ID, safe actuator hay daemon supervisor thật; FAULT recovery cần thiết kế thêm.",
+    "pitfall": "Checksum đúng thì sample chắc chắn mới.",
+    "debug": "Dựng seq2 rồi seq1 và kiểm order; timestamp và boot domain riêng.",
+    "criteria": [
+      "Test thêm có independent oracle",
+      "Negative/repaired logs"
+    ],
+    "extra": "Thi tháng 11, đổi yêu cầu số mẫu tốt để hồi phục",
+    "hints": [
+      "Một test lỗi tốt cô lập nguyên nhân, có oracle, kiểm phục hồi chứ không chỉ exit code.",
+      "Đổi STALE comparison thành > thay >= tại advance, assert state 530 phải fail; đổi GOOD thành 1 thì assert RECOVERING fail. Với Python bỏ checksum check, corrupt test fail. Không chỉnh expected theo bug."
+    ],
+    "solution": "Đổi STALE comparison thành > thay >= tại advance, assert state 530 phải fail; đổi GOOD thành 1 thì assert RECOVERING fail. Với Python bỏ checksum check, corrupt test fail. Không chỉnh expected theo bug."
+  },
+  "quiz": [
+    {
+      "id": "t44-q1",
+      "type": "Chọn một",
+      "topic": "Error taxonomy",
+      "prompt": "Nhận định chính xác về Error taxonomy trong chương này?",
+      "options": [
+        "Trước hết phân biệt lỗi có thể retry, lỗi cấu hình, dữ liệu lỗi và lỗi không thể giữ contract.",
+        "Mọi lỗi đều có thể retry đến khi thành công.",
+        "Giá trị giống nhau không có nghĩa là cùng mẫu; freshness cần thời điểm và identity."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "errno không chứng minh nguyên nhân vật lý. EINTR khi chưa chuyển byte có thể retry lời gọi; short write đã chuyển một phần thì phải tiến buffer; ETIMEDOUT báo deadline của lớp đó; ENOSPC yêu cầu xử lý tài nguyên chứ không spin. Với I2C, ENXIO có thể do không ACK địa chỉ; EAGAIN có thể là arbitration loss. Lệnh idempotent có thể gửi lại nếu biết side effect, còn lệnh thay đổi state cần transaction ID/đọc lại để tránh thực hiện hai lần. Đọc cảm biến gặp timeout ba lần: giữ last-good có timestamp, đánh stale, không phát dữ liệu cũ như fresh. Ghi record thất bại sau partial write: không gọi lại cả buffer từ đầu, quarantine segment nếu không thể xác định offset. Phân loại lỗi theo policy chứ không theo số lần log. Ghi errno, operation, số byte đã chuyển, thời điểm, retry attempt, disposition; mô phỏng transient và permanent với cùng return code ở hai context."
+    },
+    {
+      "id": "t44-q2",
+      "type": "Chọn một",
+      "topic": "Freshness và identity",
+      "prompt": "Nhận định chính xác về Freshness và identity trong chương này?",
+      "options": [
+        "Đồng hồ thời gian thực hoặc giá trị temperature đủ để xác định freshness.",
+        "Policy nên là bảng trạng thái và transition rõ, không một tập boolean mâu thuẫn.",
+        "Giá trị giống nhau không có nghĩa là cùng mẫu; freshness cần thời điểm và identity."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "CLOCK_MONOTONIC tiến không chịu chỉnh wall clock gián đoạn, nhưng thường không tính suspend; CLOCK_BOOTTIME tính suspend. Timestamp có domain (boot/session), sequence định danh trong session. Không so monotonic giữa reboot. Kiểm future trước subtraction unsigned; age phải nhỏ hơn deadline, kiểm seq tăng và timestamp không giảm. Một mẫu hợp lệ về CRC nhưng cũ vẫn không dùng cho health. Wrap counter phải có contract riêng, không giả sử vô hạn. Fake time 529 và sample timestamp 30: age 499 pass. Tại 530 age 500 fail. Sample seq=4 ts=730 tại now=1230 fail đúng biên. Replay seq=4 ts=1230 sau khi đã nhận seq=4 fail dù temperature mới. Sau reboot thêm session ID vào key, không dùng last monotonic cũ. Test exact boundary, future, duplicate, out-of-order và reset session; ghi clock source và boot ID."
+    },
+    {
+      "id": "t44-q3",
+      "type": "Chọn một",
+      "topic": "State machine và safe state",
+      "prompt": "Nhận định chính xác về State machine và safe state trong chương này?",
+      "options": [
+        "Khi subsystem hỏng, thử lại có lịch chứ không bận chờ.",
+        "Policy nên là bảng trạng thái và transition rõ, không một tập boolean mâu thuẫn.",
+        "Có một mẫu tốt là đủ để thông báo phục hồi."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "INIT chưa đủ evidence, startup không sample sau 500ms vào DEGRADED; RECOVERING tích lũy mẫu tốt; RUNNING cho phân phối data; DEGRADED cho biết thiếu freshness hoặc input; FAULT khi contract lưu không thể đảm bảo; STOPPED từ shutdown. Entry action đánh health fail và phân biệt last-known với valid; exit chỉ khi đạt điều kiện. State machine ở một owner hoặc lock; cập nhật snapshot atomic cùng timestamp, tránh reader thấy state mới với sample cũ. FAULT latched trong model, cần manual re-init ở production sau khi kiểm root cause. Ba mẫu seq 1,2,3 đưa INIT qua RECOVERING tới RUNNING. Khi stale thì DEGRADED; mẫu seq4 hợp lệ mở RECOVERING nhưng duplicate reset streak. Ba mẫu 5,6,7 mới đưa RUNNING. Disk error chuyển FAULT dù sample vẫn tới; STOPPED không nhận thêm. Không biến health thành PID alive. Write transition table before/after, assert state lẫn health, thử lỗi giữa chuỗi mẫu tốt và storage fail."
+    },
+    {
+      "id": "t44-q4",
+      "type": "Chọn một",
+      "topic": "Bounded exponential backoff",
+      "prompt": "Nhận định chính xác về Bounded exponential backoff trong chương này?",
+      "options": [
+        "Khi subsystem hỏng, thử lại có lịch chứ không bận chờ.",
+        "Backoff có cap đồng nghĩa tổng thời gian phục hồi đã được bảo đảm.",
+        "Supervisor quan sát process; watchdog quan sát progress ở phạm vi được thiết kế."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Backoff dùng absolute deadline theo monotonic; next attempt = now + delay sau attempt, delay tăng có cap. Nếu scheduling trễ không chạy bù tất cả retry đã qua. Reset delay lúc recovery thật, không khi chỉ thấy một frame. Tách per-attempt timeout và tổng outage budget; clamp arithmetic tránh overflow. Nhiều thiết bị cần jitter có giới hạn để tránh synchronized storm; fixture deterministic không jitter. Poll/epoll hoặc timerfd với deadline và cancellation giúp service idle. Retry tại 530 ms, 630 ms, 830 ms, 1230 ms, tiếp theo 2030 ms nếu chưa tốt; khoảng 100/200/400/800, không có attempt thứ hai cùng now. Nếu sensor mất điện nhiều giờ chỉ retry <= cap rate và log counter summary, không flood log. Đo attempt timestamp và count trong outage; kiểm deadline, cancel và CPU khi không có data. Tổng thời gian phụ thuộc timeout, scheduler và device."
+    },
+    {
+      "id": "t44-q5",
+      "type": "Chọn một",
+      "topic": "Supervisor và watchdog",
+      "prompt": "Nhận định chính xác về Supervisor và watchdog trong chương này?",
+      "options": [
+        "Cứ feed watchdog mỗi chu kỳ timer là bảo đảm service khỏe.",
+        "Sau restart, chỉ tin prefix đã validate; phần đuôi dở không được suy thành record.",
+        "Supervisor quan sát process; watchdog quan sát progress ở phạm vi được thiết kế."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "systemd Restart=on-failure và StartLimitIntervalSec/StartLimitBurst có thể hạn chế crash loop. WatchdogSec kết hợp sd_notify WATCHDOG=1; thông báo chỉ có nghĩa service đã gọi API, cần policy quyết định khi nào feed. Kernel watchdog API qua driver và timeout có semantics nowayout/magic close tùy device. Không chạy watchdog thật trên máy làm việc; reset ngoài dự kiến có thể mất dữ liệu. Heartbeat phải gắn với progress, queue, freshness và khả năng dừng an toàn; supervisor restart không chữa firmware hỏng. Worker deadlock nhưng thread heartbeat riêng vẫn chạy là false positive. Health snapshot bao gồm last successful acquisition, last durable record, pending count, stage deadline. Supervisor xem không có progress quá budget rồi theo restart policy. SIGTERM ngừng nhận, drain có timeout, ghi summary và thoát; SIGKILL không có cleanup. Đọc systemd.service và watchdog API; thử mock no-progress heartbeat, không mở /dev/watchdog."
+    },
+    {
+      "id": "t44-q6",
+      "type": "Chọn một",
+      "topic": "Crash-consistent segment",
+      "prompt": "Nhận định chính xác về Crash-consistent segment trong chương này?",
+      "options": [
+        "Queue đầy, disk chậm hay invalid frame đều phải xuất hiện trong số liệu.",
+        "Sau restart, chỉ tin prefix đã validate; phần đuôi dở không được suy thành record.",
+        "File có kích thước chia hết 24 thì mọi frame đều hợp lệ."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "T43 wire 24 byte header EL/version/type, sequence LE32, timestamp LE64, signed milli LE32, FNV-1a LE32. Scanner đọc từng frame, xác nhận magic/version/type/range/checksum và ordering. EOF đúng biên clean; bytes <24 torn; frame đầy nhưng CRC sai corrupt; seq giảm order. FNV chỉ phát hiện lỗi thông thường, không xác thực. Scanner read-only không truncate. Nếu production sửa segment, làm trên copy hoặc controlled recovery, lưu evidence; atomic rename + sync directory tùy FS và thiết bị. fsync success không chứng minh mọi thiết bị lưu thật sau mất điện. Hai frame valid + 13 byte cuối: count=2 last=(2,20) torn. Mười process mới đọc cùng file đều cho kết quả giống, không thay bytes. Đây là kiểm restart scanner, không phải daemon recovery hay power-cut. Sau reboot, dùng unique session, watermark và duplicate policy; không append tiếp vào partial frame. Verify binary golden file, kiểm bit flip, frame đảo thứ tự, EOF đúng biên, hash trước/sau; test production ở guest riêng."
+    },
+    {
+      "id": "t44-q7",
+      "type": "Chọn một",
+      "topic": "Loss accounting và backpressure",
+      "prompt": "Nhận định chính xác về Loss accounting và backpressure trong chương này?",
+      "options": [
+        "Queue đầy, disk chậm hay invalid frame đều phải xuất hiện trong số liệu.",
+        "Không thấy crash nghĩa là không mất sample.",
+        "Một test lỗi tốt cô lập nguyên nhân, có oracle, kiểm phục hồi chứ không chỉ exit code."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Phân biệt produced (đã nhận sample valid), persisted (theo contract durability), queued, dropped, invalid input và source gaps. Invariant theo session: produced = persisted + queued + dropped (+ in-flight nếu không tính vào queue). Record đã persisted rồi retire do retention không cộng dropped. Write fail chưa biết durability giữ uncertain, không tự gán persisted; reconcile scan. Policy chọn drop-old/drop-new/block tùy freshness và safety, không vô hạn RAM. Counter wrap/restart cần session ID. Source 1000 valid, 900 persisted, 64 queued, 36 dropped: balance=1000. 17 invalid frames và 5 sequence gap được tính riêng, không double count. Nếu disk fail khi queue full, state FAULT hoặc DEGRADED theo yêu cầu, health fail ngay; không nâng capacity vô hạn chỉ để che latency. Đối soát sequence, counters, file records và queue cùng snapshot; phân loại intentional retention và unexplained loss."
+    },
+    {
+      "id": "t44-q8",
+      "type": "Chọn một",
+      "topic": "Fault injection và deadline recovery",
+      "prompt": "Nhận định chính xác về Fault injection và deadline recovery trong chương này?",
+      "options": [
+        "Một test assertion PASS là chứng nhận daemon tự hồi phục trong mọi môi trường.",
+        "Trước hết phân biệt lỗi có thể retry, lỗi cấu hình, dữ liệu lỗi và lỗi không thể giữ contract.",
+        "Một test lỗi tốt cô lập nguyên nhân, có oracle, kiểm phục hồi chứ không chỉ exit code."
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Fake clock cho time deterministic, gọi advance với giá trị tăng; không fake điều kiện scheduler thật. Inject malformed frame, duplicate, expired, storage failure, disconnection qua adapter boundary. Test transition/liveness riêng: bounded retry, freshness deadline, liên tiếp GOOD, safe state; recovery time đo từ device trở lại tới sample valid thứ ba, không từ lúc supervisor start. Với actual host/board, log monotonic và boot/session; compare same workload. Nếu GOOD=3, 3 frame đến cách 10 ms, từ mẫu recovery đầu tới mẫu thứ ba 20 ms trong fixture, nhưng tổng recovery kể từ line trở lại còn chờ next retry. Cố ý đổi threshold sang 1 và assertion tại RECOVERING sẽ fail. Test storage fail sau recover thấy FAULT và STOPPED reject. Lưu expected state trace, actual, changed input, restart log và limitations; guest qualification đo outage và recovery nhiều lần."
+    },
+    {
+      "id": "t44-q9",
+      "type": "Dự đoán",
+      "topic": "Error taxonomy",
+      "prompt": "Timeout tại 500 ms. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Health fail đúng biên 530 khi last_ts=30",
+        "Phải đợi thêm một sample để báo stale.",
+        "Reject, không cập nhật watermark"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Deadline bao gồm equality; advance quyết định transition kể cả không nhận sample mới. So 529 và 530, cùng last sample; kiểm health trước/sau. Không được suy: Phải đợi thêm một sample để báo stale."
+    },
+    {
+      "id": "t44-q10",
+      "type": "Debug",
+      "topic": "Freshness và identity",
+      "prompt": "Sample future và duplicate. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Cùng nhiệt độ nghĩa là duplicate.",
+        "Streak về 0, không healthy",
+        "Reject, không cập nhật watermark"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Nếu now nhỏ hơn ts, phép trừ unsigned underflow; duplicate không được tính là mẫu tốt. Dùng seq khác nhưng value giống, rồi lặp seq, assert streak. Không được suy: Cùng nhiệt độ nghĩa là duplicate."
+    },
+    {
+      "id": "t44-q11",
+      "type": "Tình huống",
+      "topic": "State machine và safe state",
+      "prompt": "Lỗi xen giữa recover. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Retry không trước retry_at, cap 800",
+        "Streak về 0, không healthy",
+        "Một sample tốt chuyển RUNNING."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "RECOVERING phải tích lũy ba valid fresh ordered consecutive frames; invalid reset. So seq4 valid, seq4 duplicate, seq5/6/7; assert mỗi state. Không được suy: Một sample tốt chuyển RUNNING."
+    },
+    {
+      "id": "t44-q12",
+      "type": "Đọc code",
+      "topic": "Bounded exponential backoff",
+      "prompt": "Mất kết nối kéo dài. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Retry không trước retry_at, cap 800",
+        "Retry càng nhanh recovery càng tốt.",
+        "Chưa chứng minh healthy"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Backoff dùng monotonic và state DEGRADED; không loop chờ. Gọi hai lần với now=530, lần sau false; advance đúng deadline. Không được suy: Retry càng nhanh recovery càng tốt."
+    },
+    {
+      "id": "t44-q13",
+      "type": "Dự đoán",
+      "topic": "Supervisor và watchdog",
+      "prompt": "Thread sống nhưng không ghi record. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "PID tồn tại nên feed watchdog.",
+        "Prefix 2, torn; read-only",
+        "Chưa chứng minh healthy"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Progress policy tách process heartbeat và data durability. Supervisor cần startup và runtime semantics. Capture timestamps và queue counter; giả lập worker ngừng, không bật watchdog thiết bị. Không được suy: PID tồn tại nên feed watchdog."
+    },
+    {
+      "id": "t44-q14",
+      "type": "Debug",
+      "topic": "Crash-consistent segment",
+      "prompt": "Torn tail sau process restart. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Accounting rõ, safe state",
+        "Prefix 2, torn; read-only",
+        "Tự thêm byte 0 để recover record."
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Scanner mới không chia sẻ state với lần trước; 13 byte còn lại chưa đủ frame. Chạy subprocess mười lần và compare bytes, corrupt full frame khác torn. Không được suy: Tự thêm byte 0 để recover record."
+    },
+    {
+      "id": "t44-q15",
+      "type": "Tình huống",
+      "topic": "Loss accounting và backpressure",
+      "prompt": "Queue đầy và storage fail. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Accounting rõ, safe state",
+        "Bỏ counter drop để giữ số liệu đẹp.",
+        "Reject, vẫn giữ last good"
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "Bounded memory và counters; persisted chỉ sau publication theo contract. Tính produced-persisted-queued, so records; ghi FAULT khi storage false. Không được suy: Bỏ counter drop để giữ số liệu đẹp."
+    },
+    {
+      "id": "t44-q16",
+      "type": "Dự đoán",
+      "topic": "Fault injection và deadline recovery",
+      "prompt": "Mẫu có CRC đúng nhưng thứ tự giảm. Kết luận hoặc bước xử lý nào hợp lý?",
+      "options": [
+        "Checksum đúng thì sample chắc chắn mới.",
+        "Health fail đúng biên 530 khi last_ts=30",
+        "Reject, vẫn giữ last good"
+      ],
+      "correct": [
+        2
+      ],
+      "explanation": "Integrity không đồng nghĩa sequence/freshness; fixture scanner order boundary. Dựng seq2 rồi seq1 và kiểm order; timestamp và boot domain riêng. Không được suy: Checksum đúng thì sample chắc chắn mới."
+    },
+    {
+      "id": "t44-q17",
+      "type": "Đúng / Sai",
+      "topic": "Evidence",
+      "prompt": "Có thể dùng kết quả model host để kết luận board thật có hành vi giống hệt.",
+      "options": [
+        "Đúng",
+        "Sai"
+      ],
+      "correct": [
+        1
+      ],
+      "explanation": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t44-q18",
+      "type": "Chọn nhiều",
+      "topic": "Evidence",
+      "prompt": "Để kiểm kết luận trong tình huống đầu, chọn các bằng chứng phù hợp.",
+      "options": [
+        "So 529 và 530, cùng last sample; kiểm health trước/sau.",
+        "Ghi errno, operation, số byte đã chuyển, thời điểm, retry attempt, disposition; mô phỏng transient và permanent với cùng return code ở hai context.",
+        "Phải đợi thêm một sample để báo stale."
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Deadline bao gồm equality; advance quyết định transition kể cả không nhận sample mới. Ghi errno, operation, số byte đã chuyển, thời điểm, retry attempt, disposition; mô phỏng transient và permanent với cùng return code ở hai context."
+    },
+    {
+      "id": "t44-q19",
+      "type": "Tự luận",
+      "topic": "Engineering",
+      "prompt": "Giải thích cơ chế và thiết kế test âm: Thiết kế policy freshness 200 ms và GOOD=4; thêm fake scenario boot/session rollover và storage recovery có operator authorization. Thêm oracle tổng retry count trong 10 giây, kiểm không lặp triệu chứng. Ghi giới hạn khi dữ liệu đến từ clock khác.",
+      "options": [],
+      "correct": [],
+      "explanation": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Đổi STALE comparison thành > thay >= tại advance, assert state 530 phải fail; đổi GOOD thành 1 thì assert RECOVERING fail. Với Python bỏ checksum check, corrupt test fail. Không chỉnh expected theo bug."
+    },
+    {
+      "id": "t44-q20",
+      "type": "Đọc code",
+      "topic": "Model",
+      "prompt": "Khi chạy model, oracle chính là gì?",
+      "options": [
+        "PASS: six states, expiry boundary, bounded retry, ordered recovery, safe stop; PASS: ten fresh scanner processes; torn tail, corruption and ordering",
+        "Mọi output đều chứng minh hardware.",
+        "Không cần kiểm return/state."
+      ],
+      "correct": [
+        0
+      ],
+      "explanation": "advance() assert monotonic và giới hạn cộng deadline; STOPPED/FAULT không chuyển ngầm. storage_ok false vào FAULT; stale check theo last_ts nếu have sample; nếu chưa có mẫu, startup timeout tại fake time 500 (đồng hồ bắt đầu 0). sample() kiểm valid, future, age, seq và timestamp bằng OR short-circuit; reject không đổi watermark, reset streak. Chỉ accept làm update. retry() chỉ DEGRADED và now >= retry_at; delay nhân đôi tới LIMIT. health() không chỉ state mà còn storage/freshness. Test tại 529,530 và chuỗi seq4 lỗi minh họa biên. recover.py đọc bytes theo <2sBBIQiI, tính FNV-1a trên đúng 20 byte và mask 32 bit từng bước; subprocess đọc file tạm read-only không kế thừa state. Có checksum/range/order và EOF cases. Model không implement event loop, persistent session ID, safe actuator hay daemon supervisor thật; FAULT recovery cần thiết kế thêm. PASS: six states, expiry boundary, bounded retry, ordered recovery, safe stop; PASS: ten fresh scanner processes; torn tail, corruption and ordering"
+    },
+    {
+      "id": "t44-q21",
+      "type": "Chọn nhiều",
+      "topic": "Engineering",
+      "prompt": "Chọn hai thao tác đúng khi sửa một lỗi trong model.",
+      "options": [
+        "Giữ baseline và predicted result",
+        "Thay một điều kiện, chạy negative và regression",
+        "Chỉnh assertion chỉ để báo PASS"
+      ],
+      "correct": [
+        0,
+        1
+      ],
+      "explanation": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Đổi STALE comparison thành > thay >= tại advance, assert state 530 phải fail; đổi GOOD thành 1 thì assert RECOVERING fail. Với Python bỏ checksum check, corrupt test fail. Không chỉnh expected theo bug."
+    }
+  ],
+  "cards": [
+    {
+      "id": "t44-c1",
+      "topic": "Error taxonomy",
+      "front": "Error taxonomy: giải thích cơ chế, ví dụ và biên?",
+      "back": "errno không chứng minh nguyên nhân vật lý. EINTR khi chưa chuyển byte có thể retry lời gọi; short write đã chuyển một phần thì phải tiến buffer; ETIMEDOUT báo deadline của lớp đó; ENOSPC yêu cầu xử lý tài nguyên chứ không spin. Với I2C, ENXIO có thể do không ACK địa chỉ; EAGAIN có thể là arbitration loss. Lệnh idempotent có thể gửi lại nếu biết side effect, còn lệnh thay đổi state cần transaction ID/đọc lại để tránh thực hiện hai lần. Đọc cảm biến gặp timeout ba lần: giữ last-good có timestamp, đánh stale, không phát dữ liệu cũ như fresh. Ghi record thất bại sau partial write: không gọi lại cả buffer từ đầu, quarantine segment nếu không thể xác định offset. Phân loại lỗi theo policy chứ không theo số lần log. Ghi errno, operation, số byte đã chuyển, thời điểm, retry attempt, disposition; mô phỏng transient và permanent với cùng return code ở hai context."
+    },
+    {
+      "id": "t44-c2",
+      "topic": "Freshness và identity",
+      "front": "Freshness và identity: giải thích cơ chế, ví dụ và biên?",
+      "back": "CLOCK_MONOTONIC tiến không chịu chỉnh wall clock gián đoạn, nhưng thường không tính suspend; CLOCK_BOOTTIME tính suspend. Timestamp có domain (boot/session), sequence định danh trong session. Không so monotonic giữa reboot. Kiểm future trước subtraction unsigned; age phải nhỏ hơn deadline, kiểm seq tăng và timestamp không giảm. Một mẫu hợp lệ về CRC nhưng cũ vẫn không dùng cho health. Wrap counter phải có contract riêng, không giả sử vô hạn. Fake time 529 và sample timestamp 30: age 499 pass. Tại 530 age 500 fail. Sample seq=4 ts=730 tại now=1230 fail đúng biên. Replay seq=4 ts=1230 sau khi đã nhận seq=4 fail dù temperature mới. Sau reboot thêm session ID vào key, không dùng last monotonic cũ. Test exact boundary, future, duplicate, out-of-order và reset session; ghi clock source và boot ID."
+    },
+    {
+      "id": "t44-c3",
+      "topic": "State machine và safe state",
+      "front": "State machine và safe state: giải thích cơ chế, ví dụ và biên?",
+      "back": "INIT chưa đủ evidence, startup không sample sau 500ms vào DEGRADED; RECOVERING tích lũy mẫu tốt; RUNNING cho phân phối data; DEGRADED cho biết thiếu freshness hoặc input; FAULT khi contract lưu không thể đảm bảo; STOPPED từ shutdown. Entry action đánh health fail và phân biệt last-known với valid; exit chỉ khi đạt điều kiện. State machine ở một owner hoặc lock; cập nhật snapshot atomic cùng timestamp, tránh reader thấy state mới với sample cũ. FAULT latched trong model, cần manual re-init ở production sau khi kiểm root cause. Ba mẫu seq 1,2,3 đưa INIT qua RECOVERING tới RUNNING. Khi stale thì DEGRADED; mẫu seq4 hợp lệ mở RECOVERING nhưng duplicate reset streak. Ba mẫu 5,6,7 mới đưa RUNNING. Disk error chuyển FAULT dù sample vẫn tới; STOPPED không nhận thêm. Không biến health thành PID alive. Write transition table before/after, assert state lẫn health, thử lỗi giữa chuỗi mẫu tốt và storage fail."
+    },
+    {
+      "id": "t44-c4",
+      "topic": "Bounded exponential backoff",
+      "front": "Bounded exponential backoff: giải thích cơ chế, ví dụ và biên?",
+      "back": "Backoff dùng absolute deadline theo monotonic; next attempt = now + delay sau attempt, delay tăng có cap. Nếu scheduling trễ không chạy bù tất cả retry đã qua. Reset delay lúc recovery thật, không khi chỉ thấy một frame. Tách per-attempt timeout và tổng outage budget; clamp arithmetic tránh overflow. Nhiều thiết bị cần jitter có giới hạn để tránh synchronized storm; fixture deterministic không jitter. Poll/epoll hoặc timerfd với deadline và cancellation giúp service idle. Retry tại 530 ms, 630 ms, 830 ms, 1230 ms, tiếp theo 2030 ms nếu chưa tốt; khoảng 100/200/400/800, không có attempt thứ hai cùng now. Nếu sensor mất điện nhiều giờ chỉ retry <= cap rate và log counter summary, không flood log. Đo attempt timestamp và count trong outage; kiểm deadline, cancel và CPU khi không có data. Tổng thời gian phụ thuộc timeout, scheduler và device."
+    },
+    {
+      "id": "t44-c5",
+      "topic": "Supervisor và watchdog",
+      "front": "Supervisor và watchdog: giải thích cơ chế, ví dụ và biên?",
+      "back": "systemd Restart=on-failure và StartLimitIntervalSec/StartLimitBurst có thể hạn chế crash loop. WatchdogSec kết hợp sd_notify WATCHDOG=1; thông báo chỉ có nghĩa service đã gọi API, cần policy quyết định khi nào feed. Kernel watchdog API qua driver và timeout có semantics nowayout/magic close tùy device. Không chạy watchdog thật trên máy làm việc; reset ngoài dự kiến có thể mất dữ liệu. Heartbeat phải gắn với progress, queue, freshness và khả năng dừng an toàn; supervisor restart không chữa firmware hỏng. Worker deadlock nhưng thread heartbeat riêng vẫn chạy là false positive. Health snapshot bao gồm last successful acquisition, last durable record, pending count, stage deadline. Supervisor xem không có progress quá budget rồi theo restart policy. SIGTERM ngừng nhận, drain có timeout, ghi summary và thoát; SIGKILL không có cleanup. Đọc systemd.service và watchdog API; thử mock no-progress heartbeat, không mở /dev/watchdog."
+    },
+    {
+      "id": "t44-c6",
+      "topic": "Crash-consistent segment",
+      "front": "Crash-consistent segment: giải thích cơ chế, ví dụ và biên?",
+      "back": "T43 wire 24 byte header EL/version/type, sequence LE32, timestamp LE64, signed milli LE32, FNV-1a LE32. Scanner đọc từng frame, xác nhận magic/version/type/range/checksum và ordering. EOF đúng biên clean; bytes <24 torn; frame đầy nhưng CRC sai corrupt; seq giảm order. FNV chỉ phát hiện lỗi thông thường, không xác thực. Scanner read-only không truncate. Nếu production sửa segment, làm trên copy hoặc controlled recovery, lưu evidence; atomic rename + sync directory tùy FS và thiết bị. fsync success không chứng minh mọi thiết bị lưu thật sau mất điện. Hai frame valid + 13 byte cuối: count=2 last=(2,20) torn. Mười process mới đọc cùng file đều cho kết quả giống, không thay bytes. Đây là kiểm restart scanner, không phải daemon recovery hay power-cut. Sau reboot, dùng unique session, watermark và duplicate policy; không append tiếp vào partial frame. Verify binary golden file, kiểm bit flip, frame đảo thứ tự, EOF đúng biên, hash trước/sau; test production ở guest riêng."
+    },
+    {
+      "id": "t44-c7",
+      "topic": "Loss accounting và backpressure",
+      "front": "Loss accounting và backpressure: giải thích cơ chế, ví dụ và biên?",
+      "back": "Phân biệt produced (đã nhận sample valid), persisted (theo contract durability), queued, dropped, invalid input và source gaps. Invariant theo session: produced = persisted + queued + dropped (+ in-flight nếu không tính vào queue). Record đã persisted rồi retire do retention không cộng dropped. Write fail chưa biết durability giữ uncertain, không tự gán persisted; reconcile scan. Policy chọn drop-old/drop-new/block tùy freshness và safety, không vô hạn RAM. Counter wrap/restart cần session ID. Source 1000 valid, 900 persisted, 64 queued, 36 dropped: balance=1000. 17 invalid frames và 5 sequence gap được tính riêng, không double count. Nếu disk fail khi queue full, state FAULT hoặc DEGRADED theo yêu cầu, health fail ngay; không nâng capacity vô hạn chỉ để che latency. Đối soát sequence, counters, file records và queue cùng snapshot; phân loại intentional retention và unexplained loss."
+    },
+    {
+      "id": "t44-c8",
+      "topic": "Fault injection và deadline recovery",
+      "front": "Fault injection và deadline recovery: giải thích cơ chế, ví dụ và biên?",
+      "back": "Fake clock cho time deterministic, gọi advance với giá trị tăng; không fake điều kiện scheduler thật. Inject malformed frame, duplicate, expired, storage failure, disconnection qua adapter boundary. Test transition/liveness riêng: bounded retry, freshness deadline, liên tiếp GOOD, safe state; recovery time đo từ device trở lại tới sample valid thứ ba, không từ lúc supervisor start. Với actual host/board, log monotonic và boot/session; compare same workload. Nếu GOOD=3, 3 frame đến cách 10 ms, từ mẫu recovery đầu tới mẫu thứ ba 20 ms trong fixture, nhưng tổng recovery kể từ line trở lại còn chờ next retry. Cố ý đổi threshold sang 1 và assertion tại RECOVERING sẽ fail. Test storage fail sau recover thấy FAULT và STOPPED reject. Lưu expected state trace, actual, changed input, restart log và limitations; guest qualification đo outage và recovery nhiều lần."
+    },
+    {
+      "id": "t44-c9",
+      "topic": "Error taxonomy",
+      "front": "Dự đoán / debug: Timeout tại 500 ms",
+      "back": "Deadline bao gồm equality; advance quyết định transition kể cả không nhận sample mới. So 529 và 530, cùng last sample; kiểm health trước/sau. Không được suy: Phải đợi thêm một sample để báo stale."
+    },
+    {
+      "id": "t44-c10",
+      "topic": "Freshness và identity",
+      "front": "Dự đoán / debug: Sample future và duplicate",
+      "back": "Nếu now nhỏ hơn ts, phép trừ unsigned underflow; duplicate không được tính là mẫu tốt. Dùng seq khác nhưng value giống, rồi lặp seq, assert streak. Không được suy: Cùng nhiệt độ nghĩa là duplicate."
+    },
+    {
+      "id": "t44-c11",
+      "topic": "State machine và safe state",
+      "front": "Dự đoán / debug: Lỗi xen giữa recover",
+      "back": "RECOVERING phải tích lũy ba valid fresh ordered consecutive frames; invalid reset. So seq4 valid, seq4 duplicate, seq5/6/7; assert mỗi state. Không được suy: Một sample tốt chuyển RUNNING."
+    },
+    {
+      "id": "t44-c12",
+      "topic": "Bounded exponential backoff",
+      "front": "Dự đoán / debug: Mất kết nối kéo dài",
+      "back": "Backoff dùng monotonic và state DEGRADED; không loop chờ. Gọi hai lần với now=530, lần sau false; advance đúng deadline. Không được suy: Retry càng nhanh recovery càng tốt."
+    },
+    {
+      "id": "t44-c13",
+      "topic": "Supervisor và watchdog",
+      "front": "Dự đoán / debug: Thread sống nhưng không ghi record",
+      "back": "Progress policy tách process heartbeat và data durability. Supervisor cần startup và runtime semantics. Capture timestamps và queue counter; giả lập worker ngừng, không bật watchdog thiết bị. Không được suy: PID tồn tại nên feed watchdog."
+    },
+    {
+      "id": "t44-c14",
+      "topic": "Crash-consistent segment",
+      "front": "Dự đoán / debug: Torn tail sau process restart",
+      "back": "Scanner mới không chia sẻ state với lần trước; 13 byte còn lại chưa đủ frame. Chạy subprocess mười lần và compare bytes, corrupt full frame khác torn. Không được suy: Tự thêm byte 0 để recover record."
+    },
+    {
+      "id": "t44-c15",
+      "topic": "Loss accounting và backpressure",
+      "front": "Dự đoán / debug: Queue đầy và storage fail",
+      "back": "Bounded memory và counters; persisted chỉ sau publication theo contract. Tính produced-persisted-queued, so records; ghi FAULT khi storage false. Không được suy: Bỏ counter drop để giữ số liệu đẹp."
+    },
+    {
+      "id": "t44-c16",
+      "topic": "Fault injection và deadline recovery",
+      "front": "Dự đoán / debug: Mẫu có CRC đúng nhưng thứ tự giảm",
+      "back": "Integrity không đồng nghĩa sequence/freshness; fixture scanner order boundary. Dựng seq2 rồi seq1 và kiểm order; timestamp và boot domain riêng. Không được suy: Checksum đúng thì sample chắc chắn mới."
+    },
+    {
+      "id": "t44-c17",
+      "topic": "Evidence",
+      "front": "Host model chứng minh tới đâu?",
+      "back": "Model kiểm contract trong giả định đã nêu, không chạy driver/board. Cần guest/board evidence riêng."
+    },
+    {
+      "id": "t44-c18",
+      "topic": "Evidence",
+      "front": "Cần kiểm gì trước khi chấp nhận case 1?",
+      "back": "Deadline bao gồm equality; advance quyết định transition kể cả không nhận sample mới. Ghi errno, operation, số byte đã chuyển, thời điểm, retry attempt, disposition; mô phỏng transient và permanent với cùng return code ở hai context."
+    },
+    {
+      "id": "t44-c19",
+      "topic": "Engineering",
+      "front": "Quy trình independent challenge?",
+      "back": "Rubric: prediction độc lập, contract, input/output, negative test, repaired regression, giới hạn. Đổi STALE comparison thành > thay >= tại advance, assert state 530 phải fail; đổi GOOD thành 1 thì assert RECOVERING fail. Với Python bỏ checksum check, corrupt test fail. Không chỉnh expected theo bug."
+    },
+    {
+      "id": "t44-c20",
+      "topic": "Model",
+      "front": "Bất biến trong mã model?",
+      "back": "advance() assert monotonic và giới hạn cộng deadline; STOPPED/FAULT không chuyển ngầm. storage_ok false vào FAULT; stale check theo last_ts nếu have sample; nếu chưa có mẫu, startup timeout tại fake time 500 (đồng hồ bắt đầu 0). sample() kiểm valid, future, age, seq và timestamp bằng OR short-circuit; reject không đổi watermark, reset streak. Chỉ accept làm update. retry() chỉ DEGRADED và now >= retry_at; delay nhân đôi tới LIMIT. health() không chỉ state mà còn storage/freshness. Test tại 529,530 và chuỗi seq4 lỗi minh họa biên. recover.py đọc bytes theo <2sBBIQiI, tính FNV-1a trên đúng 20 byte và mask 32 bit từng bước; subprocess đọc file tạm read-only không kế thừa state. Có checksum/range/order và EOF cases. Model không implement event loop, persistent session ID, safe actuator hay daemon supervisor thật; FAULT recovery cần thiết kế thêm. PASS: six states, expiry boundary, bounded retry, ordered recovery, safe stop; PASS: ten fresh scanner processes; torn tail, corruption and ordering"
+    },
+    {
+      "id": "t44-c21",
+      "topic": "Engineering",
+      "front": "Vì sao negative và regression cần tách?",
+      "back": "Baseline và oracle độc lập giúp xác định nguyên nhân, tránh che bug. Đổi STALE comparison thành > thay >= tại advance, assert state 530 phải fail; đổi GOOD thành 1 thì assert RECOVERING fail. Với Python bỏ checksum check, corrupt test fail. Không chỉnh expected theo bug."
+    }
+  ]
+}

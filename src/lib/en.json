@@ -570,5 +570,10 @@
   "Timing, monotonic clocks, trace correlation, percentile và RCA hệ thống.": "Timing, monotonic clocks, trace correlation, percentiles and system RCA.",
   "P5: yêu cầu đo được, kiến trúc gateway, ownership, queue, lỗi và acceptance.": "P5: measurable requirements, gateway architecture, ownership, queues, faults and acceptance.",
   "P5: Buildroot/Yocto, image integration, reproducibility, CI, manifest và boot smoke.": "P5: Buildroot/Yocto, image integration, reproducibility, CI, manifests and boot smoke.",
-  "P5 thu và lưu mẫu: adapter, wire ABI, parser, FIFO bounded, write/fsync, segment rotation, replay 10.000 và fault injection.": "P5 telemetry collection and storage: adapters, wire ABI, incremental parser, bounded FIFO, write/fsync, segment rotation, 10,000-record replay and fault injection."
+  "P5 thu và lưu mẫu: adapter, wire ABI, parser, FIFO bounded, write/fsync, segment rotation, replay 10.000 và fault injection.": "P5 telemetry collection and storage: adapters, wire ABI, incremental parser, bounded FIFO, write/fsync, segment rotation, 10,000-record replay and fault injection.",
+  "Error policy, freshness, bounded backoff, supervisor và recovery qua restart.": "Error policy, freshness, bounded backoff, supervisor and restart recovery.",
+  "Bring-up theo lớp, DT live, driver binding và evidence I²C trên board.": "Layered bring-up, live DT, binding and board I²C evidence.",
+  "Ngân sách CPU/RAM, latency/throughput, profiling, DMA và quyết định tối ưu A/B.": "CPU/RAM budgets, latency and throughput, profiling, DMA and A/B decisions.",
+  "Endurance, fault matrix, A/B rollback, artifact integrity và release gate.": "Endurance, fault matrix, A/B rollback, artifact integrity and release gates.",
+  "Bảo vệ P5: trace data path, evidence, ADR/RCA, patch review và handoff tái lập.": "P5 defense: data-path trace, evidence, ADR/RCA, patch review and reproducible handoff."
 }
