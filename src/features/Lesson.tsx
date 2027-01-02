@@ -20,7 +20,8 @@ import {
 } from '../components/common'
 import { Video } from './Roadmap'
 import { createNote } from './Notebook'
-import { chunks, sectionChunk, splitLesson } from '../lib/study'
+import { chunks, sectionChunk, localizedSections } from '../lib/study'
+import { englishLessons } from '../content/english'
 import { StudyOverview, ChunkNav, QuickRecall, SectionSearch, SectionStatus } from './StudyTools'
 const mindset = [
   'Cơ chế này giải quyết vấn đề gì? Nếu bỏ nó thì ca nào hỏng đầu tiên?',
@@ -34,7 +35,8 @@ const mindset = [
 function AI({ m }: { m: Module }) {
   const { t, lang } = useLocale()
 
-  const prompt =
+  const englishReview = lang === 'en' && t(m.ai) !== m.ai
+  const prompt = englishReview ? 'Act as a Linux reviewer. Do not write the fix for me. Ask about my assumptions, request a measurement that distinguishes two hypotheses, suggest authoritative documentation, and identify an overlooked boundary case. Wait for redacted logs before concluding.\n' + t(m.ai) :
     'Đóng vai reviewer Linux. Không viết hộ bản sửa. Với tình huống sau, hỏi tôi về giả định, yêu cầu một phép đo phân biệt hai giả thuyết, gợi ý tài liệu gốc và chỉ ra ca biên tôi bỏ sót. Chờ log đã ẩn dữ liệu nhạy cảm trước khi kết luận.\n' +
     m.ai
   return (
@@ -46,7 +48,7 @@ function AI({ m }: { m: Module }) {
       <div>
         <CourseText text={prompt} />
       </div>
-      <CopyText text={prompt} label={lang === 'en' ? 'Copy original Vietnamese prompt' : undefined} />
+      <CopyText text={prompt} label={lang === 'en' ? (englishReview ? 'Copy English prompt' : 'Copy original Vietnamese prompt') : undefined} />
       <small>
         {t(
           'Chỉ chia sẻ ví dụ tối giản. Ghi dự đoán, xác nhận ở tài liệu gốc, chạy test phản ví dụ và lưu bằng chứng. Ứng dụng không gửi dữ liệu đến AI.',
@@ -83,7 +85,7 @@ export function Lesson({
   focus: boolean
   toggleFocus: () => void
 }) {
-  const { t } = useLocale()
+  const { t, lang } = useLocale()
 
   const { d, set, notify } = useStore(),
     go = useNavigate(),
@@ -92,7 +94,8 @@ export function Lesson({
   const initial = useRef(p.y)
   const [percent, read] = useState(p.percent)
   const [activeSection, setActiveSection] = useState(0)
-  const markdown = useMemo(() => splitLesson(m.markdown), [m.markdown])
+  const english = lang === 'en' ? englishLessons[w.id] : undefined
+  const markdown = useMemo(() => localizedSections(m.markdown, english), [m.markdown, english])
   const groups = useMemo(() => chunks(markdown), [markdown])
   const [paged, setPaged] = useState(false)
   const pagedRef = useRef(false)
@@ -337,7 +340,7 @@ export function Lesson({
               <h2 id={block(i + 1)}>
                 <CourseText text={entry.title} />
               </h2>
-              <MD text={entry.body} course />
+              <MD text={entry.body} course={!english} />
               <SectionStatus id={w.id} section={entry}/>
             </section>
           ))}

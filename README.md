@@ -156,3 +156,7 @@ Mở **Dự án thực chiến** ở thanh điều hướng để áp dụng 48 
 ## Reading and interactive mechanism workshop
 
 See [UX_RESEARCH.md](UX_RESEARCH.md) for the educational decisions, limitations and sources. The reader supports full or chunked reading, section-level self-checks, Vietnamese accent-insensitive search, quick flashcard reviews, code wrapping/line numbers and step-by-step flow diagrams. The workshop includes seven local deterministic experiments; compare your predictions with their modeled results, then use the real labs.
+
+### English reader editions
+
+Select EN in the header. T01–T10 include bundled English companion articles (259 aligned sections), original code/output blocks and formula expressions, plus English lesson objectives, mechanism diagrams, interviews, prerequisite/knowledge lists and self-checks. They work offline without the browser Translator API. English is an adapted edition, not a literal translation of every paragraph; the original Vietnamese chapters remain intact. Lab, quiz, flashcard, glossary and other material without an authored translation still use the existing optional browser translation/fallback. Study marks, bookmarks and checklist progress are shared between languages.

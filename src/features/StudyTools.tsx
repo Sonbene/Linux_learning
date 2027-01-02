@@ -46,11 +46,11 @@ export function ChunkNav({chunk,total,choose}:{chunk:number;total:number;choose:
 }
 export function SectionSearch({sections,go}:{sections:ReadingSection[];go:(n:number)=>void}){
  const {t}=useLocale(); const [q,setQ]=useState('')
- const found=q.trim()?sections.map((s,i)=>({s,i})).filter(({s})=>contains([s.title,s.body],q)):[]
+ const found=q.trim()?sections.map((s,i)=>({s,i})).filter(({s})=>contains([s.title,s.body,s.originalTitle,s.originalBody],q)):[]
  return <div className="stack"><label>{t('Tìm tiêu đề, thuật ngữ hoặc code')}<input autoFocus value={q} onChange={e=>setQ(e.target.value)} placeholder="ioctl, f_pos, mutex…"/></label>
  <small>{q.trim()?found.length+' '+t('mục phù hợp'):t('Gõ từ khóa để tìm trong toàn bộ bài, kể cả chặng khác.')}</small>
  <div className="studySearchResults">{found.map(({s,i})=>{
- const excerpt=s.body.split('\n').find(line=>line.trim()&&contains(line,q))??s.body.split('\n').find(line=>line.trim())??''
+ const excerpt=s.body.split('\n').find(line=>line.trim()&&contains(line,q))??s.originalBody?.split('\n').find(line=>line.trim()&&contains(line,q))??s.body.split('\n').find(line=>line.trim())??''
  return <button className="flat" key={s.key} onClick={()=>go(i+1)}><b><CourseText text={s.title}/></b><small>{excerpt.slice(0,220)}{excerpt.length>220?'…':''}</small></button>
  })}</div></div>
 }

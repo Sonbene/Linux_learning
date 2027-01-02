@@ -31,6 +31,7 @@ import {
 } from 'lucide-react'
 import { Provider, useStore } from './lib/store'
 import { byId, modules, ready } from './content'
+import { hasEnglishLesson } from './content/english'
 import { Dashboard, Analytics } from './features/Dashboard'
 import { Roadmap } from './features/Roadmap'
 import { Projects } from './features/Projects'
@@ -289,7 +290,7 @@ function App() {
         <main tabIndex={-1} key={loc.pathname + loc.search}>
           {['bai', 'lab', 'quiz', 'the', 'lo-trinh', 'lenh', 'tu-dien', 'terminal', 'cai-dat'].includes(
             path,
-          ) && <TranslationNotice />}
+          ) && <TranslationNotice bundled={path === 'bai' && hasEnglishLesson(id)} />}
           {content()}
         </main>
       </div>

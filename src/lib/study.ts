@@ -1,5 +1,5 @@
 // Keep headings as stable keys; unchanged sections survive content insertions.
-export type ReadingSection = { title: string; body: string; key: string }
+export type ReadingSection = { title: string; body: string; key: string; originalTitle?: string; originalBody?: string }
 export function sectionKey(title:string):string {
  let h=2166136261
  for(const c of title.trim().normalize('NFC')) h=Math.imul(h^c.charCodeAt(0),16777619)
@@ -25,4 +25,14 @@ export function studySummary(sections:ReadingSection[],states:Record<string,numb
  const understood=sections.filter(s=>states[s.key]===2).length
  const review=sections.filter(s=>states[s.key]===1).length
  return {understood,review,remaining:sections.length-understood-review}
+}
+
+// Section status and chunk cursor always use the source (Vietnamese) identity.
+// English headings have the same ordered section boundaries, validated in tests.
+export function localizedSections(original: string, english?: string): ReadingSection[] {
+ const source=splitLesson(original)
+ if(!english)return source
+ const localized=splitLesson(english)
+ if(localized.length!==source.length)return source
+ return localized.map((s,i)=>({...s,key:source[i].key,originalTitle:source[i].title,originalBody:source[i].body}))
 }

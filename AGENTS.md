@@ -23,3 +23,7 @@ Read PROJECT_GUIDE.md before changing P1–P5. Keep existing project and milesto
 ### Maintain the progressive reader and workshop
 
 Read [UX_RESEARCH.md](UX_RESEARCH.md). Preserve H2 identities and existing section state when editing explanations. New simulators must be deterministic, explicitly label simplifications, have relevant lesson links and authoritative references, and include unit and interaction tests. Never conflate self-checks, simulated output or flashcard ratings with real lab evidence. Keep code copying independent of wrap and line numbers.
+
+### Maintain authored English editions
+
+For lessons with `lesson.en.md` and `reader.en.json`, preserve section alignment with Vietnamese, exact code/output fences and formula expressions; update the English companion when canonical mechanisms change. Do not change IDs, check indexes, question answers or schedules. Do not call a partial reader translation a fully localized quiz/lab curriculum. Run the English content tests and language E2E.

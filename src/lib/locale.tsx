@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import dictionary from './en.json'
+import { englishReaderLabels } from '../content/english'
 
 export type Language = 'vi' | 'en'
 type Status = 'idle' | 'checking' | 'available' | 'downloading' | 'ready' | 'unavailable' | 'error'
@@ -29,7 +30,8 @@ export function translateLabel(lang: Language, source: string): string {
   if (lang !== 'en')
     return source.replaceAll('&gt;', '>').replaceAll('&lt;', '<').replaceAll('&amp;', '&')
   const key = source.trim().replace(/\s+/g, ' ')
-  return Object.hasOwn(en, key) ? source.replace(source.trim(), en[key]) : source
+  const localized = Object.hasOwn(englishReaderLabels, key) ? englishReaderLabels[key] : Object.hasOwn(en, key) ? en[key] : undefined
+  return localized !== undefined ? source.replace(source.trim(), localized) : source
 }
 const initial = (): Language => {
   try {
@@ -228,9 +230,18 @@ export function LanguageSelect({ compact = false }: { compact?: boolean }) {
     </select>
   )
 }
-export function TranslationNotice() {
+export function TranslationNotice({ bundled = false }: { bundled?: boolean }) {
   const { lang, status, download, enable } = useLocale()
   if (lang !== 'en') return null
+  if (bundled) return (
+    <aside className="translationNotice" role="status">
+      <div>
+        <strong>English reader edition · available offline</strong>
+        <small>The English article, objectives, mechanism diagram, interviews and self-checks are included with the site. Code and commands are preserved from the Vietnamese original. This edition is adapted for clarity, not a word-for-word translation. Labs, quiz questions, flashcards and other linked material may still use Vietnamese or optional on-device translation.</small>
+      </div>
+      {(status === 'available' || status === 'error') && <button onClick={enable}>{status === 'error' ? 'Retry translation' : 'Enable translation for remaining material'}</button>}
+    </aside>
+  )
   return (
     <aside className="translationNotice" role="status" aria-live="polite">
       <div>

@@ -42,3 +42,7 @@ Project content is loaded/validated from src/content/projects/ by projects.ts; p
 ### Progressive reading and simulations
 
 `src/lib/study.ts` derives section identities and chunks; `StudyTools.tsx` renders the reader overview, search, section marks and flashcard recall. `Data.lessonStudy` is backward-compatible, local-only and included in backup. Self-assessment and group cursor do not mutate lesson completion or quiz scores. `src/lib/mechanisms.ts` contains pure deterministic domain models; `src/content/mechanisms.ts` is a typed catalog linking stable lesson IDs and references; `Mechanisms.tsx` renders the workshop. See [UX_RESEARCH.md](UX_RESEARCH.md).
+
+### Bundled reader localization
+
+`src/content/english.ts` loads optional English article and exact-string reader metadata assets via Vite globs. `localizedSections` aligns section identity to the canonical Vietnamese heading key and falls back if counts do not match. Both original and localized text are searched in the lesson and the English article is indexed in global search. Locale labels prefer bundled translations over browser translation. The same static PWA cache covers the English assets; no extra backend or user-data migration is needed.

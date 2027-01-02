@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Download, Upload } from 'lucide-react'
 import { allLabs, bank, byId, commands, glossary, modules, videos, weeks } from '../content'
 import { ranked } from '../lib/search'
+import { englishLessons } from '../content/english'
 import { projects } from '../content/projects'
 import { mechanics } from '../content/mechanisms'
 import { day, fresh, restore, type Data } from '../lib/data'
@@ -145,6 +146,7 @@ export function Finder({ close }: { close: () => void }) {
             modules[w.id]?.summary,
             modules[w.id]?.objectives,
             modules[w.id]?.markdown,
+            englishLessons[w.id],
             modules[w.id]?.diagram,
             modules[w.id]?.interviews,
             modules[w.id]?.ai,
