@@ -51,7 +51,7 @@ test('on-device lesson translation, preserved code and cache', async ({ page }) 
       },
     })
   })
-  await page.goto('/#/bai/t11')
+  await page.goto('/#/bai/t21')
   const code = await page.locator('article pre').first().innerText()
   await page.locator('header .languageSelect').selectOption('en')
   await page.getByRole('button', { name: 'Enable lesson translation' }).click()
@@ -65,7 +65,8 @@ test('on-device lesson translation, preserved code and cache', async ({ page }) 
   expect(errors).toEqual([])
 })
 
-test('all ten bundled readers work offline, preserve section marks and keep code intact', async ({ page, context }) => {
+test('all twenty bundled readers work offline, preserve section marks and keep code intact', async ({ page, context }) => {
+  test.setTimeout(180000)
   await page.addInitScript(() => {
     Object.defineProperty(globalThis, 'Translator', { value: undefined, configurable: true })
   })
@@ -76,10 +77,11 @@ test('all ten bundled readers work offline, preserve section marks and keep code
   const original=await page.locator('article pre').first().innerText()
   await page.locator('header .languageSelect').selectOption('en')
   await expect(first.getByRole('button',{name:'Needs review',exact:true})).toHaveAttribute('aria-pressed','true')
-  await expect(page.locator('article pre').first()).toHaveText(original)
+  await expect.poll(() => page.locator('article pre').first().innerText()).toBe(original)
   await page.evaluate(async()=>{await navigator.serviceWorker.ready})
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true)
   await context.setOffline(true)
-  for(let i=1;i<=10;i++){
+  for(let i=1;i<=20;i++){
     const id='t'+String(i).padStart(2,'0')
     await page.goto('/#/bai/'+id)
     await page.reload()

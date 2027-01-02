@@ -683,8 +683,15 @@ test('projects persist self-reported evidence, invalidate edits and export the p
   expect(download.suggestedFilename()).toBe('p1-portfolio.md')
   await page.reload()
   await expect(page.locator('.projectOverview')).toContainText('1/6 mốc đã đạt')
-  const toggle = first.getByRole('button', {name:/Đóng băng wire contract/})
-  if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click()
+  const toggle = first.locator('.projectMilestoneToggle')
+  await expect(toggle).toBeVisible()
+  // The next unfinished milestone opens on reload; inspect the completed panel itself.
+  if (!(await first.locator('.projectMilestoneBody').isVisible())) {
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await toggle.click()
+  }
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(first.locator('.projectMilestoneBody')).toBeVisible()
   await expect(first.getByLabel('Artifact / log kiểm chứng', {exact:true})).toHaveValue('contract.txt')
   await first.getByLabel('Kết quả thực tế', {exact:true}).fill('Retest required')
   await expect(page.locator('.projectOverview')).toContainText('0/6 mốc đã đạt')
