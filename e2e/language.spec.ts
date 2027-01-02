@@ -51,7 +51,7 @@ test('on-device lesson translation, preserved code and cache', async ({ page }) 
       },
     })
   })
-  await page.goto('/#/bai/t21')
+  await page.goto('/#/bai/t31')
   const code = await page.locator('article pre').first().innerText()
   await page.locator('header .languageSelect').selectOption('en')
   await page.getByRole('button', { name: 'Enable lesson translation' }).click()
@@ -65,8 +65,8 @@ test('on-device lesson translation, preserved code and cache', async ({ page }) 
   expect(errors).toEqual([])
 })
 
-test('all twenty bundled readers work offline, preserve section marks and keep code intact', async ({ page, context }) => {
-  test.setTimeout(180000)
+test('all thirty bundled readers work offline, preserve section marks and keep code intact', async ({ page, context }) => {
+  test.setTimeout(240000)
   await page.addInitScript(() => {
     Object.defineProperty(globalThis, 'Translator', { value: undefined, configurable: true })
   })
@@ -81,7 +81,7 @@ test('all twenty bundled readers work offline, preserve section marks and keep c
   await page.evaluate(async()=>{await navigator.serviceWorker.ready})
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true)
   await context.setOffline(true)
-  for(let i=1;i<=20;i++){
+  for(let i=1;i<=30;i++){
     const id='t'+String(i).padStart(2,'0')
     await page.goto('/#/bai/'+id)
     await page.reload()

@@ -56,10 +56,10 @@ function MilestonePanel({ m, p, initialOpen }: { m: Milestone; p: Project; initi
           <h3>{t('Bằng chứng thực hiện')} <small>· {m.tier}</small></h3>
           <ul>{m.evidence.map(x=><li key={x}><CourseText text={x}/></li>)}</ul>
           <p className="sub">{t('Tự ghi kết quả sau khi thực hiện. Sửa bằng chứng sẽ đưa kết quả về Chưa chạy. Không dùng kết quả HOST thay cho GUEST hoặc HW.')}</p>
-          <label>{t('Dự đoán')}<textarea rows={3} value={record.prediction} onChange={e=>change('prediction',e.target.value)} /></label>
-          <label>{t('Kết quả thực tế')}<textarea rows={4} value={record.actual} onChange={e=>change('actual',e.target.value)} /></label>
-          <label>{t('Artifact / log kiểm chứng')}<textarea rows={3} value={record.artifact} onChange={e=>change('artifact',e.target.value)} /></label>
-          <label>{t('RCA, giới hạn và bước tiếp')}<textarea rows={3} value={record.reflection} onChange={e=>change('reflection',e.target.value)} /></label>
+          <label>{t('Dự đoán')}<textarea aria-label={t('Dự đoán')} rows={3} value={record.prediction} onChange={e=>change('prediction',e.target.value)} /></label>
+          <label>{t('Kết quả thực tế')}<textarea aria-label={t('Kết quả thực tế')} rows={4} value={record.actual} onChange={e=>change('actual',e.target.value)} /></label>
+          <label>{t('Artifact / log kiểm chứng')}<textarea aria-label={t('Artifact / log kiểm chứng')} rows={3} value={record.artifact} onChange={e=>change('artifact',e.target.value)} /></label>
+          <label>{t('RCA, giới hạn và bước tiếp')}<textarea aria-label={t('RCA, giới hạn và bước tiếp')} rows={3} value={record.reflection} onChange={e=>change('reflection',e.target.value)} /></label>
           <div className="flex wrap">
             <button className="primary" disabled={!hasEvidence(record) || record.tier !== m.tier} onClick={()=>mark('PASS')}>{t('Xác nhận đạt mốc')}</button>
             <button disabled={!record.actual.trim()} onClick={()=>mark('FAIL')}>{t('Ghi chưa đạt')}</button>

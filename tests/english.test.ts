@@ -12,10 +12,10 @@ const expressions = (body: string) =>
   [...body.matchAll(/^\x60{3}formula\n([\s\S]*?)^\x60{3}/gm)].flatMap((m) =>
     m[1].trim().split('\n').map((line) => line.split(' :: ')[1]),
   )
-it('bundles all twenty English editions with every original section, code fence and formula expression', () => {
-  const ids = weeks.slice(0, 20).map((w) => w.id)
+it('bundles all thirty English editions with every original section, code fence and formula expression', () => {
+  const ids = weeks.slice(0, 30).map((w) => w.id)
   expect(Object.keys(englishLessons)).toEqual(ids)
-  expect(hasEnglishLesson('t21')).toBe(false)
+  expect(hasEnglishLesson('t31')).toBe(false)
   let total = 0
   for (const id of ids) {
     const original = modules[id]!.markdown
@@ -34,10 +34,10 @@ it('bundles all twenty English editions with every original section, code fence 
     expect(studySummary(en, marked)).toEqual(studySummary(vi, marked))
     total += en.length
   }
-  expect(total).toBe(519)
+  expect(total).toBe(779)
 })
 it('ships English reader metadata without changing canonical IDs, check count or answer indexes', () => {
-  for (const w of weeks.slice(0, 20)) {
+  for (const w of weeks.slice(0, 30)) {
     const m = modules[w.id]!
     for (const source of [m.summary, m.ai, ...m.objectives, ...m.check, ...m.interviews, ...m.diagram.flat(), w.prereq, ...w.knowledge]) {
       expect(englishReaderLabels[source], w.id + ': ' + source).toBeTruthy()
