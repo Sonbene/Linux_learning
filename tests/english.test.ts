@@ -12,10 +12,11 @@ const expressions = (body: string) =>
   [...body.matchAll(/^\x60{3}formula\n([\s\S]*?)^\x60{3}/gm)].flatMap((m) =>
     m[1].trim().split('\n').map((line) => line.split(' :: ')[1]),
   )
-it('bundles all forty English editions with every original section, code fence and formula expression', () => {
-  const ids = weeks.slice(0, 40).map((w) => w.id)
+it('bundles all forty-eight English editions with every original section, code fence and formula expression', () => {
+  const ids = weeks.map((w) => w.id)
   expect(Object.keys(englishLessons)).toEqual(ids)
-  expect(hasEnglishLesson('t41')).toBe(false)
+  expect(ids.every(hasEnglishLesson)).toBe(true)
+  expect(hasEnglishLesson('t49')).toBe(false)
   let total = 0
   for (const id of ids) {
     const original = modules[id]!.markdown
@@ -34,10 +35,10 @@ it('bundles all forty English editions with every original section, code fence a
     expect(studySummary(en, marked)).toEqual(studySummary(vi, marked))
     total += en.length
   }
-  expect(total).toBe(1039)
+  expect(total).toBe(1247)
 })
 it('ships English reader metadata without changing canonical IDs, check count or answer indexes', () => {
-  for (const w of weeks.slice(0, 40)) {
+  for (const w of weeks) {
     const m = modules[w.id]!
     for (const source of [m.summary, m.ai, ...m.objectives, ...m.check, ...m.interviews, ...m.diagram.flat(), w.prereq, ...w.knowledge]) {
       expect(englishReaderLabels[source], w.id + ': ' + source).toBeTruthy()
@@ -49,4 +50,21 @@ it('ships English reader metadata without changing canonical IDs, check count or
 it('falls back to the source if an English section file is incomplete', () => {
   const original = modules.t01!.markdown
   expect(localizedSections(original, '## Incomplete\ntext')).toEqual(splitLesson(original))
+})
+
+it('keeps all tables, interactive flow steps and visual formula rows in T41–T48', () => {
+  const structure = (body: string) => ({
+    tables: body.split('\n').filter((line) => line.startsWith('|')).length,
+    flows: [...body.matchAll(/^\x60{3}flow\n([\s\S]*?)^\x60{3}/gm)].map((m) => m[1].trim().split('\n').length),
+    formulas: [...body.matchAll(/^\x60{3}formula\n([\s\S]*?)^\x60{3}/gm)].map((m) => m[1].trim().split('\n').length),
+    references: [...new Set([...body.matchAll(/\]\((https?:\/\/[^\s)]+)\)/g)].map((m) => m[1]))],
+  })
+  for (const w of weeks.slice(40)) {
+    const original = modules[w.id]!.markdown
+    const vi = splitLesson(original)
+    const en = localizedSections(original, englishLessons[w.id])
+    for (const [i, section] of vi.entries()) {
+      expect(structure(en[i].body), w.id + ' section ' + i).toEqual(structure(section.body))
+    }
+  }
 })

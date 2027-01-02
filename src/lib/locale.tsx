@@ -75,7 +75,13 @@ async function save(source: string, result: string) {
   memory.set(source, result)
   const connection = await database()
   try {
-    connection?.transaction('vi-en', 'readwrite').objectStore('vi-en').put(result, source)
+    if (connection) {
+      await new Promise<void>((resolve) => {
+        const transaction = connection.transaction('vi-en', 'readwrite')
+        transaction.oncomplete = transaction.onabort = transaction.onerror = () => resolve()
+        transaction.objectStore('vi-en').put(result, source)
+      })
+    }
   } catch {
     /* Session cache remains valid. */
   }

@@ -30,10 +30,15 @@ for (const width of [360, 390, 768, 1440]) {
     await expect(page.getByRole('button', { name: 'Bỏ đánh dấu', exact: true })).toBeVisible()
   })
 }
-test('on-device lesson translation, preserved code and cache', async ({ page }) => {
+test('on-device lab fallback, preserved code and cache', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.addInitScript(() => {
+    // On reload, the saved language is EN: disable the translator to prove persistent cache reuse.
+    if (localStorage.getItem('elm:language') === 'en') {
+      Object.defineProperty(globalThis, 'Translator', { value: undefined, configurable: true })
+      return
+    }
     Object.defineProperty(globalThis, 'Translator', {
       configurable: true,
       value: {
@@ -51,22 +56,24 @@ test('on-device lesson translation, preserved code and cache', async ({ page }) 
       },
     })
   })
-  await page.goto('/#/bai/t41')
-  const code = await page.locator('article pre').first().innerText()
+  // Every reader now has a bundled English edition; exercise the optional fallback on an untranslated lab.
+  await page.goto('/#/lab/t41-l1')
+  const code = await page.locator('main pre').first().innerText()
   await page.locator('header .languageSelect').selectOption('en')
   await page.getByRole('button', { name: 'Enable lesson translation' }).click()
   await expect(page.getByText(/On-device machine translation is active/)).toBeVisible()
-  await expect(page.locator('article span[lang="en"]').first()).toBeVisible()
-  expect(await page.locator('article pre').first().innerText()).toBe(code)
+  await expect(page.locator('main h1 span[lang="en"]')).toContainText('TEST EN:')
+  expect(await page.locator('main pre').first().innerText()).toBe(code)
   await page.reload()
-  await expect(page.locator('article span[lang="en"]').first()).toBeVisible()
+  await expect(page.locator('main h1 span[lang="en"]')).toContainText('TEST EN:')
   await page.locator('header .languageSelect').selectOption('vi')
-  await expect(page.locator('article span[lang="en"]')).toHaveCount(0)
+  await expect(page.locator('main h1')).toHaveText('Kiểm model: P5 • yêu cầu và thiết kế')
+  await expect(page.locator('main h1 span[lang="en"]')).toHaveCount(0)
   expect(errors).toEqual([])
 })
 
-test('all forty bundled readers work offline, preserve section marks and keep code intact', async ({ page, context }) => {
-  test.setTimeout(300000)
+test('all forty-eight bundled readers work offline, preserve section marks and keep code intact', async ({ page, context }) => {
+  test.setTimeout(420000)
   await page.addInitScript(() => {
     Object.defineProperty(globalThis, 'Translator', { value: undefined, configurable: true })
   })
@@ -81,7 +88,7 @@ test('all forty bundled readers work offline, preserve section marks and keep co
   await page.evaluate(async()=>{await navigator.serviceWorker.ready})
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true)
   await context.setOffline(true)
-  for(let i=1;i<=40;i++){
+  for(let i=1;i<=48;i++){
     const id='t'+String(i).padStart(2,'0')
     await page.goto('/#/bai/'+id)
     await page.reload()
